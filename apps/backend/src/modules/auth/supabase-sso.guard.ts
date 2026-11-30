@@ -10,6 +10,12 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Unauthor
 import { ConfigService } from "@nestjs/config";
 import { createLocalJWKSet, jwtVerify, type JWTPayload } from "jose";
 
+import {
+  getSsoSessionSecret,
+  SSO_COOKIE_NAME,
+  verifySsoSessionCookie
+} from "./sso-session-cookie.util";
+
 export type SsoUser = {
   sub: string;
   email: string;
@@ -69,12 +75,51 @@ function extractRoleScope(payload: JWTPayload): { role: string; scope: string } 
 @Injectable()
 export class SupabaseSsoGuard implements CanActivate {
   constructor(private readonly config: ConfigService) {}
+
+  /** Baca cookie sesi signed `simrs_sso` dari header mentah (tanpa cookie-parser). */
+  private readSessionCookie(req: { headers: Record<string, string | undefined> }): string | null {
+    const header = req.headers?.cookie ?? req.headers?.["cookie"];
+    if (!header) return null;
+    for (const part of header.split(";")) {
+      const idx = part.indexOf("=");
+      if (idx < 0) continue;
+      const name = part.slice(0, idx).trim();
+      if (name !== SSO_COOKIE_NAME) continue;
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return part.slice(idx + 1).trim();
+      }
+    }
+    return null;
+  }
+
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<{ headers: Record<string, string>; user?: SsoUser }>();
+    const req = context.switchToHttp().getRequest<{
+      headers: Record<string, string>;
+      cookies?: Record<string, string>;
+      user?: SsoUser;
+    }>();
     const auth = req.headers?.authorization ?? req.headers?.["authorization"];
-    if (!auth?.startsWith("Bearer ")) throw new UnauthorizedException("Token SSO hilang");
-    const token = auth.slice(7).trim();
-    if (!token) throw new UnauthorizedException("Token SSO hilang");
+    // OPSI A: Bearer tetap didukung; bila tanpa Bearer, coba cookie sesi signed.
+    if (auth?.startsWith("Bearer ")) {
+      const token = auth.slice(7).trim();
+      if (!token) throw new UnauthorizedException("Token SSO hilang");
+      const { sub, email, name, role, scope } = await this.verifyBearer(token);
+      req.user = { sub, email, name, role, scope };
+      return true;
+    }
+    const cookieRaw = req.cookies?.[SSO_COOKIE_NAME] ?? this.readSessionCookie(req);
+    if (!cookieRaw) throw new UnauthorizedException("Token SSO hilang");
+    // Cookie mentah lama (user-id tanpa `v1.`) DITOLAK di verify (401, bukan bypass).
+    const secret = getSsoSessionSecret(this.config);
+    const skew = Number(this.config.get("SSO_CLOCK_SKEW_S", 60));
+    const session = verifySsoSessionCookie(cookieRaw, secret, Number.isSafeInteger(skew) ? skew : 60);
+    req.user = { sub: session.sub, email: "", name: "", role: session.role, scope: session.scope, localUserId: session.uid };
+    return true;
+  }
+
+  private async verifyBearer(token: string): Promise<SsoUser> {
     const env = getEnv(this.config);
     const verifyOnce = async (force: boolean) => {
       const fresh = jwksCache && jwksUrlCached === env.jwksUrl && Date.now() - jwksCache.fetchedAt < env.ttlMs;
@@ -120,7 +165,6 @@ export class SupabaseSsoGuard implements CanActivate {
     const email: string = typeof rec.email === "string" ? rec.email : "";
     const rawName: string = (typeof rec.full_name === "string" && rec.full_name) || (typeof rec.name === "string" && rec.name) || "";
     const name: string = rawName || (email ? (email.split("@")[0] ?? "SSO User") : "SSO User");
-    req.user = { sub, email, name, role: mapped.role, scope: mapped.scope };
-    return true;
+    return { sub, email, name, role: mapped.role, scope: mapped.scope };
   }
 }

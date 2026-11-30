@@ -377,7 +377,6 @@ export async function listUsers() {
 export async function createUser(input: {
   email: string;
   name: string;
-  password: string;
   roleKeys?: string[];
 }) {
   const response = await api.post<ApiEnvelope<User>>("/users", input);

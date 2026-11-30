@@ -59,7 +59,6 @@ const NONE_DEPARTMENT = "__none__";
 const staffSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter"),
   email: z.string().email("Email tidak valid"),
-  password: z.string().min(8, "Password minimal 8 karakter").optional().or(z.literal("")),
   roleKey: z.string().min(1, "Pilih role"),
   departmentId: z.string().optional(),
   status: z.enum(["ACTIVE", "DISABLED"]).optional()
@@ -68,7 +67,6 @@ const staffSchema = z.object({
 const patientSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter"),
   email: z.string().email("Email tidak valid"),
-  password: z.string().min(8, "Password minimal 8 karakter").optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "DISABLED"]),
   mrn: z.string().min(1, "No. RM wajib diisi"),
   phone: z.string().optional(),
@@ -134,7 +132,6 @@ export default function HospitalStaffPage() {
     defaultValues: {
       name: "",
       email: "",
-      password: "",
       roleKey: "",
       departmentId: NONE_DEPARTMENT,
       status: "ACTIVE"
@@ -146,7 +143,6 @@ export default function HospitalStaffPage() {
     defaultValues: {
       name: "",
       email: "",
-      password: "",
       status: "ACTIVE",
       mrn: "",
       phone: "",
@@ -169,7 +165,6 @@ export default function HospitalStaffPage() {
     staffForm.reset({
       name: "",
       email: "",
-      password: "",
       roleKey: "",
       departmentId: NONE_DEPARTMENT,
       status: "ACTIVE"
@@ -183,7 +178,6 @@ export default function HospitalStaffPage() {
     staffForm.reset({
       name: user.name,
       email: user.email,
-      password: "",
       roleKey: user.roles[0]?.key ?? "",
       departmentId: user.departmentId ?? NONE_DEPARTMENT,
       status: user.status as "ACTIVE" | "DISABLED"
@@ -197,7 +191,6 @@ export default function HospitalStaffPage() {
     patientForm.reset({
       name: user.name,
       email: user.email,
-      password: "",
       status: user.status as "ACTIVE" | "DISABLED",
       mrn: user.patientProfile?.mrn ?? "",
       phone: user.patientProfile?.phone ?? "",
@@ -216,7 +209,6 @@ export default function HospitalStaffPage() {
         const payload: Parameters<typeof updateHospitalStaff>[1] = {
           name: values.name,
           email: values.email,
-          password: values.password || undefined,
           status: values.status,
           departmentId
         };
@@ -226,13 +218,10 @@ export default function HospitalStaffPage() {
         return updateHospitalStaff(editingStaff.id, payload);
       }
 
-      if (!values.password) {
-        throw new Error("Password wajib diisi untuk staff baru");
-      }
+      // [migrasi SSO] akun staff aktif via SSO IdP — pastikan email terdaftar di IdP.
       return createHospitalStaff({
         name: values.name,
         email: values.email,
-        password: values.password,
         roleKeys: [values.roleKey],
         departmentId: departmentId ?? undefined
       });
@@ -253,7 +242,6 @@ export default function HospitalStaffPage() {
       await updateHospitalPatientAccount(editingPatient.id, editingPatient.patientProfile.id, {
         name: values.name,
         email: values.email,
-        password: values.password || undefined,
         status: values.status,
         mrn: values.mrn,
         phone: values.phone,
@@ -479,19 +467,6 @@ export default function HospitalStaffPage() {
                 />
                 <FormField
                   control={patientForm.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Password baru (opsional)</FormLabel>
-                      <FormControl>
-                        <Input type="password" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={patientForm.control}
                   name="status"
                   render={({ field }) => (
                     <FormItem>
@@ -548,19 +523,6 @@ export default function HospitalStaffPage() {
                       <FormLabel>Email</FormLabel>
                       <FormControl>
                         <Input type="email" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={staffForm.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{editingStaff ? "Password baru (opsional)" : "Password"}</FormLabel>
-                      <FormControl>
-                        <Input type="password" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

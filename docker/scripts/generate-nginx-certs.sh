@@ -18,4 +18,4 @@ openssl req -x509 -nodes -days 825 -newkey rsa:2048 \
 
 echo "Certificate written to $CERT_DIR"
 echo "  CN=$CN"
-echo "Restart nginx: docker compose -f docker-compose.prod.yml restart nginx"
+echo "Restart nginx: docker compose -f docker-compose.app.yml restart backend frontend (legacy prod compose DIARSIPKAN)"

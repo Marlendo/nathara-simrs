@@ -35,9 +35,14 @@ export function parseDatabaseUrl(databaseUrl: string): PgConnection {
   };
 }
 
-export function pgDumpConnectionUrl(databaseUrl: string): string {
+export function pgDbConnectionUrlNoPassword(databaseUrl: string): string {
   const conn = parseDatabaseUrl(databaseUrl);
-  return `postgresql://${encodeURIComponent(conn.user)}:${encodeURIComponent(conn.password)}@${conn.host}:${conn.port}/${conn.database}`;
+  return `postgresql://${encodeURIComponent(conn.user)}@${conn.host}:${conn.port}/${conn.database}`;
+}
+
+/** DEPRECATED (H1): URL berisi password DILARANG di argv (terlihat via `ps`). Pakai pgDbConnectionUrlNoPassword + env. */
+export function pgDumpConnectionUrl(databaseUrl: string): string {
+  return pgDbConnectionUrlNoPassword(databaseUrl);
 }
 
 export function isCommandAvailable(command: string): boolean {
@@ -58,12 +63,13 @@ export function runPgDumpToFile(databaseUrl: string, outputPath: string, _contai
   if (!isCommandAvailable("pg_dump")) {
     throw new Error("pg_dump tidak tersedia (deploy sentral: gunakan tooling backup sentral)");
   }
-  const cleanUrl = pgDumpConnectionUrl(databaseUrl);
+  // H1: password HANYA via env (PGPASSWORD/PGUSER) — NOL password di argv (tak terlihat via `ps`).
+  const cleanUrl = pgDbConnectionUrlNoPassword(databaseUrl);
   const output = execFileSync("pg_dump", [cleanUrl, "--no-owner", "--no-acl"], {
     encoding: "buffer",
     maxBuffer: MAX_BUFFER,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PGPASSWORD: conn.password }
+    env: { ...process.env, PGUSER: conn.user, PGPASSWORD: conn.password }
   } as never);
   fs.writeFileSync(outputPath, output as unknown as Uint8Array);
   return "local";
@@ -75,12 +81,13 @@ export function runPsqlRestoreFromFile(databaseUrl: string, inputPath: string, _
   if (!isCommandAvailable("psql")) {
     throw new Error("psql tidak tersedia (deploy sentral: gunakan tooling backup sentral)");
   }
-  const cleanUrl = pgDumpConnectionUrl(databaseUrl);
+  // H1: password HANYA via env (PGPASSWORD/PGUSER) — NOL password di argv (tak terlihat via `ps`).
+  const cleanUrl = pgDbConnectionUrlNoPassword(databaseUrl);
   execFileSync("psql", [cleanUrl], {
     input: sql,
     stdio: ["pipe", "pipe", "pipe"],
     maxBuffer: MAX_BUFFER,
-    env: { ...process.env, PGPASSWORD: conn.password }
+    env: { ...process.env, PGUSER: conn.user, PGPASSWORD: conn.password }
   } as never);
   return "local";
 }

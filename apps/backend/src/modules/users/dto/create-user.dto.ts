@@ -5,7 +5,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { IsArray, IsEmail, IsOptional, IsString, MinLength } from "class-validator";
+import { IsArray, IsEmail, IsOptional, IsString } from "class-validator";
 
 export class CreateUserDto {
   @IsEmail()
@@ -14,9 +14,7 @@ export class CreateUserDto {
   @IsString()
   name!: string;
 
-  @IsString()
-  @MinLength(6)
-  password!: string;
+  // [migrasi SSO] password lokal DIHAPUS — identitas via SSO supabase_sub (server abaikan password).
 
   @IsOptional()
   @IsArray()

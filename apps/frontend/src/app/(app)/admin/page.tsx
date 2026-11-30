@@ -35,7 +35,6 @@ import {
 const createUserSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2),
-  password: z.string().min(6),
   roleKeys: z.string().optional()
 });
 
@@ -70,7 +69,7 @@ export default function AdminPage() {
 
   const userForm = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserSchema),
-    defaultValues: { email: "", name: "", password: "", roleKeys: "staff" }
+    defaultValues: { email: "", name: "", roleKeys: "staff" }
   });
 
   const roleForm = useForm<CreateRoleFormValues>({
@@ -88,12 +87,11 @@ export default function AdminPage() {
       createUser({
         email: values.email,
         name: values.name,
-        password: values.password,
         roleKeys: values.roleKeys ? splitCsv(values.roleKeys) : undefined
       }),
     onSuccess: async () => {
       toast.success("User created");
-      userForm.reset({ email: "", name: "", password: "", roleKeys: "staff" });
+      userForm.reset({ email: "", name: "", roleKeys: "staff" });
       await qc.invalidateQueries({ queryKey: ["admin", "users"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -152,19 +150,6 @@ export default function AdminPage() {
                       <FormLabel>Name</FormLabel>
                       <FormControl>
                         <Input {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={userForm.control}
-                  name="password"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Password</FormLabel>
-                      <FormControl>
-                        <Input type="password" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

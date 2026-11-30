@@ -130,7 +130,6 @@ export async function listAssignableStaffRoles(): Promise<AssignableRole[]> {
 export async function createHospitalStaff(input: {
   email: string;
   name: string;
-  password: string;
   roleKeys: string[];
   departmentId?: string;
 }): Promise<StaffUser> {
@@ -143,7 +142,6 @@ export async function updateHospitalStaff(
   input: {
     email?: string;
     name?: string;
-    password?: string;
     status?: "ACTIVE" | "DISABLED";
     roleKeys?: string[];
     departmentId?: string | null;
@@ -159,7 +157,6 @@ export async function updateHospitalPatientAccount(
   input: {
     name: string;
     email: string;
-    password?: string;
     status?: "ACTIVE" | "DISABLED";
     mrn: string;
     phone?: string;
@@ -170,7 +167,6 @@ export async function updateHospitalPatientAccount(
   await updateHospitalStaff(userId, {
     name: input.name,
     email: input.email,
-    password: input.password,
     status: input.status
   });
   const response = await api.put<ApiEnvelope<unknown>>(`/patients/${patientId}`, {

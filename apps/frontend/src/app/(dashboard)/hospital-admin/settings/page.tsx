@@ -24,7 +24,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -40,19 +39,9 @@ const profileSchema = z.object({
   email: z.string().email("Email tidak valid")
 });
 
-const passwordSchema = z
-  .object({
-    currentPassword: z.string().min(1, "Password saat ini wajib diisi"),
-    password: z.string().min(8, "Password baru minimal 8 karakter"),
-    confirmPassword: z.string().min(1, "Konfirmasi password wajib diisi")
-  })
-  .refine((v) => v.password === v.confirmPassword, {
-    message: "Konfirmasi password tidak cocok",
-    path: ["confirmPassword"]
-  });
+// [migrasi SSO] form ganti password DIHAPUS — kredensial dikelola via SSO IdP, bukan API ini.
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
-type PasswordFormValues = z.infer<typeof passwordSchema>;
 
 export default function HospitalAdminProfilePage() {
   const queryClient = useQueryClient();
@@ -65,15 +54,6 @@ export default function HospitalAdminProfilePage() {
   const profileForm = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: { name: "", email: "" }
-  });
-
-  const passwordForm = useForm<PasswordFormValues>({
-    resolver: zodResolver(passwordSchema),
-    defaultValues: {
-      currentPassword: "",
-      password: "",
-      confirmPassword: ""
-    }
   });
 
   useEffect(() => {
@@ -90,19 +70,6 @@ export default function HospitalAdminProfilePage() {
     onSuccess: () => {
       toast.success("Profil berhasil disimpan");
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
-  });
-
-  const savePasswordMutation = useMutation({
-    mutationFn: (values: PasswordFormValues) =>
-      updateMyProfile({
-        password: values.password,
-        currentPassword: values.currentPassword
-      }),
-    onSuccess: () => {
-      toast.success("Password berhasil diubah");
-      passwordForm.reset();
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
@@ -240,64 +207,12 @@ export default function HospitalAdminProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Keamanan Akun</CardTitle>
-          <CardDescription>Ganti password login Anda.</CardDescription>
+          <CardDescription>Kredensial login dikelola via SSO IdP — hubungi admin bila perlu reset akses.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Form {...passwordForm}>
-            <form
-              className="grid max-w-xl gap-4"
-              onSubmit={passwordForm.handleSubmit((values) => savePasswordMutation.mutate(values))}
-            >
-              <FormField
-                control={passwordForm.control}
-                name="currentPassword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Password Saat Ini</FormLabel>
-                    <FormControl>
-                      <Input type="password" autoComplete="current-password" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={passwordForm.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Password Baru</FormLabel>
-                    <FormControl>
-                      <Input type="password" autoComplete="new-password" {...field} />
-                    </FormControl>
-                    <FormDescription>Minimal 8 karakter.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={passwordForm.control}
-                name="confirmPassword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Konfirmasi Password Baru</FormLabel>
-                    <FormControl>
-                      <Input type="password" autoComplete="new-password" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <div>
-                <Button type="submit" variant="outline" disabled={savePasswordMutation.isPending}>
-                  {savePasswordMutation.isPending && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
-                  Ubah Password
-                </Button>
-              </div>
-            </form>
-          </Form>
+          <p className="text-sm text-muted-foreground">
+            Akun ini masuk via SSO Supabase Production (satu-satunya jalan masuk). Ganti password lokal dinonaktifkan.
+          </p>
         </CardContent>
       </Card>
     </div>

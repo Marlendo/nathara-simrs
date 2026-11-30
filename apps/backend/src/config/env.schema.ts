@@ -27,6 +27,10 @@ export const envSchema = z.object({
   SUPABASE_AUDIENCE: z.string().trim().optional(),
   SSO_JWKS_TTL_MS: z.coerce.number().int().positive().default(600000),
   SSO_CLOCK_SKEW_S: z.coerce.number().int().nonnegative().default(60),
+  // H2 OPSI A: secret HMAC cookie sesi `simrs_sso` (file VPS via env, ≥32 char).
+  // Opsional di schema agar boot/health tetap hijau; HILANG = fail-closed saat
+  // terbitkan/verifikasi sesi (401/503 jujur, NOL fallback cookie mentah).
+  SSO_SESSION_SECRET: emptyToUndefined(z.string().trim().min(1).optional()),
   // Storage R2 PROD (bucket nathara-simrs; TANPA nilai asli di code/log)
   R2_ENDPOINT: z.string().trim().min(1),
   R2_ACCESS_KEY_ID: z.string().trim().min(1),

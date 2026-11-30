@@ -133,7 +133,7 @@ export class UsersService {
   }
 
   async create(actorId: string | undefined, input: CreateUserDto, actor?: JwtPayload) {
-    void input.password; // [migrasi SSO] password lokal diabaikan — identitas via SSO supabase_sub
+    // [migrasi SSO] password lokal DIHAPUS dari DTO — identitas via SSO supabase_sub.
     let hospitalId = input.hospitalId;
     let departmentId = input.departmentId;
     let roleKeys = input.roleKeys;
@@ -200,7 +200,7 @@ export class UsersService {
   async update(actorId: string | undefined, id: string, input: UpdateUserDto, actor?: JwtPayload) {
     await this.assertCanManageUser(actor, id);
 
-    void input.password; // [migrasi SSO] password lokal diabaikan (NOL bcrypt).
+    // [migrasi SSO] password lokal DIHAPUS dari DTO — identitas via SSO supabase_sub.
     let roleKeys = input.roleKeys;
 
     if (actor && !this.isSystemAdmin(actor) && roleKeys !== undefined) {

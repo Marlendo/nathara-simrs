@@ -26,10 +26,6 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f postgres redis minio",
     "docker:db-setup": "docker compose -f docker-compose.yml -f docker-compose.setup.yml --profile setup run --rm db-setup",
-    "docker:prod:build": "docker compose -f docker-compose.prod.yml --env-file .env.production build",
-    "docker:prod:up": "docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build",
-    "docker:prod:down": "docker compose -f docker-compose.prod.yml --env-file .env.production down",
-    "docker:prod:logs": "docker compose -f docker-compose.prod.yml --env-file .env.production logs -f nginx backend frontend",
     "test:policy": "bun --filter @simrs/db exec tsx ../../apps/backend/test/policy.engine.test.ts",
     "docs:inject": "bun --filter @simrs/db exec tsx ../../scripts/inject-file-documentation.ts"
   },

@@ -28,8 +28,7 @@ export type UserProfile = {
 export type UpdateProfileInput = {
   name?: string;
   email?: string;
-  password?: string;
-  currentPassword?: string;
+  // [migrasi SSO] password DIHAPUS — kredensial dikelola via SSO IdP, bukan API ini.
 };
 
 function unwrap<T>(payload: ApiEnvelope<T> | T): T {
