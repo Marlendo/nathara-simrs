@@ -58,8 +58,12 @@ export class MaintenanceGuard implements CanActivate {
       "/health",
       "/metrics",
       "/system/settings",
+      // B1: rute auth read-only + login/logout DIBACA SupabaseSsoGuard DULU
+      // (tanpa kredensial → 401, token sampah → 401) SEBELUM tenant-check.
+      // Tenant-check global untuk rute non-auth TETAP (Hospital 0 row → 404 di sana = benar).
       "/auth/sso/login",
       "/auth/sso/logout",
+      "/auth/me",
       "/captcha"
     ];
 
