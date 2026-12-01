@@ -83,12 +83,6 @@ export default function HomePage() {
                   <ArrowRight className="size-4" />
                 </Link>
               </Button>
-              <Button asChild className="h-11 px-5 text-sm md:text-base" variant="outline">
-                <Link href="/login">Masuk dengan SSO</Link>
-              </Button>
-              <Button asChild className="h-11 px-5 text-sm md:text-base" variant="outline">
-                <Link href="/login">Masuk</Link>
-              </Button>
             </div>
           </section>
 
