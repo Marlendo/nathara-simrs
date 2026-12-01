@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
-import { auditApi, AuditLogRecord } from '@/lib/audit-api';
+import { auditApi } from '@/lib/audit-api';
 import { AuditAction, AuditModule, AuditStatus } from '@prisma/client';
 import { AuditStatsSection } from '@/components/audit/stat-card';
 import { AuditFilters } from '@/components/audit/audit-filters';

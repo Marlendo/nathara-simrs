@@ -7,7 +7,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../shared/prisma/prisma.service';
-import { AuditAction, AuditModule, AuditStatus } from '@prisma/client';
+import { AuditAction, AuditStatus } from '@prisma/client';
 import {
   CreateAuditLogDTO,
   AuditLogFilterParams,

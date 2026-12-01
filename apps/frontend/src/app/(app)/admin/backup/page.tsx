@@ -8,7 +8,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -36,8 +36,7 @@ import {
   restoreBackup,
   downloadBackup,
   deleteBackup,
-  downloadBackupFile,
-  DatabaseBackup
+  downloadBackupFile
 } from '@/lib/backup-api';
 import { getApiErrorMessage } from '@/lib/simrs-api';
 import { formatDistanceToNow } from 'date-fns';

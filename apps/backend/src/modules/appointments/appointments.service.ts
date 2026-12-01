@@ -7,7 +7,7 @@
 
 // Fixed AppointmentStatus import for Vercel build
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, AppointmentStatus, AuditAction } from "@prisma/client";
+import { AppointmentStatus, AuditAction } from "@prisma/client";
 
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { HospitalContextService } from "../../shared/context/hospital-context.service";

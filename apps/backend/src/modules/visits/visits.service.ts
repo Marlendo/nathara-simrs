@@ -6,7 +6,7 @@
  */
 
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, AppointmentStatus, AuditAction } from "@prisma/client";
+import { AppointmentStatus, AuditAction } from "@prisma/client";
 
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { HospitalContextService } from "../../shared/context/hospital-context.service";

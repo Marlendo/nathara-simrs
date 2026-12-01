@@ -28,7 +28,7 @@ export class IsStrongPasswordConstraint implements ValidatorConstraintInterface 
     if (!/[0-9]/.test(password)) return false;
 
     // Must contain symbol
-    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) return false;
+    if (!/[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(password)) return false;
 
     return true;
   }

@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Calendar, Search, Download } from 'lucide-react';
+import { Search, Download } from 'lucide-react';
 import { AuditAction, AuditModule, AuditStatus } from '@prisma/client';
 import { getActionLabel, getModuleLabel } from '@/lib/audit-utils';
 
@@ -62,9 +62,9 @@ export function AuditFilters({
   };
 
   const handleModuleChange = (value: string) => {
-    const module = value === 'all' ? undefined : (value as AuditModule);
-    setSelectedModule(module);
-    onModuleChange(module);
+    const auditModule = value === 'all' ? undefined : (value as AuditModule);
+    setSelectedModule(auditModule);
+    onModuleChange(auditModule);
   };
 
   const handleStatusChange = (value: string) => {

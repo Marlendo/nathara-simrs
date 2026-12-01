@@ -5,7 +5,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { Controller, Get, Query, UseGuards, Res, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { SupabaseSsoGuard } from '../auth/supabase-sso.guard';

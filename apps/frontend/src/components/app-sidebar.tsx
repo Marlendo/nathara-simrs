@@ -9,10 +9,8 @@
  */
 
 import {
-  ActivitySquare,
   ClipboardList,
   FlaskConical,
-  HardDrive,
   LayoutDashboard,
   Shield,
   Users,

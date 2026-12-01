@@ -6,7 +6,6 @@
  */
 
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
 
 function normalizeMessage(payload: unknown, fallback: string): string {

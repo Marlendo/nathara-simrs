@@ -9,7 +9,7 @@ import { randomUUID } from "crypto";
 import { extname } from "path";
 
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, AuditAction } from "@prisma/client";
+import { AuditAction } from "@prisma/client";
 
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { PrismaService } from "../../shared/prisma/prisma.service";
