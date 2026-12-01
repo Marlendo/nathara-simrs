@@ -51,12 +51,6 @@ export default function HomePage() {
             <Button asChild size="sm" variant="outline">
               <Link href="/login">Masuk dengan SSO</Link>
             </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/login">Masuk dengan SSO</Link>
-            </Button>
-            <Button asChild size="sm">
-              <Link href="/login">Masuk</Link>
-            </Button>
           </div>
         </header>
 
