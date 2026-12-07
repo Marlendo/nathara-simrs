@@ -36,6 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
@@ -259,6 +260,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
             <p className="truncate text-sm font-medium">{pageTitle}</p>
             <p className="truncate text-xs text-muted-foreground">{me.data.name}</p>
           </div>
+          <ThemeToggle />
           <Button variant="ghost" size="sm" className="hidden md:flex" onClick={handleLogout}>
             <LogOut className="mr-2 h-4 w-4" />
             Keluar

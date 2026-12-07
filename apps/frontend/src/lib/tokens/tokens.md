@@ -1,0 +1,53 @@
+# Design Tokens — Nathara SIMRS (FASE 2)
+
+> Sumber tunggal: `apps/frontend/src/app/globals.css`.
+> Arsitektur: Tailwind 4 CSS-first — token hidup di CSS custom properties, `tailwind.config.ts` tetap kosong.
+> Prinsip SSOT `plan/sa_simrs_0008_audit_ui.md`: adaptasi token existing, **JANGAN** rewrite arsitektur/shell/routing/SSO.
+
+## 1. Palet
+
+Palet `light` = palet medical teal existing di `globals.css :root` — **nilainya tidak diubah**
+(`--primary: 199 89% 42%`, `--ring: 197 93% 45%`, `--radius: 0.75rem`).
+`dark` = turunan konsisten dari palet itu (teal lebih terang, permukaan navy gelap), dioverride penuh di `.dark`.
+Tidak ada palet baru/hardcode warna baru.
+
+| Grup | Token | Utility Tailwind | Catatan |
+|------|-------|------------------|---------|
+| Core | `--background --foreground --muted --muted-foreground --border --input --ring --primary --primary-foreground --secondary --secondary-foreground --destructive --destructive-foreground --accent --accent-foreground --card --card-foreground --popover --popover-foreground` | `bg-primary`, `text-muted-foreground`, … | existing, KEEP |
+| Status | `--success --success-foreground --warning --warning-foreground --info --info-foreground` | `bg-success`, `text-warning`, … | baru, menggantikan `text-emerald-700`/`text-amber-700` hardcode di badge |
+| Chart | `--chart-1 … --chart-5` | `bg-chart-1`, … | baru, warna grafik/kpi |
+| Surface glow | `--surface-glow-1/2 + alpha` | — | dipakai `body` menggantikan radial-gradient hardcode |
+
+## 2. Token non-warna
+
+| Grup | Token | Pemakaian |
+|------|-------|-----------|
+| Tipografi | `--font-family-sans`, `--font-size-xs…3xl`, `--line-height-*`, `--letter-spacing-*`, `--font-weight-*` | Font Manrope tetap dimuat via class `next/font` di `layout.tsx` (loader **JANGAN** diubah — opsi `variable` memecah build di runtime ini); token dipakai untuk skala & dokumentasi |
+| Spacing | `--space-1…12`, `--space-page-x/y`, `--space-section`, `--space-card` | skala 0.25rem; pakai utility Tailwind untuk layout sehari-hari, token semantic untuk layout shell |
+| Radius | `--radius-card-token`, `--radius-control-token`, `--radius-badge-token` | `rounded-card`, `rounded-control` (via `@theme inline`) |
+| Shadow | `--elevation-card`, `--elevation-popover` | `shadow-card`, `shadow-popover` |
+| Border | `--border-width`, `--border-width-strong`, `--border-style` | standarisasi `border` |
+| Z-index | `--z-base/sidebar/sticky/bottom-nav/dropdown/modal/toast` | selaras shell existing: sidebar 10, header 20, bottom-nav 30, popover 50 |
+| Transisi | `--duration-fast/base/slow`, `--transition-ease-standard` | `ease-standard` via `@theme inline` |
+| Breakpoint | `--breakpoint-sm/md/lg/xl/2xl` di `@theme` | literal WAJIB (CSS `var()` tidak berlaku di media query); nilai sama dengan default Tailwind |
+
+## 3. Kontrak tema 3 mode
+
+- `light` / `dark` / `system` — diatur di `app/providers.tsx` (`ThemeProvider` next-themes).
+- `defaultTheme="system"`, `enableSystem`, `attribute="class"`, `enableColorScheme`, `storageKey="theme"`.
+- **Persist**: next-themes menyimpan pilihan ke `localStorage` (`theme`).
+- **No-flash**: next-themes menyuntik inline script sebelum paint + `suppressHydrationWarning` di `<html>`.
+- **Deteksi OS**: `systemTheme` dari `useTheme()`; `system` mengikuti `prefers-color-scheme`.
+- **Toggle**: `components/theme-toggle.tsx`, dipasang di header `DashboardShell` dan `(app)/layout`.
+- Refresh/re-login tidak mengubah preferensi tema (disimpan lokal, bukan sesi/token).
+
+## 4. Aturan pakai (adaptasi, bukan rewrite)
+
+1. Pakai token, **jangan** `bg-white/90`, `bg-gray-200`, `text-emerald-700`, dll. di komponen baru.
+2. Primitive baru: `ui/dialog.tsx`, `ui/alert-dialog.tsx`, `ui/pagination.tsx`.
+   Yang sudah KEEP dan **jangan diduplikat**: avatar, badge, breadcrumb, button, card, collapsible,
+   dropdown-menu, form, input, label, select, separator, sheet, sidebar, skeleton, table, textarea,
+   tooltip, state-block.
+3. Ikuti pola existing: `PageHeader` untuk judul halaman, `LoadingBlock/ErrorBlock/EmptyBlock`
+   untuk state, `getApiErrorMessage` dari `lib/simrs-api.ts` untuk pesan error (bahasa Indonesia).
+4. NOL perubahan BE/API/SSO/routing/permission. NOL secret. NOL mock.

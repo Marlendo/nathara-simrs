@@ -13,12 +13,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import { clearAuthSession } from "@/lib/auth-session";
-import { hasPatientRole } from "@/lib/role-utils";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
+import { hasPatientRole } from "@/lib/role-utils";
 import { fetchMe } from "@/lib/simrs-api";
 
 const titleMap: Record<string, string> = {
@@ -129,6 +130,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{pageTitle}</p>
             <p className="truncate text-xs text-muted-foreground">{currentUser.name}</p>
+          </div>
+          <div className="ml-auto">
+            <ThemeToggle />
           </div>
         </header>
         <main className="min-w-0">{children}</main>

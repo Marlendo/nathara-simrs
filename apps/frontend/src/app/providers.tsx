@@ -1,10 +1,9 @@
 "use client";
 
-
 /**
  * @file providers.tsx
  * @path apps/frontend/src/app/providers.tsx
- * @description Provider global React: QueryClient, theme, toast.
+ * @description Provider global React: theme (3 mode), QueryClient, toast.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
@@ -19,7 +18,21 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const isDevelopment = process.env.NODE_ENV === "development";
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    /**
+     * 3 tema: light / dark / system (deteksi OS via enableSystem).
+     * next-themes menyuntik inline script sebelum paint → no-flash,
+     * dan menyimpan pilihan ke localStorage storageKey → persist.
+     * <html suppressHydrationWarning> sudah ada di app/layout.tsx.
+     */
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      enableColorScheme
+      themes={["light", "dark", "system"]}
+      storageKey="theme"
+      disableTransitionOnChange
+    >
       <QueryClientProvider client={client}>
         {children}
         <Toaster richColors />
@@ -28,4 +41,3 @@ export function Providers({ children }: { children: React.ReactNode }) {
     </ThemeProvider>
   );
 }
-
