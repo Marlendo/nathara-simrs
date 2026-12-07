@@ -2,7 +2,7 @@
  * @file route.ts — GET /api/auth/login: initiate login SSO Nathara SIMRS (publik).
  * @path apps/frontend/src/app/api/auth/login/route.ts
  * @description §5.1: bangun state + PKCE S256 (node:crypto, NOL dep baru), simpan
- *   `state`/`verifier`/`next` di cookie flow httpOnly 10 mnt, lalu 302 ke
+ *   `state`/`verifier`/`next` di cookie flow httpOnly 30 mnt, lalu 302 ke
  *   `https://sso.nathara.ac.id/login?response_type=code&client_id=simrs&...`
  *   (konteks lengkap = layar "Lanjutkan ke SIMRS"). NOL form email/password.
  */

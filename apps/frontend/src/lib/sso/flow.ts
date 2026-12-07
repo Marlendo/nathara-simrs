@@ -4,7 +4,9 @@
  * @description SSOT plan/sa_simrs_0004_initiate_pkce.md §5.1/§5.2/§6(a):
  *   `/api/auth/login` → 302 ke `https://sso.nathara.ac.id/login` DENGAN konteks
  *   (`client_id=simrs`, `redirect_uri` exact, scope KOSONG, state, code_challenge S256).
- *   `state` + `verifier` + `next` dipegang cookie flow httpOnly 10 menit, sekali pakai.
+ *   `state` + `verifier` + `next` dipegang cookie flow httpOnly 30 menit, sekali pakai
+ *   (SA-SIMRS-0009 approval: perpanjang wajar dari 10 mnt agar user yang lama di
+ *   layar IdP / "Lanjutkan" tidak kena sso-state; anti-replay tetap sekali pakai).
  *   HANYA `node:crypto` built-in — NOL dependency baru, NOL nilai secret.
  *   AUD DICABUT TOTAL (human FINAL 2026-12-07): NOL param `aud` di sini maupun di guard.
  *   Scope sengaja dikosongkan per jawaban resmi PM-Production (B): layanan SSO terpisah,
@@ -25,7 +27,7 @@ export const SSO_CALLBACK_URL = "https://simrs.nathara.ac.id/auth/callback";
 /** Basis publik untuk redirect hasil — dikunci ke domain app (anti host-header injection). */
 export const SSO_APP_BASE = "https://simrs.nathara.ac.id";
 
-export const SSO_FLOW_MAX_AGE_S = 10 * 60;
+export const SSO_FLOW_MAX_AGE_S = 30 * 60; // grace alur IdP: 30 mnt (dulu 10 mnt)
 
 export const FLOW_STATE_COOKIE = "simrs-sso-state";
 export const FLOW_VERIFIER_COOKIE = "simrs-sso-verifier";
@@ -86,7 +88,7 @@ export function buildAuthorizeUrl(input: { state: string; codeChallenge: string 
   return `${SSO_AUTHORIZE_URL}?${params.toString()}`;
 }
 
-/** Flag cookie flow: httpOnly, SameSite=Lax, Secure, Path=/, Max-Age=600. */
+/** Flag cookie flow: httpOnly, SameSite=Lax, Secure, Path=/, Max-Age=1800 (30 mnt). */
 export function flowCookieOptions() {
   return {
     httpOnly: true,

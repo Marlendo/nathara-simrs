@@ -4,7 +4,8 @@
 /**
  * @file api.ts
  * @path apps/frontend/src/lib/api.ts
- * @description Klien HTTP Axios: base URL dinamis, interceptor JWT, refresh token.
+ * @description Klien HTTP Axios: base URL dinamis, cookie sesi SSO (httpOnly),
+ * tendangan 401 jujur + `?next` (SA-SIMRS-0009 §4 M3). NOL refresh token lokal.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
@@ -71,17 +72,40 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+const LOGIN_SKIP_PREFIXES = ["/login", "/auth/callback", "/403", "/maintenance", "/api/"];
+let sessionRedirecting = false;
+
+/** Bedakan pesan guard backend: exp vs tanda-tangan/klaim tidak valid. */
+function sessionErrorReason(err: unknown): "session-expired" | "session-invalid" {
+  const message = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+  const text = typeof message === "string" ? message : "";
+  return /kedaluwarsa|expired/i.test(text) ? "session-expired" : "session-invalid";
+}
+
+/**
+ * M3(i): 401 = tendangan sekali ke /login?next=<halasan>&error=<alasan>.
+ * TANPA hard-redirect buta, TANPA promise menggantung, TANPA loop Lanjut-mental.
+ */
+function redirectToLogin(reason: "session-expired" | "session-invalid"): void {
+  if (typeof window === "undefined" || sessionRedirecting) return;
+  const pathname = window.location.pathname;
+  if (LOGIN_SKIP_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return;
+  sessionRedirecting = true;
+  const url = new URL("/login", window.location.origin);
+  url.searchParams.set("next", pathname);
+  url.searchParams.set("error", reason);
+  window.location.assign(url.toString());
+}
+
 // [migrasi SSO] refresh token lokal DIMATIKAN — 401 => sesi SSO habis/ditolak, arahkan ke /login SSO.
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const status = err?.response?.status;
     const original = err?.config;
-    if (status === 401 && typeof window !== "undefined") {
-      if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/auth/callback")) {
-        window.location.href = "/login";
-        return new Promise(() => {});
-      }
+    if (status === 401) {
+      redirectToLogin(sessionErrorReason(err));
+      throw err;
     }
 
     if (status === 503 && typeof window !== "undefined") {

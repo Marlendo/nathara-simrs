@@ -13,7 +13,9 @@ import { ConfigService } from "@nestjs/config";
 import { createLocalJWKSet, jwtVerify, type JWTPayload } from "jose";
 
 import {
-  getSsoSessionSecret,
+  applySsoSessionCookie,
+  createSsoSessionCookie,
+  getSsoSessionSecrets,
   SSO_COOKIE_NAME,
   verifySsoSessionCookie
 } from "./sso-session-cookie.util";
@@ -139,10 +141,15 @@ export class SupabaseSsoGuard implements CanActivate {
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<{
+    const http = context.switchToHttp();
+    const req = http.getRequest<{
       headers: Record<string, string>;
       cookies?: Record<string, string>;
       user?: SsoUser;
+    }>();
+    const res = http.getResponse<{
+      append?: (key: string, value: string) => void;
+      setHeader?: (key: string, value: string) => void;
     }>();
     const auth = req.headers?.authorization ?? req.headers?.["authorization"];
     // OPSI A: Bearer tetap didukung; bila tanpa Bearer, coba cookie sesi signed.
@@ -156,10 +163,22 @@ export class SupabaseSsoGuard implements CanActivate {
     const cookieRaw = req.cookies?.[SSO_COOKIE_NAME] ?? this.readSessionCookie(req);
     if (!cookieRaw) throw new UnauthorizedException("Token SSO hilang");
     // Cookie mentah lama (user-id tanpa `v1.`) DITOLAK di verify (401, bukan bypass).
-    const secret = getSsoSessionSecret(this.config);
+    // M4: verifikasi menerima secret aktif + (masih dalam grace) secret lama.
+    const secrets = getSsoSessionSecrets(this.config);
+    const activeSecret = secrets[0] as string; // selalu ada (fail-closed di getSsoSessionSecret)
     const skew = Number(this.config.get("SSO_CLOCK_SKEW_S", 60));
-    const session = verifySsoSessionCookie(cookieRaw, secret, Number.isSafeInteger(skew) ? skew : 60);
+    const session = verifySsoSessionCookie(cookieRaw, secrets, Number.isSafeInteger(skew) ? skew : 60);
     req.user = { sub: session.sub, email: "", name: "", role: session.role, scope: session.scope, localUserId: session.uid };
+    // M1 sliding H2: setiap request ber-cookie valid memperbarui iat/exp + Max-Age.
+    // Tanda tangani SELALU dengan secret aktif — cookie lama (grace) otomatis
+    // bermigrasi tanpa tendangan. Bearer tidak menyentuh cookie.
+    applySsoSessionCookie(
+      res,
+      createSsoSessionCookie(
+        { sub: session.sub, uid: session.uid, role: session.role, scope: session.scope },
+        activeSecret
+      )
+    );
     return true;
   }
 

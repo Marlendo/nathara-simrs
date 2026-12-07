@@ -18,6 +18,7 @@ import { AuthService } from "./auth.service";
 import { SsoExchangeDto } from "./dto/sso-exchange.dto";
 import { SsoExchangeService } from "./sso-exchange.service";
 import {
+  applySsoSessionCookie,
   createSsoSessionCookie,
   getSsoSessionSecret,
   SSO_COOKIE_NAME,
@@ -34,14 +35,15 @@ export class AuthController {
     private readonly exchange: SsoExchangeService
   ) {}
 
-  /** Satu-satunya jalur terbit cookie sesi H2 (signed, secret hilang = fail-closed). */
+  /** Terbit cookie sesi H2 saat login/exchange; guard memperpanjangnya tiap request (sliding). */
   private issueSessionCookie(res: Response, sso: SsoUser, userId: string): void {
     const secret = getSsoSessionSecret(this.config);
     const signed = createSsoSessionCookie(
       { sub: sso.sub, uid: userId, role: sso.role, scope: sso.scope },
       secret
     );
-    res.setHeader("Set-Cookie", `${SSO_COOKIE_NAME}=${encodeURIComponent(signed)}; ${ssoCookieFlags()}`);
+    // Format identik dengan re-issue di guard (sliding) — satu lokasi header.
+    applySsoSessionCookie(res, signed);
   }
 
   @Post("sso/login")
