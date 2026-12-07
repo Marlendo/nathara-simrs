@@ -1,10 +1,10 @@
 "use client";
 
-
 /**
  * @file layout.tsx
  * @path apps/frontend/src/app/(app)/layout.tsx
- * @description Layout route /layout.tsx: shell navigasi dan auth guard client.
+ * @description Layout legacy `(app)`: shell enterprise + guard SSO existing.
+ *   Route dan permission TIDAK diubah.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
@@ -13,46 +13,27 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AppHeader } from "@/components/shell/app-header";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import { clearAuthSession } from "@/lib/auth-session";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
 import { hasPatientRole } from "@/lib/role-utils";
+import {
+  LEGACY_NAV_GROUPS,
+  legacyCrumbs,
+  roleLabel
+} from "@/lib/shell/navigation";
+import { useSidebarPreference } from "@/lib/shell/sidebar-preference";
 import { fetchMe } from "@/lib/simrs-api";
-
-const titleMap: Record<string, string> = {
-  dashboard: "Dashboard",
-  patients: "Patients",
-  doctors: "Doctors",
-  appointments: "Appointments",
-  queues: "Queues",
-  medicines: "Medicines",
-  laboratory: "Laboratory",
-  radiology: "Radiology",
-  billing: "Billing",
-  admin: "Users & Roles",
-  files: "Files",
-  "activity-log": "Activity Log"
-};
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isHydrated, setIsHydrated] = useState(false);
-  const pageTitle = useMemo(() => {
-    const segments = pathname.split("/").filter(Boolean);
-    const [firstSegment, secondSegment] = segments;
-    
-    // Handle nested paths like /admin/activity-log
-    if (firstSegment === "admin" && secondSegment) {
-      return titleMap[secondSegment] ?? titleMap[firstSegment] ?? "Nathara SIMRS";
-    }
-    
-    if (!firstSegment) return "Dashboard";
-    return titleMap[firstSegment] ?? "Nathara SIMRS";
-  }, [pathname]);
+  const sidebar = useSidebarPreference();
+
+  const crumbs = useMemo(() => legacyCrumbs(pathname), [pathname]);
 
   const handleLogout = () => {
     clearAuthSession();
@@ -86,12 +67,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [me.data, router]);
 
-  if (!isHydrated) return null;
+  if (!isHydrated || !sidebar.ready) return null;
 
   if (me.isLoading) {
     return (
       <div className="p-6">
-        <LoadingBlock label="Preparing workspace..." />
+        <LoadingBlock label="Memuat workspace..." />
       </div>
     );
   }
@@ -99,7 +80,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (me.isError) {
     return (
       <div className="p-6">
-        <ErrorBlock message="Session expired, redirecting to login..." />
+        <ErrorBlock message="Sesi berakhir, mengalihkan ke login..." />
       </div>
     );
   }
@@ -113,31 +94,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const currentUser = me.data;
+  const role = roleLabel(currentUser.roles);
+  const context = [currentUser.department?.name, currentUser.hospital?.name]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <SidebarProvider>
+    <SidebarProvider key={sidebar.storageKey} defaultOpen={sidebar.defaultOpen}>
       <AppSidebar
-        user={{
-          name: currentUser.name,
-          email: currentUser.email
-        }}
+        user={{ name: currentUser.name, role }}
         onLogout={handleLogout}
+        groups={LEGACY_NAV_GROUPS}
       />
       <SidebarInset>
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/60">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 h-4" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{pageTitle}</p>
-            <p className="truncate text-xs text-muted-foreground">{currentUser.name}</p>
-          </div>
-          <div className="ml-auto">
-            <ThemeToggle />
-          </div>
-        </header>
+        <AppHeader
+          crumbs={crumbs}
+          user={{ name: currentUser.name, role, context }}
+          onLogout={handleLogout}
+        />
         <main className="min-w-0">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
 }
-

@@ -33,14 +33,15 @@
   --popover: 0 0% 100%;
   --popover-foreground: 213 36% 14%;
   --radius: 0.75rem;
-  --sidebar: hsl(0 0% 98%);
-  --sidebar-foreground: hsl(240 5.3% 26.1%);
-  --sidebar-primary: hsl(240 5.9% 10%);
-  --sidebar-primary-foreground: hsl(0 0% 98%);
-  --sidebar-accent: hsl(240 4.8% 95.9%);
-  --sidebar-accent-foreground: hsl(240 5.9% 10%);
-  --sidebar-border: hsl(220 13% 91%);
-  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+  /* === Sidebar F3: light putih, aksen teal (palet existing dipertahankan) === */
+  --sidebar: hsl(0 0% 100%);
+  --sidebar-foreground: hsl(213 36% 20%);
+  --sidebar-primary: hsl(199 89% 42%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(188 64% 94%);
+  --sidebar-accent-foreground: hsl(199 89% 25%);
+  --sidebar-border: hsl(200 28% 90%);
+  --sidebar-ring: hsl(197 93% 45%);
 
   /* === Colors — semantic status & chart (BARU) === */
   --success: 160 84% 30%;
@@ -185,15 +186,15 @@ body {
   --elevation-card: 0 1px 2px 0 hsl(0 0% 0% / 0.28);
   --elevation-popover: 0 8px 24px -8px hsl(0 0% 0% / 0.55);
 
-  /* Sidebar fork shadcn: diselaraskan ke token dark yang baru (struktur unchanged) */
-  --sidebar: hsl(var(--card));
-  --sidebar-foreground: hsl(var(--foreground));
-  --sidebar-primary: hsl(var(--primary));
-  --sidebar-primary-foreground: hsl(var(--primary-foreground));
-  --sidebar-accent: hsl(var(--accent));
-  --sidebar-accent-foreground: hsl(var(--accent-foreground));
-  --sidebar-border: hsl(var(--border));
-  --sidebar-ring: hsl(var(--ring));
+  /* Sidebar F3: navy gelap (bukan hitam), aksen teal dari token dark */
+  --sidebar: hsl(213 45% 9%);
+  --sidebar-foreground: hsl(197 40% 94%);
+  --sidebar-primary: hsl(190 90% 52%);
+  --sidebar-primary-foreground: hsl(213 50% 8%);
+  --sidebar-accent: hsl(200 40% 18%);
+  --sidebar-accent-foreground: hsl(190 60% 85%);
+  --sidebar-border: hsl(213 25% 20%);
+  --sidebar-ring: hsl(190 90% 58%);
 }
 
 /* Breakpoint: literal WAJIB di @theme (var() tidak berlaku di media query). */

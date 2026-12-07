@@ -1,25 +1,18 @@
-"use client"
-
+"use client";
 
 /**
  * @file app-sidebar.tsx
  * @path apps/frontend/src/components/app-sidebar.tsx
- * @description Sidebar navigasi legacy app shell.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Sidebar enterprise Nathara SIMRS: brand, 4 grup navigasi,
+ *   collapse/expand, active route, drawer mobile (via primitive), footer user.
+ * @see plan/sa_simrs_0008_audit_ui.md §3.2 · master prompt §5
  */
 
-import {
-  ClipboardList,
-  FlaskConical,
-  LayoutDashboard,
-  Shield,
-  Users,
-} from "lucide-react"
-import type { ComponentProps } from "react"
+import { ClipboardList } from "lucide-react";
+import type { ComponentProps } from "react";
 
-import { NavFlat } from "@/components/nav-flat"
-import { NavMain } from "@/components/nav-main"
-import { NavUser } from "@/components/nav-user"
+import { NavUser } from "@/components/nav-user";
+import { SidebarNav } from "@/components/shell/sidebar-nav";
 import {
   Sidebar,
   SidebarContent,
@@ -28,62 +21,22 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
-} from "@/components/ui/sidebar"
-
-const navMain = [
-  {
-    title: "Operasional",
-    icon: LayoutDashboard,
-    items: [
-      { title: "Dashboard", url: "/dashboard" },
-      { title: "Appointments", url: "/appointments" },
-      { title: "Queues", url: "/queues" },
-      { title: "Billing", url: "/billing" },
-    ],
-  },
-  {
-    title: "Master Data",
-    icon: Users,
-    items: [
-      { title: "Patients", url: "/patients" },
-      { title: "Doctors", url: "/doctors" },
-      { title: "Medicines", url: "/medicines" },
-    ],
-  },
-  {
-    title: "Penunjang Medis",
-    icon: FlaskConical,
-    items: [
-      { title: "Laboratory", url: "/laboratory" },
-      { title: "Radiology", url: "/radiology" },
-      { title: "Files", url: "/files" },
-    ],
-  },
-  {
-    title: "Administrasi",
-    icon: Shield,
-    items: [
-      { title: "Users & Roles", url: "/admin" },
-      { title: "Activity Log", url: "/admin/activity-log" },
-      { title: "Backup & Restore", url: "/admin/backup" },
-    ],
-  },
-]
+  SidebarRail
+} from "@/components/ui/sidebar";
+import {
+  LEGACY_NAV_GROUPS,
+  type NavGroupData
+} from "@/lib/shell/navigation";
 
 export function AppSidebar({
   user,
   onLogout,
-  navItems,
+  groups,
   ...props
 }: ComponentProps<typeof Sidebar> & {
-  user: {
-    name: string
-    email: string
-    avatar?: string
-  }
-  onLogout: () => void
-  navItems?: { title: string; url: string; icon?: import("lucide-react").LucideIcon }[]
+  user: { name: string; role: string };
+  onLogout: () => void;
+  groups?: readonly NavGroupData[];
 }) {
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -96,19 +49,21 @@ export function AppSidebar({
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">Nathara SIMRS</span>
-                <span className="truncate text-xs">Hospital Operations</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  Sistem Informasi RS
+                </span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {navItems ? <NavFlat items={navItems} /> : <NavMain items={navMain} />}
+        <SidebarNav groups={groups ?? LEGACY_NAV_GROUPS} />
       </SidebarContent>
       <SidebarFooter>
         <NavUser user={user} onLogout={onLogout} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
-  )
+  );
 }

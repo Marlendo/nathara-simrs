@@ -51,3 +51,16 @@ Tidak ada palet baru/hardcode warna baru.
 3. Ikuti pola existing: `PageHeader` untuk judul halaman, `LoadingBlock/ErrorBlock/EmptyBlock`
    untuk state, `getApiErrorMessage` dari `lib/simrs-api.ts` untuk pesan error (bahasa Indonesia).
 4. NOL perubahan BE/API/SSO/routing/permission. NOL secret. NOL mock.
+
+## 5. Fase 3 — app shell
+
+- Sidebar: 4 grup tetap (`Operasional`, `Master Data`, `Penunjang Medis`, `Administrasi`).
+  Data grup ada di `lib/shell/navigation.ts`; render di `components/shell/sidebar-nav.tsx`.
+- Warna sidebar F3: light = putih (`--sidebar: hsl(0 0% 100%)`) + aksen teal;
+  dark = navy (`--sidebar: hsl(213 45% 9%)`). Palet teal existing tidak diganti.
+- Collapse/expand desktop + drawer mobile memakai primitive `ui/sidebar.tsx` apa adanya.
+  Preferensi buka/tutup tersimpan di cookie `sidebar_state` (sudah ditulis primitive) dan
+  dibaca sekali saat mount via `lib/shell/sidebar-preference.ts`.
+- Header (`components/shell/app-header.tsx`): breadcrumb + konteks unit/RS + `ThemeToggle`
+  existing + menu user (Avatar inisial, nama, role, Keluar). Tidak merender UUID/token/email.
+- NOL route baru, NOL perubahan role-gating, NOL dependency baru.
