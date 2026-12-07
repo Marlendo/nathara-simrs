@@ -19,6 +19,9 @@ function hasSsoSession(request: NextRequest): boolean {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // API /v1/* ditangani rewrite next.config.ts → backend. Jangan pernah
+  // redirect ke /login: 401/403 harus datang dari guard backend, bukan FE (307).
+  if (pathname === "/v1" || pathname.startsWith("/v1/")) return NextResponse.next();
   const disabled = ["/signup", "/patient-login", "/portal", "/patient"];
   if (disabled.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return NextResponse.redirect(new URL("/login", request.url));
@@ -33,5 +36,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"]
+  // `v1` harus dikecualikan dari matcher: middleware berjalan SEBELUM beforeFiles rewrite.
+  matcher: ["/((?!v1|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"]
 };

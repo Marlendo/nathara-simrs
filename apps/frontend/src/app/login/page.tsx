@@ -1,12 +1,12 @@
 /**
- * @file page.tsx — SATU pintu SSO (interim Opsi 1 SA0002 §8: fail-closed jujur anti-loop).
+ * @file page.tsx — SATU pintu SSO (link murni ke IdP, tanpa UI kredensial kedua).
  * Login password lokal DIMATIKAN. Portal pasien/signup NON-AKTIF -> /login.
- * Handoff sentral (G1–G5) BELUM hijau → tombol SSO DINONAKTIKAN jujur
- * ("Login via SSO sentral segera hadir — hubungi admin"), NOL redirect buta,
- * NOL PKCE/implicit baru, NOL allowlist baru.
+ * Sentral-direct PKCE (sa_0003) BELUM dibangun → tombol = <a> biasa ke
+ * https://sso.nathara.ac.id/login, TANPA tebak token / PKCE sementara / allowlist baru.
+ * Copy jujur: callback SIMRS belum tersambung, klik belum membuat sesi otomatis.
  * TODO VERIFIKASI_PM_PROD: callback allowlist + iss dari PM Production (aud DICABUT TOTAL 2026-12-07).
  */
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
 export default async function LoginPage({
@@ -26,12 +26,16 @@ export default async function LoginPage({
           </div>
           {ssoNotConfigured ? (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              Login via SSO sentral segera hadir — hubungi admin. (sso-not-configured)
+              Callback SSO ke SIMRS belum terhubung — sesi belum dibuat otomatis. (sso-not-configured)
             </p>
           ) : null}
-          <Button className="w-full" disabled aria-disabled="true" title="Login via SSO sentral segera hadir">
-            Masuk dengan SSO (segera hadir)
-          </Button>
+          <a className={buttonVariants({ className: "w-full" })} href="https://sso.nathara.ac.id/login">
+            Masuk via SSO Nathara
+          </a>
+          <p className="text-xs text-muted-foreground">
+            Tombol di atas hanya membuka halaman login SSO terpusat. Alur balik (callback) ke SIMRS
+            belum tersambung — tidak ada klaim bahwa login sudah berjalan otomatis.
+          </p>
           <p className="text-xs text-muted-foreground">Akun harus memiliki role admin + scope SIMRS (exact-match). Selain itu 403 — hubungi admin.</p>
         </CardContent>
       </Card>
