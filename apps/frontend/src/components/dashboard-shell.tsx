@@ -39,7 +39,6 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import { clearAuthSession } from "@/lib/auth-session";
-import { authStore } from "@/lib/auth-store";
 import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
 import { roleStore } from "@/lib/role-store";
 import { fetchMe } from "@/lib/simrs-api";
@@ -160,20 +159,18 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   const router = useRouter();
   const isPatientArea = prefix.startsWith("/patient");
   const [isHydrated, setIsHydrated] = useState(false);
-  const [hasToken, setHasToken] = useState(false);
 
   useEffect(() => {
-    const token = authStore.getAccessToken();
-    setHasToken(Boolean(token));
+    // Cookie sesi `simrs_sso` httpOnly — tidak bisa dibaca/dicek dari JS.
+    // Middleware + backend `/v1/auth/me` adalah otoritas; jangan pakai token stub (DEV-SIMRS-0010).
     setIsHydrated(true);
-    if (!token) router.replace(isPatientArea ? "/patient-login" : "/login");
-  }, [router, isPatientArea]);
+  }, []);
 
   const me = useQuery({
     queryKey: ["auth-me"],
     queryFn: fetchMe,
     retry: false,
-    enabled: isHydrated && hasToken,
+    enabled: isHydrated,
     staleTime: 0,
     refetchOnMount: "always"
   });
@@ -207,7 +204,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
     router.replace(isPatientArea ? "/patient-login" : "/login");
   };
 
-  if (!isHydrated || !hasToken) return null;
+  if (!isHydrated) return null;
 
   if (me.isLoading) {
     return (

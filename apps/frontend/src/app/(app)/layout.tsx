@@ -16,7 +16,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { authStore } from "@/lib/auth-store";
+import { clearAuthSession } from "@/lib/auth-session";
 import { hasPatientRole } from "@/lib/role-utils";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
 import { fetchMe } from "@/lib/simrs-api";
@@ -40,7 +40,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isHydrated, setIsHydrated] = useState(false);
-  const [hasToken, setHasToken] = useState(false);
   const pageTitle = useMemo(() => {
     const segments = pathname.split("/").filter(Boolean);
     const [firstSegment, secondSegment] = segments;
@@ -55,29 +54,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   const handleLogout = () => {
-    authStore.clear();
-    setHasToken(false);
+    clearAuthSession();
     router.replace("/login");
   };
 
   useEffect(() => {
-    const token = authStore.getAccessToken();
-    setHasToken(Boolean(token));
+    // Guard sesi ada di middleware (cookie httpOnly `simrs_sso`) + backend `/v1/auth/me`.
+    // TIDAK ada token yang bisa dibaca JS — `authStore.getAccessToken()` selalu null
+    // dan memaksa router.replace("/login") walau cookie SSO sudah valid (DEV-SIMRS-0010).
     setIsHydrated(true);
-    if (!token) router.replace("/login");
-  }, [router]);
+  }, []);
 
   const me = useQuery({
     queryKey: ["auth-me"],
     queryFn: fetchMe,
     retry: false,
-    enabled: isHydrated && hasToken
+    enabled: isHydrated
   });
 
   useEffect(() => {
     if (!me.isError) return;
-    authStore.clear();
-    setHasToken(false);
+    clearAuthSession();
     router.replace("/login");
   }, [me.isError, router]);
 
@@ -88,7 +85,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [me.data, router]);
 
-  if (!isHydrated || !hasToken) return null;
+  if (!isHydrated) return null;
 
   if (me.isLoading) {
     return (
