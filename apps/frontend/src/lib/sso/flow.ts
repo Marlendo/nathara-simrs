@@ -3,10 +3,12 @@
  * @path apps/frontend/src/lib/sso/flow.ts
  * @description SSOT plan/sa_simrs_0004_initiate_pkce.md §5.1/§5.2/§6(a):
  *   `/api/auth/login` → 302 ke `https://sso.nathara.ac.id/login` DENGAN konteks
- *   (`client_id=simrs`, `redirect_uri` exact, scope, state, code_challenge S256).
+ *   (`client_id=simrs`, `redirect_uri` exact, scope KOSONG, state, code_challenge S256).
  *   `state` + `verifier` + `next` dipegang cookie flow httpOnly 10 menit, sekali pakai.
  *   HANYA `node:crypto` built-in — NOL dependency baru, NOL nilai secret.
  *   AUD DICABUT TOTAL (human FINAL 2026-12-07): NOL param `aud` di sini maupun di guard.
+ *   Scope sengaja dikosongkan per jawaban resmi PM-Production (B): layanan SSO terpisah,
+ *   otorisasi memakai klaim JWT (role/scope), BUKAN parameter `scope` authorize.
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -66,13 +68,17 @@ export function safeNext(raw: string | null | undefined): string {
   return raw;
 }
 
-/** URL authorize dengan konteks OIDC penuh — TANPA `aud`. */
+/**
+ * URL authorize dengan konteks PKCE penuh — TANPA `aud`, scope KOSONG.
+ * PM-Production (B): portal SSO memakai klaim JWT untuk otorisasi, bukan param scope.
+ */
 export function buildAuthorizeUrl(input: { state: string; codeChallenge: string }): string {
   const params = new URLSearchParams({
     response_type: "code",
     client_id: SSO_CLIENT_ID,
     redirect_uri: SSO_CALLBACK_URL,
-    scope: "openid profile email",
+    // Sengaja KOSONG (bukan "openid profile email") — kontrak PM-Production (B).
+    scope: "",
     state: input.state,
     code_challenge: input.codeChallenge,
     code_challenge_method: "S256"
@@ -110,7 +116,7 @@ export function loginSuccessUrl(next: string): URL {
   return new URL(safeNext(next), SSO_APP_BASE);
 }
 
-/** Endpoint BFF backend untuk tukar sso-code (grant_type=pkce, anon key di BE). */
+/** Endpoint BFF backend: meneruskan tukar-code ke edge sso-token (authorization_code). */
 export function exchangeEndpoint(): string {
   const internal = (process.env.INTERNAL_API_URL?.trim() || "http://backend:4000").replace(/\/+$/, "");
   return `${internal}/v1/auth/sso/exchange`;
