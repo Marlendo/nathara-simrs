@@ -30,6 +30,16 @@ export class MedicalRecordsController {
     return this.medicalRecords.getByVisit(visitId);
   }
 
+  /**
+   * [F6 / AC-2] Resume per Visit. Endpoint baru tetap memakai SupabaseSsoGuard
+   * kanonis dari controller ini — NOL perubahan auth/guard/sesi.
+   */
+  @Get("visit/:visitId/resume")
+  @RequirePermissions("medical-records.read")
+  getResumeByVisit(@Param("visitId") visitId: string) {
+    return this.medicalRecords.getResumeByVisit(visitId);
+  }
+
   @Get(":id")
   @RequirePermissions("medical-records.read")
   get(@Param("id") id: string) {

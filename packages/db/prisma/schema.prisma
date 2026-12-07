@@ -282,6 +282,8 @@ enum AuditAction {
   // [F5 / AC-1..4] Jejak penutupan eksplisit + end visit yang terjaga.
   VISIT_CLOSURE
   VISIT_END
+  // [F6 / AC-2] Jejak terbitnya resume medis (ringkasan per visit).
+  RESUME_ISSUED
   OTHER
 }
 
@@ -673,6 +675,8 @@ model Visit {
   closure     VisitClosure?
 
   medicalRecord   MedicalRecord?
+  // [F6 / AC-2] Resume medis terbit satu per Visit (saat RME difinalkan).
+  resume          MedicalRecordResume?
   billing         Billing?
   invoice         BillingInvoice?
   laboratoryOrders LaboratoryOrder[]
@@ -859,8 +863,31 @@ model MedicalRecord {
 
   diagnoses     Diagnosis[]
   prescriptions Prescription[]
+  // [F6 / AC-2] Resume terbit saat status FINAL; satu per rekam medis.
+  resume        MedicalRecordResume?
 
   @@index([status])
+}
+
+/// [F6 / AC-2] Resume medis: ringkasan per Visit yang merangkum diagnosis,
+/// tindakan, resep, dan HANYA hasil APPROVED (kontrak baca Fase 4).
+/// Diterbitkan saat RME difinalkan; identitas aktor = sub SSO kanonis.
+model MedicalRecordResume {
+  id              String   @id @default(cuid())
+  visitId         String   @unique
+  medicalRecordId String   @unique
+  /** Ringkasan berbagian: Diagnosis • Tindakan • Resep • Hasil tersedia (APPROVED). */
+  summary        String
+  issuedAt       DateTime @default(now())
+  actorSub       String?
+  actorLocalId   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  visit         Visit         @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  @@index([issuedAt])
 }
 
 model Diagnosis {

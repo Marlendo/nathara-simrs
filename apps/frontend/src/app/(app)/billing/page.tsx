@@ -23,6 +23,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { getLegacyBillingStatus } from "@/lib/f6-api";
 import { guarantorLabel } from "@/lib/guarantors-api";
 import { createInvoice, getApiErrorMessage, listBilling, listVisits, markInvoicePaid } from "@/lib/simrs-api";
 
@@ -47,6 +48,12 @@ export default function BillingPage() {
   const visits = useQuery({
     queryKey: ["billing", "visit-options"],
     queryFn: () => listVisits({ page: 1, limit: 200 })
+  });
+
+  // [F6 / AC-1] Status arsip jalur warisan (bukan data rahasia, tanpa secret).
+  const legacy = useQuery({
+    queryKey: ["f6-legacy-billing"],
+    queryFn: getLegacyBillingStatus
   });
 
   const form = useForm<InvoiceFormValues>({
@@ -80,7 +87,31 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Billing" description="Invoice kunjungan pasien" />
+      <PageHeader title="Kasir — Billing" description="Satu jalur invoice: BillingInvoice. Penjamin dan status lunas dipakai saat penutupan kunjungan." />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Jalur tagihan tunggal (Fase 6)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            Aktif: <strong>BillingInvoice</strong> — satu-satunya jalur pembuatan tagihan.
+          </p>
+          <p>
+            Diarsipkan: Billing · BillingItemV2 · Payment —{" "}
+            {legacy.isLoading
+              ? "memeriksa status…"
+              : legacy.isError
+                ? "status tidak dapat dicek"
+                : legacy.data?.writeBlocked
+                  ? "penulisan ditolak (data tetap utuh)"
+                  : "status penulisan tidak valid"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            RME harus ada sebelum tagihan dibuat; tagihan lunas/tertanggung penjamin sebelum RME difinalkan.
+          </p>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -183,6 +214,10 @@ export default function BillingPage() {
                       {/* [F2 / AC-3] Penjamin invoice = penjamin visit; NULL = UMUM/MANDIRI. */}
                       <div className="text-xs text-muted-foreground">
                         Penjamin: {guarantorLabel(invoice.guarantor)}
+                      </div>
+                      {/* [F5/F6] Status yang dipakai PUT /visits/:id/end. */}
+                      <div className="text-xs text-muted-foreground">
+                        Status lunas: {invoice.status === "PAID" ? "LUNAS — dipakai saat menutup kunjungan" : "BELUM LUNAS — penutupan kunjungan ditolak"}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">

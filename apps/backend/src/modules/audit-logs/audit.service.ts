@@ -418,6 +418,8 @@ export class AuditService {
       // [F5] Label audit penutupan kunjungan.
       [AuditAction.VISIT_CLOSURE]: 'Penutupan Kunjungan',
       [AuditAction.VISIT_END]: 'Akhir Kunjungan',
+      // [F6] Resume medis terbit saat RME difinalkan.
+      [AuditAction.RESUME_ISSUED]: 'Resume Medis Terbit',
       [AuditAction.OTHER]: 'Lainnya',
     };
 

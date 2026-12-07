@@ -39,6 +39,16 @@ export class BillingController {
     return { success: true, data: result.data, meta: result.meta };
   }
 
+  /**
+   * [F6 / AC-1] Status arsip jalur warisan. Guard yang sama (SupabaseSsoGuard +
+   * PermissionsGuard) — tidak ada endpoint tulis untuk Billing/BillingItemV2/Payment.
+   */
+  @RequirePermissions("billing.read")
+  @Get("legacy/status")
+  legacyStatus() {
+    return this.billing.legacyStatus();
+  }
+
   @RequirePermissions("billing.read")
   @Get(":id")
   get(@Param("id") id: string) {

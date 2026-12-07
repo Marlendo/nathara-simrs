@@ -4,7 +4,7 @@
  * @description [F5 / AC-1..4] Penutupan kunjungan eksplisit (tahap 9:
  * Tagihan • Penjamin • Pembayaran • Pulang • Discharge • Rujukan).
  * - `record`: tulis 3 bentuk keluaran (PULANG/DISCHARGE/RUJUKAN) + penanda Visit + audit.
- * - `end`: cek lunas/tertanggung-penjamin + cek keberadaan RME + penanda, baru tutup.
+ * - `end`: cek lunas/tertanggung-penjamin + RME FINAL + resume terbit + penanda, baru tutup.
  * - Visit tertutup = read-only (dipakai hook di order/hasil/billing F2–F4).
  * DITAHAN (roadmap Fase 5): kriteria tutup final, kasir↔RME urutan (§9.5), beda
  * Pulang vs Discharge, rujukan internal/eksternal + format surat, pengecualian koreksi.
@@ -17,6 +17,7 @@ import {
   AppointmentStatus,
   AuditAction,
   AuditModule,
+  MedicalRecordStatus,
   VisitStatus
 } from "@prisma/client";
 
@@ -125,7 +126,9 @@ export class VisitClosureService {
         closureType: true,
         guarantorId: true,
         invoice: { select: { id: true, status: true, guarantorId: true } },
-        medicalRecord: { select: { id: true, status: true } }
+        medicalRecord: { select: { id: true, status: true } },
+        // [F6 / AC-2] Resume wajib sudah terbit saat Visit ditutup.
+        resume: { select: { id: true } }
       }
     });
     if (!visit) throw new NotFoundException("Visit tidak ditemukan");
@@ -154,10 +157,21 @@ export class VisitClosureService {
       );
     }
 
-    // [AC-3] Minimal RME ADA. Final-vs-resume mengikuti Fase 6 — status belum diputus di sini.
+    // [AC-3 / F6] Fase 5 mensyaratkan RME ADA; Fase 6 memutus final-vs-resume:
+    // tagihan jelas → RME FINAL → resume terbit → Visit boleh ditutup.
     if (!visit.medicalRecord) {
       throw new BadRequestException(
         "Rekam medis (RME) kunjungan belum ada — buat RME sebelum menutup kunjungan (Fase 5 AC-3)"
+      );
+    }
+    if (visit.medicalRecord.status !== MedicalRecordStatus.FINAL) {
+      throw new BadRequestException(
+        "RME belum final — selesaikan tagihan lalu finalisasi RME sebelum menutup kunjungan (Fase 6)"
+      );
+    }
+    if (!visit.resume) {
+      throw new BadRequestException(
+        "Resume medis belum terbit — finalisasi RME terlebih dahulu sebelum menutup kunjungan (Fase 6 AC-2)"
       );
     }
 
@@ -190,6 +204,7 @@ export class VisitClosureService {
         guarantorCovered,
         rmeId: visit.medicalRecord.id,
         rmeStatus: visit.medicalRecord.status,
+        resumeId: visit.resume.id,
         endedAt: now.toISOString()
       }
     });

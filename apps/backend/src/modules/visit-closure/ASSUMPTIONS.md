@@ -35,3 +35,14 @@ Status: roadmap Fase 5 (`plan/sa_simrs_0006_roadmap_fase.md`) + `plan/pm_simrs_0
 - NOL data prod diubah: migrasi CREATE TYPE + ADD COLUMN + CREATE TABLE/INDEX + ADD VALUE enum; tabel `VisitClosure` baru (kosong saat check-dulu), tanpa backfill.
 - NOL dep baru: `package.json`/`bun.lock` tidak berubah.
 - NOL seed demo: tidak ada seed dijalankan; `db:seed` tetap dimatikan.
+
+## Addendum Fase 6 — putusan §9.5 (dependensi, bukan F5 baru)
+
+Dokumen pemilik ([SUMBER] `pm_simrs_0009_master_workflow.md` tahap 9 → 10) menggambarkan **Kasir/Billing + Penutupan → RME**. Roadmap Fase 6 AC-3 mensyaratkan guard dua arah dengan arah final mengikuti §9.5. Putusan teknis F6 (FULL ACC + FULL OTONOM, tanpa requirement klinis baru):
+
+1. **Arah final:** tagihan jelas (`BillingInvoice.status = PAID` ATAU tertanggung penjamin yang sama dengan Visit) **dulu**, baru `MedicalRecordsService.finalize` boleh menulis `FINAL`. Guard ini ditambahkan di F6, bukan di auth/guard kanonis.
+2. **Arah balik:** `BillingService.create` menolak tagihan bila RME belum ADA, dan menolak tagihan baru bila RME sudah `FINAL`/`ARCHIVED`. Tidak ada deadlock: RME `DRAFT/IN_PROGRESS` → tagihan jelas → RME `FINAL` → resume terbit.
+3. **Resume:** terbit otomatis saat RME `FINAL` (status yang diputus F6), merangkum Diagnosis • Tindakan • Resep • hanya hasil `APPROVED` (kontrak Fase 4). Terbit satu per Visit via `MedicalRecordResume` + audit `RESUME_ISSUED`.
+4. **Titik `end`:** F5 tetap menjadi titik ikat; kini selain penanda + tagihan jelas, `PUT /visits/:id/end` menolak bila RME belum `FINAL` atau resume belum terbit. Pengecualian pulang paksa / rujuk darurat tetap DITAHAN pemilik dokumen — tidak diimplementasikan tanpa putusan pemilik.
+5. Sumber tagihan tetap `BillingInvoice`; `Billing/BillingItemV2/Payment` diarsipkan read-only tanpa hapus data (lihat `billing/LEGACY_ARCHIVED.md`). NOL perubahan data historis.
+

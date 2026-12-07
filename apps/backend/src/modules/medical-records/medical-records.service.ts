@@ -6,18 +6,32 @@
  */
 
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { AuditAction, MedicalRecordStatus } from "@prisma/client";
+import { AuditAction, AuditModule, MedicalRecordStatus } from "@prisma/client";
 
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { EncryptionService } from "../encryption/encryption.service";
+import { ListAvailableResultsDto } from "../result-validation/dto/result-validation.dto";
+import { ResultRow, ResultValidationService } from "../result-validation/result-validation.service";
+
+type ResumeDiagnosis = { icdCode: string; icdDescription: string; type: string };
+type ResumePrescription = {
+  status: string;
+  items: Array<{ medicineName: string; dose: string; frequency: string; duration: string; quantity: number }>;
+};
+type ResumeAction = {
+  performedAt: Date;
+  notes: string | null;
+  action: { code: string; name: string };
+};
 
 @Injectable()
 export class MedicalRecordsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogsService,
-    private readonly encryption: EncryptionService
+    private readonly encryption: EncryptionService,
+    private readonly results: ResultValidationService
   ) {}
 
   async getByVisit(visitId: string) {
@@ -36,6 +50,58 @@ export class MedicalRecordsService {
     });
     if (!record) throw new NotFoundException("Medical record not found");
     return this.decryptRecord(record);
+  }
+
+  /** [F6 / AC-2] Resume terbit satu per Visit — dibaca lewat endpoint SSO. */
+  async getResumeByVisit(visitId: string) {
+    const resume = await this.prisma.medicalRecordResume.findUnique({ where: { visitId } });
+    if (!resume) throw new NotFoundException("Resume medis belum terbit untuk kunjungan ini");
+    return resume;
+  }
+
+  /**
+   * [F6 / AC-2] Ringkasan empat bagian [SUMBER tahap 10]. Hasil penunjang hanya
+   * berasal dari kontrak baca Fase 4 — HANYA APPROVED, PENDING tidak pernah masuk.
+   */
+  private buildResumeSummary(input: {
+    visitId: string;
+    diagnoses: ResumeDiagnosis[];
+    actions: ResumeAction[];
+    prescriptions: ResumePrescription[];
+    results: ResultRow[];
+  }) {
+    const lines = [
+      "Resume Medis — Nathara SIMRS",
+      `Visit: ${input.visitId}`,
+      "",
+      "Diagnosis:",
+      ...(input.diagnoses.length
+        ? input.diagnoses.map((d) => `- ${d.icdCode} ${d.icdDescription} (${d.type})`)
+        : ["- Tidak ada diagnosis tercatat"]),
+      "",
+      "Tindakan:",
+      ...(input.actions.length
+        ? input.actions.map(
+            (a) =>
+              `- ${a.action.name} (${a.action.code}) · ${a.performedAt.toISOString()}${a.notes ? ` · ${a.notes}` : ""}`
+          )
+        : ["- Tidak ada tindakan tercatat"]),
+      "",
+      "Resep:",
+      ...(input.prescriptions.length
+        ? input.prescriptions.flatMap((p) =>
+            p.items.map(
+              (i) => `- ${i.medicineName} · ${i.dose} · ${i.frequency} · ${i.duration} · ${i.quantity}`
+            )
+          )
+        : ["- Tidak ada resep tercatat"]),
+      "",
+      "Hasil tersedia (APPROVED):",
+      ...(input.results.length
+        ? input.results.map((r) => `- [${r.kind}] ${r.orderLabel}: ${r.detail ?? "(tanpa detail teks)"}`)
+        : ["- Tidak ada hasil tervalidasi tercatat"])
+    ];
+    return lines.join("\n");
   }
 
   async create(visitId: string, actorId: string | undefined, data: Record<string, unknown>) {
@@ -101,19 +167,120 @@ export class MedicalRecordsService {
     return this.get(id);
   }
 
+  /**
+   * [F6 / AC-2, AC-3] Finalisasi RME = titik ikat kasir↔RME (putusan §9.5):
+   * tagihan HARUS jelas (PAID atau tertanggung penjamin) sebelum RME FINAL;
+   * saat FINAL, resume diterbitkan otomatis dari diagnosis+tindakan+resep+
+   * hasil APPROVED. NOL perubahan guard SSO, NOL data historis diubah.
+   */
   async finalize(id: string, actorId: string | undefined, signatureData?: string) {
-    const record = await this.prisma.medicalRecord.findUnique({ where: { id } });
+    const record = await this.prisma.medicalRecord.findUnique({
+      where: { id },
+      include: { diagnoses: true, prescriptions: { include: { items: true } } }
+    });
     if (!record) throw new NotFoundException("Medical record not found");
 
-    await this.prisma.medicalRecord.update({
-      where: { id },
-      data: { status: "FINAL", signedAt: new Date(), signatureData }
+    const alreadyFinal = record.status === MedicalRecordStatus.FINAL;
+    const existingResume = await this.prisma.medicalRecordResume.findUnique({
+      where: { visitId: record.visitId }
     });
+    if (alreadyFinal && existingResume) return this.get(id);
+
+    // Arah final: bayar dulu, baru RME final. Sama dengan definisi "lunas" F5 AC-1.
+    const [visit, invoice] = await Promise.all([
+      this.prisma.visit.findUnique({
+        where: { id: record.visitId },
+        select: { guarantorId: true }
+      }),
+      this.prisma.billingInvoice.findUnique({
+        where: { visitId: record.visitId },
+        select: { id: true, status: true, guarantorId: true }
+      })
+    ]);
+    const invoicePaid = invoice?.status === "PAID";
+    const guarantorCovered =
+      Boolean(visit?.guarantorId) && Boolean(invoice) && invoice?.guarantorId === visit?.guarantorId;
+    if (!invoicePaid && !guarantorCovered) {
+      throw new BadRequestException(
+        "Tagihan kunjungan belum lunas/tertanggung penjamin — selesaikan billing sebelum finalisasi RME (Fase 6)"
+      );
+    }
+
+    // Satu-satunya kontrak baca hasil tersedia: /results/available → HANYA APPROVED.
+    const [available, actions, localUser] = await Promise.all([
+      this.results.available({ visitId: record.visitId, page: 1, limit: 100 } as ListAvailableResultsDto),
+      this.prisma.medicalActionExecution.findMany({
+        where: { visitId: record.visitId },
+        select: {
+          performedAt: true,
+          notes: true,
+          action: { select: { code: true, name: true } }
+        },
+        orderBy: { performedAt: "asc" }
+      }),
+      actorId
+        ? this.prisma.user.findUnique({ where: { supabaseSub: actorId }, select: { id: true } })
+        : Promise.resolve(null)
+    ]);
+
+    const summary = this.buildResumeSummary({
+      visitId: record.visitId,
+      diagnoses: record.diagnoses,
+      actions,
+      prescriptions: record.prescriptions,
+      results: available.data
+    });
+
+    const resume = await this.prisma.$transaction(async (tx) => {
+      if (!alreadyFinal) {
+        await tx.medicalRecord.update({
+          where: { id },
+          data: { status: MedicalRecordStatus.FINAL, signedAt: new Date(), signatureData }
+        });
+      }
+      return tx.medicalRecordResume.upsert({
+        where: { visitId: record.visitId },
+        create: {
+          visitId: record.visitId,
+          medicalRecordId: id,
+          summary,
+          actorSub: actorId ?? null,
+          actorLocalId: localUser?.id ?? null
+        },
+        update: {
+          medicalRecordId: id,
+          summary,
+          issuedAt: new Date(),
+          actorSub: actorId ?? null,
+          actorLocalId: localUser?.id ?? null
+        }
+      });
+    });
+
     await this.audit.create({
       actorId,
       action: AuditAction.MEDICAL_RECORD_FINALIZE,
       entity: "MedicalRecord",
       entityId: id
+    });
+    await this.audit.create({
+      actorId: localUser?.id ?? null,
+      action: AuditAction.RESUME_ISSUED,
+      module: AuditModule.MEDICAL_RECORD,
+      entity: "MedicalRecordResume",
+      entityId: resume.id,
+      description: "Resume medis diterbitkan saat finalisasi RME",
+      metadata: {
+        visitId: record.visitId,
+        medicalRecordId: id,
+        actorSub: actorId ?? null,
+        counts: {
+          diagnoses: record.diagnoses.length,
+          actions: actions.length,
+          prescriptions: record.prescriptions.length,
+          approvedResults: available.data.length
+        }
+      }
     });
     return this.get(id);
   }

@@ -8,7 +8,7 @@
 import { randomUUID } from "crypto";
 
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, AuditAction } from "@prisma/client";
+import { Prisma, AuditAction, MedicalRecordStatus } from "@prisma/client";
 
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { PrismaService } from "../../shared/prisma/prisma.service";
@@ -135,6 +135,25 @@ export class BillingService {
     return { data, meta: { page, limit, total } };
   }
 
+  /**
+   * [F6 / AC-1] Bukti terukur pembekuan jalur warisan: tabel masih ADA dan bisa
+   * dibaca, tetapi tidak ada jalur tulis lagi. Trigger DB menolak INSERT/UPDATE/
+   * DELETE; hitungan dipakai kasir untuk menampilkan status arsip.
+   */
+  async legacyStatus() {
+    const [billing, items, payments] = await Promise.all([
+      this.prisma.billing.count(),
+      this.prisma.billingItemV2.count(),
+      this.prisma.payment.count()
+    ]);
+    return {
+      activePath: "BillingInvoice",
+      archivedPaths: ["Billing", "BillingItemV2", "Payment"],
+      writeBlocked: true,
+      archivedRows: { billing, items, payments }
+    };
+  }
+
   async get(id: string) {
     const inv = await this.prisma.billingInvoice.findUnique({
       where: { id },
@@ -162,6 +181,22 @@ export class BillingService {
 
     const existing = await this.prisma.billingInvoice.findUnique({ where: { visitId } });
     if (existing) throw new BadRequestException("Invoice already exists for this visit");
+
+    // [F6 / AC-3] Ikatan kasir↔RME (putusan §9.5): RME HARUS ada lebih dulu
+    // (DRAFT/IN_PROGRESS); tagihan dibayar; baru RME boleh FINAL. RME yang sudah
+    // FINAL/ARCHIVED menolak tagihan BARU agar tidak ada tagihan menggantung.
+    const rme = await this.prisma.medicalRecord.findUnique({
+      where: { visitId },
+      select: { id: true, status: true }
+    });
+    if (!rme) {
+      throw new BadRequestException("RME kunjungan belum ada — buat RME sebelum membuat tagihan (Fase 6)");
+    }
+    if (rme.status === MedicalRecordStatus.FINAL || rme.status === MedicalRecordStatus.ARCHIVED) {
+      throw new BadRequestException(
+        "RME sudah final — tagihan baru tidak dibuat; selesaikan tagihan sebelum finalisasi RME (Fase 6)"
+      );
+    }
 
     // [F2 / AC-3] Satu penjamin saja: diwariskan dari Visit, beda = 400.
     const guarantorId = await this.resolveGuarantorId(visit.guarantorId, requestedGuarantorId);
@@ -191,7 +226,7 @@ export class BillingService {
       action: AuditAction.OTHER,
       entity: "BillingInvoice",
       entityId: invoice.id,
-      metadata: { number: invoice.number, total: invoice.total, guarantorId }
+      metadata: { number: invoice.number, total: invoice.total, guarantorId, rmeStatus: rme.status }
     });
     return this.get(invoice.id);
   }

@@ -8,12 +8,13 @@
 import { Module } from "@nestjs/common";
 
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
+import { ResultValidationModule } from "../result-validation/result-validation.module";
 
 import { MedicalRecordsController } from "./medical-records.controller";
 import { MedicalRecordsService } from "./medical-records.service";
 
 @Module({
-  imports: [AuditLogsModule],
+  imports: [AuditLogsModule, ResultValidationModule],
   controllers: [MedicalRecordsController],
   providers: [MedicalRecordsService],
   exports: [MedicalRecordsService]

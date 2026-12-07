@@ -155,8 +155,8 @@ export default function F5ClosurePage() {
         <CardHeader><CardTitle className="text-base">2. Akhiri kunjungan</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Backend menolak bila penutupan belum dicatat, tagihan belum lunas/tertanggung penjamin, atau RME belum ada.
-            Setelah ditutup, kunjungan bersifat read-only untuk order, hasil, dan billing baru.
+            Backend menolak bila penutupan belum dicatat, tagihan belum lunas/tertanggung penjamin, RME belum final,
+            atau resume belum terbit (Fase 6). Setelah ditutup, kunjungan bersifat read-only untuk order, hasil, dan billing baru.
           </p>
           <Button
             variant="destructive"

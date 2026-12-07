@@ -106,6 +106,10 @@ export default function F1VisitDetailPage() {
         action={
           <div className="flex items-center gap-2">
             <Badge variant="default">{jalur}</Badge>
+            {/* [F6 / AC-2] Resume medis (terbit saat RME FINAL). */}
+            <Button asChild variant="outline">
+              <Link href={`/hospital-admin/visits/${id}/resume`}>Resume medis</Link>
+            </Button>
             {/* [F5] Aksi penutupan eksplisit (Pulang/Discharge/Rujukan + end). */}
             <Button asChild variant="outline">
               <Link href={`/hospital-admin/visits/${id}/closure`}>Tutup kunjungan</Link>
