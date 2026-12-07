@@ -49,6 +49,11 @@ export const getActionLabel = (action: AuditAction): string => {
     [AuditAction.BED_ASSIGN]: 'Masuk Hunian Bed',
     [AuditAction.BED_TRANSFER]: 'Pindah Hunian Bed',
     [AuditAction.BED_RELEASE]: 'Keluar Hunian Bed',
+    [AuditAction.CLINICAL_ORDER_CREATE]: 'Buat Order Bersama',
+    [AuditAction.CLINICAL_ORDER_STATUS]: 'Ubah Status Order',
+    [AuditAction.CONSULTATION_REQUEST]: 'Permintaan Konsultasi',
+    [AuditAction.CONSULTATION_RESPOND]: 'Jawaban Konsultasi',
+    [AuditAction.MEDICAL_ACTION_EXECUTE]: 'Tindakan Medis',
     [AuditAction.OTHER]: 'Lainnya',
   };
   return labels[action] || action;

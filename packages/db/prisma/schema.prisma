@@ -131,6 +131,35 @@ enum RadiologyOrderStatus {
   CANCELLED
 }
 
+// ─────────────────────────────────────────────────────────
+// [F3] ORDER BERSAMA + KONSULTASI/TINDAKAN (M5/M6) — aditif, tabel lama tetap
+// ─────────────────────────────────────────────────────────
+
+/// [F3] Satu pola order untuk Lab + Radio + Konsultasi + Tindakan.
+/// Tabel LaboratoryOrder/RadiologyOrder DIPERTAHANKAN — ClinicalOrder hanya menautkannya.
+enum ClinicalOrderType {
+  LABORATORY
+  RADIOLOGY
+  CONSULTATION
+  MEDICAL_ACTION
+}
+
+/// [F3] Status bersama — sengaja identik nilai dengan LabOrderStatus/RadiologyOrderStatus
+/// agar cermin status ke tabel lama tanpa konversi yang mengarang aturan klinis.
+enum ClinicalOrderStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+/// [F3] Siklus konsultasi permintaan→jawaban: tepat 2 status (DITAHAN: detail alur 6→7).
+enum ConsultationStatus {
+  REQUESTED
+  RESPONDED
+}
+
+
 enum PrescriptionStatus {
   PENDING
   DISPENSED
@@ -233,6 +262,12 @@ enum AuditAction {
   BED_ASSIGN
   BED_TRANSFER
   BED_RELEASE
+  // [F3 / AC-1..4] Jejak order bersama, konsultasi, eksekusi tindakan.
+  CLINICAL_ORDER_CREATE
+  CLINICAL_ORDER_STATUS
+  CONSULTATION_REQUEST
+  CONSULTATION_RESPOND
+  MEDICAL_ACTION_EXECUTE
   OTHER
 }
 
@@ -289,6 +324,8 @@ model Hospital {
   appointments  Appointment[]
   visits        Visit[]
   queueEntries  QueueEntry[]
+  // [F3] Katalog tindakan medis minimal per RS (tenansi teknis, bukan tarif).
+  medicalActionCatalogs MedicalActionCatalog[]
 }
 
 model Department {
@@ -528,6 +565,10 @@ model Doctor {
   queueEntries      QueueEntry[]
   laboratoryOrders  LaboratoryOrder[]
   radiologyOrders   RadiologyOrder[]
+  // [F3] Order bersama (peminta), konsultasi (spesialis), tindakan (pelaksana).
+  clinicalOrders          ClinicalOrder[]
+  specialistConsultations Consultation[]          @relation("ConsultationSpecialist")
+  performedActions        MedicalActionExecution[]
 
   @@index([departmentId])
 }
@@ -617,6 +658,10 @@ model Visit {
   invoice         BillingInvoice?
   laboratoryOrders LaboratoryOrder[]
   radiologyOrders  RadiologyOrder[]
+  // [F3] Semua order (Lab/Radio/Konsultasi/Tindakan) terdaftar di Visit-nya (AC-2).
+  clinicalOrders          ClinicalOrder[]
+  consultations           Consultation[]
+  medicalActionExecutions MedicalActionExecution[]
   // [F1] Relasi asesmen/triage/admisi + hunian (Opsi B: Master Bed penuh).
   assessments     VisitAssessment[]
   triages         EmergencyTriage[]
@@ -837,6 +882,8 @@ model LaboratoryOrder {
   doctor   Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
 
   results LaboratoryResult[]
+  // [F3] Tautan balik ke order bersama (tabel lama TIDAK dihapus).
+  clinicalOrder ClinicalOrder?
 
   @@index([visitId])
   @@index([doctorId])
@@ -881,6 +928,8 @@ model RadiologyOrder {
   doctor   Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
 
   results RadiologyResult[]
+  // [F3] Tautan balik ke order bersama (tabel lama TIDAK dihapus).
+  clinicalOrder ClinicalOrder?
 
   @@index([visitId])
   @@index([doctorId])
@@ -903,6 +952,114 @@ model RadiologyResult {
   order   RadiologyOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
+}
+
+// ─────────────────────────────────────────────────────────
+// [F3] MEKANISME ORDER BERSAMA (M5) + KONSULTASI/TINDAKAN (M6)
+// Aditif: NOL edit migrasi applied, NOL hapus LaboratoryOrder/RadiologyOrder.
+// DITAHAN ( roadmap Fase 3 §DITAHAN ): urutan 6→7, opsionalitas tahap 5–8,
+// katalog/tarif final, siapa validator hasil — JANGAN mengarang field klinis di sini.
+// ─────────────────────────────────────────────────────────
+
+/// [F3 / AC-1, AC-2] Satu pintu order: LABORATORY · RADIOLOGY · CONSULTATION · MEDICAL_ACTION.
+/// `number` = nomor order bersama; FK Visit+Doctor tetap; jalur asal dibaca dari Visit.jalur.
+/// Lab/Radio menaut ke tabel lama (bukan duplikasi data hasil). Konsultasi/Tindakan
+/// menaut ke entitas M6 melalui FK unik di entitas tersebut.
+model ClinicalOrder {
+  id            String              @id @default(cuid())
+  number        String              @unique
+  type          ClinicalOrderType
+  status        ClinicalOrderStatus @default(PENDING)
+  notes         String?
+  orderedAt     DateTime            @default(now())
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  visitId  String
+  doctorId String
+  visit    Visit  @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  doctor   Doctor @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  // Tautan opsional ke mekanisme lama / entitas M6 (satu order = satu sub-entitas).
+  laboratoryOrderId      String?                 @unique
+  radiologyOrderId       String?                 @unique
+  laboratoryOrder        LaboratoryOrder?        @relation(fields: [laboratoryOrderId], references: [id], onDelete: SetNull)
+  radiologyOrder         RadiologyOrder?         @relation(fields: [radiologyOrderId], references: [id], onDelete: SetNull)
+  consultation           Consultation?
+  medicalActionExecution MedicalActionExecution?
+
+  @@index([visitId])
+  @@index([doctorId])
+  @@index([type])
+  @@index([status])
+  @@index([visitId, type])
+  @@index([orderedAt])
+}
+
+/// [F3 / AC-3] Konsultasi: permintaan→jawaban spesialis, tepat 2 status.
+/// Dokter spesialis dicatat di `specialistId` (boleh diisi saat jawab).
+model Consultation {
+  id              String             @id @default(cuid())
+  clinicalOrderId String?            @unique
+  visitId         String
+  specialistId    String?
+  requestNotes    String?
+  response        String?
+  status          ConsultationStatus @default(REQUESTED)
+  requestedAt     DateTime           @default(now())
+  respondedAt     DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  clinicalOrder ClinicalOrder? @relation(fields: [clinicalOrderId], references: [id], onDelete: SetNull)
+  visit         Visit          @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  specialist    Doctor?        @relation("ConsultationSpecialist", fields: [specialistId], references: [id], onDelete: SetNull)
+
+  @@index([visitId])
+  @@index([status])
+  @@index([specialistId])
+}
+
+/// [F3 / AC-4] Katalog tindakan medis minimal: kode + nama (tarif DITAHAN ke Fase 6).
+model MedicalActionCatalog {
+  id          String   @id @default(cuid())
+  code        String
+  name        String
+  description String?
+  hospitalId  String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  hospital   Hospital                @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  executions MedicalActionExecution[]
+
+  @@unique([code, hospitalId])
+  @@index([hospitalId])
+}
+
+/// [F3 / AC-4] Eksekusi tindakan per visit (apa + siapa + kapan). Satu mekanisme
+/// dipakai juga untuk Tindakan IGD — TIDAK ada jalur tindakan IGD kedua.
+model MedicalActionExecution {
+  id              String   @id @default(cuid())
+  clinicalOrderId String?  @unique
+  visitId         String
+  actionId        String
+  doctorId        String // pelaksana/catat tindakan
+  performedAt     DateTime @default(now())
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  clinicalOrder ClinicalOrder?       @relation(fields: [clinicalOrderId], references: [id], onDelete: SetNull)
+  visit         Visit                @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  action        MedicalActionCatalog @relation(fields: [actionId], references: [id], onDelete: Restrict)
+  doctor        Doctor               @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+
+  @@index([visitId])
+  @@index([actionId])
+  @@index([doctorId])
+  @@index([performedAt])
 }
 
 model Medicine {

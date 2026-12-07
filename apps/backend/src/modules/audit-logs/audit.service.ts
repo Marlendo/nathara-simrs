@@ -407,6 +407,12 @@ export class AuditService {
       [AuditAction.BED_ASSIGN]: 'Masuk Hunian Bed',
       [AuditAction.BED_TRANSFER]: 'Pindah Hunian Bed',
       [AuditAction.BED_RELEASE]: 'Keluar Hunian Bed',
+      // [F3] Label audit order bersama / konsultasi / tindakan.
+      [AuditAction.CLINICAL_ORDER_CREATE]: 'Buat Order Bersama',
+      [AuditAction.CLINICAL_ORDER_STATUS]: 'Ubah Status Order',
+      [AuditAction.CONSULTATION_REQUEST]: 'Permintaan Konsultasi',
+      [AuditAction.CONSULTATION_RESPOND]: 'Jawaban Konsultasi',
+      [AuditAction.MEDICAL_ACTION_EXECUTE]: 'Tindakan Medis',
       [AuditAction.OTHER]: 'Lainnya',
     };
 

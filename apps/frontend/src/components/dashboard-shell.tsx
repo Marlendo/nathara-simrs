@@ -106,6 +106,8 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
 
   if (prefix === "/staff") {
     const staffNav: NavItem[] = [...items];
+    // [F3 / AC-1] Satu layar order bersama untuk Lab/Radio/Konsultasi/Tindakan.
+    staffNav.push({ href: `${base}/orders`, label: "Order Bersama", icon: ClipboardList });
     if (roleKeys.some((r) => ["RECEPTIONIST", "staff"].includes(r))) {
       staffNav.push(
         { href: `${base}/registration`, label: "Registration", icon: ICONS.patients },

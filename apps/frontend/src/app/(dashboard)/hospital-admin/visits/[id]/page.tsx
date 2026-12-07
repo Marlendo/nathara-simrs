@@ -26,6 +26,7 @@ import {
   upsertTriage,
   type F1Visit
 } from "@/lib/f1-api";
+import { listClinicalOrders } from "@/lib/f3-api";
 import { guarantorLabel } from "@/lib/guarantors-api";
 
 function Chain({ visit }: { visit: F1Visit }) {
@@ -58,6 +59,11 @@ export default function F1VisitDetailPage() {
   const id = params.id;
   const qc = useQueryClient();
   const visit = useQuery({ queryKey: ["f1-visit", id], queryFn: () => getPathwayVisit(id) });
+  // [F3 / AC-2] Order dari ketiga jalur terdaftar di Visit yang sama.
+  const visitOrders = useQuery({
+    queryKey: ["f3-orders-visit", id],
+    queryFn: () => listClinicalOrders({ visitId: id, limit: 100 })
+  });
 
   const [notes, setNotes] = useState("");
   const [triageNotes, setTriageNotes] = useState("");
@@ -171,6 +177,25 @@ export default function F1VisitDetailPage() {
           </Card>
         </>
       ) : null}
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Order kunjungan (F3)</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            Lab · Radio · Konsultasi · Tindakan tercatat di satu mekanisme; jalur asal mengikuti kunjungan ini.
+          </p>
+          {visitOrders.data?.data.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Belum ada order.</p>
+          ) : null}
+          {(visitOrders.data?.data ?? []).map((o) => (
+            <p key={o.id} className="rounded-md bg-muted p-2 text-sm">
+              <span className="font-mono text-xs">{o.number}</span> · {o.type} · {o.status} ·{" "}
+              {new Date(o.orderedAt).toLocaleString("id-ID")}
+            </p>
+          ))}
+          <Button asChild variant="outline"><Link href="/staff/orders">Buka order bersama</Link></Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }

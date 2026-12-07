@@ -24,6 +24,7 @@ import { BackupModule } from "./modules/backup/backup.module";
 import { BedsModule } from "./modules/beds/beds.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { CaptchaModule } from "./modules/captcha/captcha.module";
+import { ClinicalOrdersModule } from "./modules/clinical-orders/clinical-orders.module";
 import { DepartmentsModule } from "./modules/departments/departments.module";
 import { DoctorsModule } from "./modules/doctors/doctors.module";
 import { EncryptionModule } from "./modules/encryption/encryption.module";
@@ -118,6 +119,8 @@ import { StorageModule } from "./shared/storage/storage.module";
     ReportsModule,
     FilesModule,
     GuarantorsModule,
+    // [F3] Order bersama + Konsultasi/Tindakan (M6) — wiring aditif, guard tidak diubah.
+    ClinicalOrdersModule,
     NotificationsModule
   ],
   providers: [
