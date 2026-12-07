@@ -35,7 +35,7 @@ export default async function LoginPage({
             <p className="text-sm text-muted-foreground">Masuk via SSO Supabase Production (satu-satunya jalan masuk).</p>
           </div>
           {message ? (
-            <p className="rounded-control border border-warning/30 bg-warning/10 p-3 text-sm text-warning" role="alert">
+            <p className="rounded-control bg-warning/10 p-3 text-sm text-warning" role="alert">
               {message}
             </p>
           ) : null}

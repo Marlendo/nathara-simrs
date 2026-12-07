@@ -329,7 +329,7 @@ export default function HospitalStaffPage() {
               return (
                 <div
                   key={user.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-muted/50 p-3"
                 >
                   <div className="flex items-start gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">

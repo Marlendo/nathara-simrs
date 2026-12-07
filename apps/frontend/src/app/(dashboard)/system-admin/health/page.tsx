@@ -83,7 +83,7 @@ function ServiceCard({
         : null;
 
   return (
-    <Card className={cn(!up && "border-destructive/30 bg-destructive/5")}>
+    <Card className={cn(!up && "bg-destructive/5")}>
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -115,7 +115,7 @@ function ServiceCard({
           </span>
         </div>
         {errorDetail && (
-          <p className="rounded-control border border-destructive/30 bg-card p-2 text-xs text-destructive">
+          <p className="rounded-control bg-destructive/5 p-2 text-xs text-destructive">
             {errorDetail}
           </p>
         )}
@@ -180,8 +180,8 @@ export default function SystemHealthPage() {
 
       <Card
         className={cn(
-          allUp && "border-success/30 bg-success/5",
-          anyDown && "border-destructive/30 bg-destructive/5"
+          allUp && "bg-success/5",
+          anyDown && "bg-destructive/5"
         )}
       >
         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">

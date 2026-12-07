@@ -64,7 +64,7 @@ function MaintenanceContent() {
           <p className="text-muted-foreground">{active ? message : "Maintenance tidak aktif."}</p>
 
           {active && data?.maintenanceScope && (
-            <p className="rounded-md border bg-muted/50 px-3 py-2 text-xs">
+            <p className="rounded-control bg-muted/50 px-3 py-2 text-xs">
               Cakupan: <strong>{SCOPE_LABELS[data.maintenanceScope] ?? data.maintenanceScope}</strong>
             </p>
           )}

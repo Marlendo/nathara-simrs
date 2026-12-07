@@ -104,7 +104,7 @@ export default function EtlPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b text-left text-xs text-muted-foreground">
+                      <tr className="border-b border-border-subtle text-left text-xs text-muted-foreground">
                         <th className="py-2 pr-3">Run</th>
                         <th className="py-2 pr-3">Status</th>
                         <th className="py-2 pr-3">Sumber</th>
@@ -116,7 +116,7 @@ export default function EtlPage() {
                     </thead>
                     <tbody>
                       {(runs.data ?? []).map((run) => (
-                        <tr key={run.id} className="border-b last:border-0">
+                        <tr key={run.id} className="border-b border-border-subtle last:border-0">
                           <td className="py-2 pr-3">
                             <span>{run.runKey}</span>
                             <span className="ml-2 text-xs text-muted-foreground">#{run.attempt}</span>

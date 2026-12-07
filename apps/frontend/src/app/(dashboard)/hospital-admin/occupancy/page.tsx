@@ -98,7 +98,7 @@ export default function F1OccupancyPage() {
           <div className="space-y-1">
             <Label>Pilih ruang</Label>
             <select
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={roomId}
               onChange={(e) => { setRoomId(e.target.value); setBedId(""); setToBedId(""); }}
             >
@@ -130,7 +130,7 @@ export default function F1OccupancyPage() {
             <div className="space-y-1">
               <Label>Kunjungan Ranap</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={visitId}
                 onChange={(e) => { setVisitId(e.target.value); setBedId(""); setToBedId(""); }}
               >
@@ -143,7 +143,7 @@ export default function F1OccupancyPage() {
             <div className="space-y-1">
               <Label>Bed asal (untuk pindah; opsional)</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={bedId}
                 onChange={(e) => setBedId(e.target.value)}
               >
@@ -154,7 +154,7 @@ export default function F1OccupancyPage() {
             <div className="space-y-1">
               <Label>Bed tujuan</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={toBedId}
                 onChange={(e) => setToBedId(e.target.value)}
               >

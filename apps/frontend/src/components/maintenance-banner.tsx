@@ -37,7 +37,7 @@ export function MaintenanceBanner({ roles }: { roles: readonly string[] | null |
   }
 
   return (
-    <div className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm text-warning">
+    <div className="border-b border-border-subtle bg-warning/10 px-4 py-2 text-sm text-warning">
       <div className="flex flex-wrap items-center gap-2">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span className="font-medium">Mode maintenance aktif</span>

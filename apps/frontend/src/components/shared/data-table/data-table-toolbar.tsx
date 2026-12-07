@@ -53,7 +53,7 @@ export function DataTableToolbar({
         {filters.map((filter) => (
           <select
             aria-label={filter.label}
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+            className="h-9 rounded-control border border-input bg-background px-2 text-sm transition-[border-color,box-shadow] hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             key={filter.id}
             onChange={(event) => onFilterChange(filter.id, event.target.value)}
             value={filter.value}

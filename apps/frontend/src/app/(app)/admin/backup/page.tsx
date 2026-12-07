@@ -253,7 +253,7 @@ export default function BackupPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-info/30 bg-info/5">
+      <Card className="bg-info/5">
         <CardHeader>
           <CardTitle className="text-base text-info">Informasi</CardTitle>
         </CardHeader>

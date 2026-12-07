@@ -83,7 +83,7 @@ export function NativeCaptcha({ className, onChange }: NativeCaptchaProps) {
   };
 
   return (
-    <div className={cn("rounded-lg border border-border/70 bg-muted/40 px-2.5 py-2.5 sm:px-3", className)} aria-busy={!challenge}>
+    <div className={cn("rounded-card bg-muted/50 px-2.5 py-2.5 sm:px-3", className)} aria-busy={!challenge}>
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-foreground">Verifikasi keamanan</p>

@@ -60,7 +60,7 @@ export function CaptchaField<T extends FieldValues>({
 
         {captcha && (
           <div className="flex gap-3">
-            <div className="flex-1 overflow-hidden rounded border">
+            <div className="flex-1 overflow-hidden rounded-card bg-muted/50">
               <img
                 src={captcha.image}
                 alt="Captcha"

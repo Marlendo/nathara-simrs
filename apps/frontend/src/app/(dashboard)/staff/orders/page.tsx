@@ -18,7 +18,6 @@ import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/feedback";
 import { PageHeader } from "@/components/shared/page";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -60,7 +59,7 @@ function describe(order: F3Order): string {
   return order.type;
 }
 
-const selectClass = "h-9 w-full rounded-md border bg-background px-2 text-sm";
+const selectClass = "h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function ClinicalOrdersPage() {
   const qc = useQueryClient();
@@ -352,7 +351,7 @@ export default function ClinicalOrdersPage() {
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <select
-              className="h-9 w-40 rounded-md border bg-background px-2 text-sm"
+              className="h-9 w-40 rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filterJalur}
               onChange={(e) => setFilterJalur(e.target.value as VisitJalur | "")}
             >
@@ -381,7 +380,7 @@ export default function ClinicalOrdersPage() {
                   <>
                     <select
                       aria-label="Spesialis dari permintaan"
-                      className="h-8 w-40 rounded-control border border-input bg-background px-1 text-xs text-foreground"
+                      className="h-8 w-40 rounded-control border border-input bg-background px-1 text-xs text-foreground hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onChange={(event) => setRespondSpecialists((state) => ({ ...state, [row.id]: event.target.value }))}
                       value={respondSpecialists[row.id] ?? ""}
                     >

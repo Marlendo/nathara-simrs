@@ -30,7 +30,7 @@ export function AuditPagination({
   const endIdx = Math.min(page * limit, total);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-4 py-4">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-card px-4 py-4">
       <div className="text-sm text-muted-foreground">
         Menampilkan <span className="font-semibold">{startIdx}</span> hingga{' '}
         <span className="font-semibold">{endIdx}</span> dari{' '}

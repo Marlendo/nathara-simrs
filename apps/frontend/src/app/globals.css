@@ -17,8 +17,13 @@
   --foreground: 213 36% 14%;
   --muted: 200 27% 94%;
   --muted-foreground: 213 15% 38%;
-  --border: 200 28% 87%;
-  --input: 200 28% 87%;
+  /* === Border — palet SSOT visual refinement 2026-12-07 (hex persis) === */
+  --border: #E8EDF3;
+  --border-subtle: #F0F3F7;
+  --border-soft: #EEF1F5;
+  --border-strong: #DCE3EB;
+  --border-hover: #CBD5E1;
+  --input: #DCE3EB;
   --ring: 197 93% 45%;
   --primary: 199 89% 42%;
   --primary-foreground: 0 0% 100%;
@@ -40,7 +45,7 @@
   --sidebar-primary-foreground: hsl(0 0% 100%);
   --sidebar-accent: hsl(188 64% 94%);
   --sidebar-accent-foreground: hsl(199 89% 25%);
-  --sidebar-border: hsl(200 28% 90%);
+  --sidebar-border: var(--border);
   --sidebar-ring: hsl(197 93% 45%);
 
   /* === Colors — semantic status & chart (BARU) === */
@@ -97,13 +102,14 @@
   --space-card: var(--space-6);
 
   /* === Radius === */
-  --radius-card-token: var(--radius);
+  --radius-card-token: 0.875rem; /* 14px — card lembut (rentang SSOT 10–14px) */
   --radius-control-token: 0.5rem;
   --radius-badge-token: 9999px;
 
   /* === Elevation / shadows === */
-  --elevation-card: 0 1px 2px 0 hsl(213 36% 14% / 0.05);
-  --elevation-popover: 0 8px 24px -8px hsl(213 36% 14% / 0.18);
+  /* Shadow lembut ala Linear/Stripe — bukan garis keras. */
+  --elevation-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 12px 28px -16px rgb(15 23 42 / 0.10);
+  --elevation-popover: 0 2px 6px -2px rgb(15 23 42 / 0.06), 0 12px 32px -12px rgb(15 23 42 / 0.14);
 
   /* === Borders === */
   --border-width: 1px;
@@ -150,8 +156,13 @@ body {
   --foreground: 197 40% 94%;
   --muted: 213 28% 16%;
   --muted-foreground: 200 18% 68%;
-  --border: 213 22% 22%;
-  --input: 213 22% 24%;
+  /* Border palet SSOT — dark memakai surface kontras, bukan shadow tebal. */
+  --border: #273449;
+  --border-subtle: #202D40;
+  --border-soft: #1E293B;
+  --border-strong: #334155;
+  --border-hover: #475569;
+  --input: #334155;
   --ring: 190 90% 58%;
   --primary: 190 90% 52%;
   --primary-foreground: 213 50% 8%;
@@ -183,8 +194,9 @@ body {
   --surface-glow-2: 174 70% 45%;
   --surface-glow-alpha-2: 0.1;
 
-  --elevation-card: 0 1px 2px 0 hsl(0 0% 0% / 0.28);
-  --elevation-popover: 0 8px 24px -8px hsl(0 0% 0% / 0.55);
+  /* Dark = surface bukan shadow: kartu dibedakan oleh --card, bukan bayangan. */
+  --elevation-card: none;
+  --elevation-popover: 0 16px 40px -16px rgb(0 0 0 / 0.6);
 
   /* Sidebar F3: navy gelap (bukan hitam), aksen teal dari token dark */
   --sidebar: hsl(213 45% 9%);
@@ -193,7 +205,7 @@ body {
   --sidebar-primary-foreground: hsl(213 50% 8%);
   --sidebar-accent: hsl(200 40% 18%);
   --sidebar-accent-foreground: hsl(190 60% 85%);
-  --sidebar-border: hsl(213 25% 20%);
+  --sidebar-border: var(--border);
   --sidebar-ring: hsl(190 90% 58%);
 }
 
@@ -211,8 +223,12 @@ body {
   --color-foreground: hsl(var(--foreground));
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-soft: var(--border-soft);
+  --color-border-strong: var(--border-strong);
+  --color-border-hover: var(--border-hover);
+  --color-input: var(--input);
   --color-ring: hsl(var(--ring));
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));

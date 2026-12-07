@@ -31,7 +31,7 @@ export function WidgetCard({
   return (
     <Card
       className={cn(
-        "flex h-full flex-col rounded-card border-border/70 bg-card/80 shadow-card",
+        "flex h-full flex-col rounded-card bg-card shadow-card",
         className
       )}
     >
@@ -79,7 +79,7 @@ export function ChartCard({
   return (
     <Card
       className={cn(
-        "flex h-full flex-col rounded-card border-border/70 bg-card/80 shadow-card",
+        "flex h-full flex-col rounded-card bg-card shadow-card",
         className
       )}
     >

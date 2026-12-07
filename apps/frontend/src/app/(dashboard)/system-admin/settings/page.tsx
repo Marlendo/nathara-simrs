@@ -356,7 +356,7 @@ export default function SystemSettingsPage() {
             </CardContent>
           </Card>
 
-          <Card className={maintenanceActive ? "border-amber-300 bg-amber-50/30" : undefined}>
+          <Card className={maintenanceActive ? "bg-warning/10" : undefined}>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -376,7 +376,7 @@ export default function SystemSettingsPage() {
               </div>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-3 rounded-lg border bg-background p-4 md:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-card bg-muted/50 p-4 md:col-span-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="text-sm font-medium">
                     Status saat ini: {maintenanceActive ? "Maintenance aktif" : "Sistem normal"}
@@ -444,7 +444,7 @@ export default function SystemSettingsPage() {
                     <FormLabel>Cakupan Maintenance</FormLabel>
                     <FormControl>
                       <select
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        className="flex h-10 w-full rounded-control border border-input bg-background px-3 py-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         value={field.value}
                         onChange={(e) => field.onChange(e.target.value as MaintenanceScope)}
                       >
@@ -496,7 +496,7 @@ export default function SystemSettingsPage() {
                   </FormItem>
                 )}
               />
-              <div className="rounded-card border border-warning/30 bg-warning/10 p-3 text-xs text-warning md:col-span-2">
+              <div className="rounded-card bg-warning/10 p-3 text-xs text-warning md:col-span-2">
                   <p className="font-medium">Pratinjau dampak</p>
                   <ul className="mt-2 list-inside list-disc space-y-1">
                     {maintenanceScope === "registration" && (
@@ -534,7 +534,7 @@ export default function SystemSettingsPage() {
                 control={form.control}
                 name="allowPatientRegistration"
                 render={({ field }) => (
-                  <FormItem className="flex items-center justify-between rounded-lg border p-3 md:col-span-2">
+                  <FormItem className="flex items-center justify-between rounded-card bg-muted/50 p-3 md:col-span-2">
                     <div>
                       <FormLabel>Registrasi Pasien Online</FormLabel>
                       <FormDescription>
@@ -628,31 +628,31 @@ export default function SystemSettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="rounded-lg border p-3 text-sm">
+              <div className="rounded-card bg-muted/50 p-3 text-sm">
                 <p className="text-muted-foreground">Environment</p>
                 <Badge variant="outline" className="mt-1">
                   {runtime.nodeEnv}
                 </Badge>
               </div>
-              <div className="rounded-lg border p-3 text-sm">
+              <div className="rounded-card bg-muted/50 p-3 text-sm">
                 <p className="text-muted-foreground">Access Token TTL</p>
                 <p className="mt-1 font-medium">{formatMinutes(runtime.jwtAccessTtlSeconds)}</p>
               </div>
-              <div className="rounded-lg border p-3 text-sm">
+              <div className="rounded-card bg-muted/50 p-3 text-sm">
                 <p className="text-muted-foreground">Refresh Token TTL</p>
                 <p className="mt-1 font-medium">
                   {formatMinutes(runtime.jwtRefreshTtlSeconds)}
                 </p>
               </div>
-              <div className="rounded-lg border p-3 text-sm">
+              <div className="rounded-card bg-muted/50 p-3 text-sm">
                 <p className="text-muted-foreground">Maks. Sesi per User</p>
                 <p className="mt-1 font-medium">{runtime.maxConcurrentSessions}</p>
               </div>
-              <div className="rounded-lg border p-3 text-sm">
+              <div className="rounded-card bg-muted/50 p-3 text-sm">
                 <p className="text-muted-foreground">Log Level</p>
                 <p className="mt-1 font-medium">{runtime.logLevel}</p>
               </div>
-              <div className="rounded-lg border p-3 text-sm">
+              <div className="rounded-card bg-muted/50 p-3 text-sm">
                 <p className="text-muted-foreground">Prometheus Metrics</p>
                 <Badge
                   variant={runtime.prometheusEnabled ? "success" : "outline"}

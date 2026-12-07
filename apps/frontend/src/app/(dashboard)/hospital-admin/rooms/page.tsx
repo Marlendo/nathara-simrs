@@ -27,8 +27,7 @@ import {
   listRooms,
   setBedActive,
   type F1Bed,
-  type F1Room,
-  type HunianStatus
+  type F1Room
 } from "@/lib/f1-api";
 
 export default function F1RoomsPage() {
@@ -107,7 +106,7 @@ export default function F1RoomsPage() {
             <div className="space-y-1">
               <Label>Ruang</Label>
               <select
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={bedForm.roomId}
                 onChange={(e) => setBedForm((f) => ({ ...f, roomId: e.target.value }))}
               >

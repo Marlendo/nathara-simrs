@@ -116,8 +116,8 @@ export default function ActivityLogPage() {
 
       {isLoadingStats ? <TableSkeleton columns={4} rows={1} /> : <AuditStatsSection stats={statsData} />}
 
-      <Card className="border-border shadow-card">
-        <CardHeader className="border-b border-border pb-4">
+      <Card className="shadow-card">
+        <CardHeader className="border-b border-border-subtle pb-4">
           <CardTitle className="text-base">Filter & pencarian</CardTitle>
         </CardHeader>
         <CardContent className="pt-4">
@@ -137,8 +137,8 @@ export default function ActivityLogPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-border shadow-card">
-        <CardHeader className="border-b border-border pb-4">
+      <Card className="shadow-card">
+        <CardHeader className="border-b border-border-subtle pb-4">
           <CardTitle className="text-base">Riwayat aktivitas</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 pt-4">

@@ -152,7 +152,7 @@ export function AuditFilters({
           type="date"
           value={startDate}
           onChange={(e) => handleDateRangeChange('start', e.target.value)}
-          className="rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground"
+          className="h-9 rounded-control border border-input bg-background px-3 text-sm text-foreground transition-[border-color,box-shadow] hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           placeholder="Dari tanggal"
         />
 
@@ -161,7 +161,7 @@ export function AuditFilters({
           type="date"
           value={endDate}
           onChange={(e) => handleDateRangeChange('end', e.target.value)}
-          className="rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground"
+          className="h-9 rounded-control border border-input bg-background px-3 text-sm text-foreground transition-[border-color,box-shadow] hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           placeholder="Sampai tanggal"
         />
 

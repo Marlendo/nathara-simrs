@@ -380,7 +380,7 @@ export default function RadiologyPage() {
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-card border border-border bg-card p-4 shadow-card">
+    <div className="rounded-card bg-card p-4 shadow-card">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-xl font-semibold text-foreground">{value}</div>
     </div>

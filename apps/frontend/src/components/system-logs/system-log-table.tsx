@@ -60,7 +60,7 @@ function LogDetailPanel({ log }: { log: SystemLogEntry }) {
     meta.params && Object.keys(meta.params).length > 0 ? JSON.stringify(meta.params) : undefined;
 
   return (
-    <div className="grid gap-3 rounded-md border bg-muted/30 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid gap-3 rounded-card bg-muted/50 p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       <DetailItem label="Request ID" value={log.requestId} />
       <DetailItem label="Trace ID" value={log.traceId} />
       <DetailItem label="IP Address" value={log.ipAddress} />
@@ -92,7 +92,7 @@ export function SystemLogTable({ logs }: { logs: SystemLogEntry[] }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="overflow-x-auto rounded-card bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow className="bg-muted/50">
@@ -154,7 +154,7 @@ export function SystemLogTable({ logs }: { logs: SystemLogEntry[] }) {
                       <span
                         className={
                           log.statusCode >= 400
-                            ? "font-semibold text-red-600"
+                            ? "font-semibold text-destructive"
                             : "text-foreground"
                         }
                       >

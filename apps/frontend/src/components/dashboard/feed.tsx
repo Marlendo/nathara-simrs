@@ -22,14 +22,14 @@ export function ActivityFeed({
 }) {
   if (items.length === 0) {
     return (
-      <p className="rounded-control border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
+      <p className="rounded-control bg-muted/50 px-3 py-6 text-center text-xs text-muted-foreground">
         {emptyMessage}
       </p>
     );
   }
 
   return (
-    <ul className="divide-y divide-border">
+    <ul className="divide-y divide-border-soft">
       {items.map((item) => (
         <li className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0" key={item.id}>
           <div className="min-w-0 space-y-0.5">
@@ -66,7 +66,7 @@ export function SummaryPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground",
+        "inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-2.5 py-1 text-xs text-muted-foreground",
         className
       )}
     >

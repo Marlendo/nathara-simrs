@@ -104,8 +104,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   return (
     <div className="grid min-h-screen md:grid-cols-[280px_1fr]">
-      <aside className="hidden border-r border-[hsl(var(--border))] bg-[hsl(var(--secondary))]/40 p-4 md:flex md:flex-col md:gap-4">
-        <div className="rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3">
+      <aside className="hidden border-r border-border-subtle bg-[hsl(var(--secondary))]/40 p-4 md:flex md:flex-col md:gap-4">
+        <div className="rounded-lg bg-[hsl(var(--card))] p-3">
           <div className="text-xs uppercase tracking-wide text-[hsl(var(--muted-foreground))]">Portal akun</div>
           <div className="mt-1 font-semibold leading-tight">{user.name}</div>
           <div className="text-xs text-[hsl(var(--muted-foreground))]">{user.email}</div>
@@ -146,7 +146,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       </aside>
 
       <main className="min-w-0">
-        <header className="sticky top-0 z-20 border-b border-[hsl(var(--border))] bg-white/90 px-4 py-3 backdrop-blur md:hidden">
+        <header className="sticky top-0 z-20 border-b border-border-subtle bg-white/90 px-4 py-3 backdrop-blur md:hidden">
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="font-semibold">Portal Pasien</div>
@@ -169,7 +169,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "rounded-md border px-3 py-1.5 text-xs whitespace-nowrap",
+                    "rounded-control bg-muted/60 px-3 py-1.5 text-xs whitespace-nowrap",
                     active ? "bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]" : "bg-white"
                   )}
                 >

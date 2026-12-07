@@ -32,10 +32,10 @@ export function AuditLogTable({ logs, isLoading }: AuditLogTableProps) {
   if (isLoading) return <TableSkeleton columns={8} rows={8} />;
 
   return (
-    <div className="overflow-x-auto rounded-card border border-border bg-card">
+    <div className="overflow-x-auto rounded-card bg-card shadow-card">
       <Table>
         <TableHeader className="bg-muted/50">
-          <TableRow className="border-b border-border">
+          <TableRow>
             <TableHead className="font-semibold">Waktu</TableHead>
             <TableHead className="font-semibold">Pengguna</TableHead>
             <TableHead className="font-semibold">Peran</TableHead>
@@ -48,7 +48,7 @@ export function AuditLogTable({ logs, isLoading }: AuditLogTableProps) {
         </TableHeader>
         <TableBody>
           {logs.map((log) => (
-            <TableRow key={log.id} className="border-b border-border transition-colors hover:bg-muted/40">
+            <TableRow key={log.id} className="transition-colors">
               <TableCell className="text-sm text-muted-foreground">
                 {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true, locale: id })}
                 <div className="text-xs">

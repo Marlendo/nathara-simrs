@@ -103,7 +103,7 @@ export default function F1VisitsPage() {
               <div className="space-y-1">
                 <Label>Pasien</Label>
                 <select
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   value={form.patientId}
                   onChange={(e) => setForm((f) => ({ ...f, patientId: e.target.value }))}
                 >
@@ -116,7 +116,7 @@ export default function F1VisitsPage() {
               <div className="space-y-1">
                 <Label>Dokter</Label>
                 <select
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   value={form.doctorId}
                   onChange={(e) => setForm((f) => ({ ...f, doctorId: e.target.value }))}
                 >
@@ -129,7 +129,7 @@ export default function F1VisitsPage() {
               <div className="space-y-1">
                 <Label>Jalur layanan (wajib)</Label>
                 <select
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   value={form.jalur}
                   onChange={(e) => setForm((f) => ({ ...f, jalur: e.target.value as VisitJalur }))}
                 >
@@ -143,7 +143,7 @@ export default function F1VisitsPage() {
               <div className="space-y-1">
                 <Label>Penjamin (opsional)</Label>
                 <select
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  className="h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   value={form.guarantorId}
                   onChange={(e) => setForm((f) => ({ ...f, guarantorId: e.target.value }))}
                 >
@@ -168,7 +168,7 @@ export default function F1VisitsPage() {
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-col gap-3 sm:flex-row">
             <select
-              className="h-9 rounded-md border bg-background px-2 text-sm"
+              className="h-9 rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={jalur}
               onChange={(e) => setJalur(e.target.value as VisitJalur | "")}
             >

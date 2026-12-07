@@ -108,8 +108,8 @@ export default function F5ClosurePage() {
                 type="button"
                 disabled={closed}
                 onClick={() => setType(o.type)}
-                className={`rounded-lg border p-3 text-left text-sm transition-colors ${
-                  type === o.type ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
+                className={`rounded-card bg-muted/50 p-3 text-left text-sm transition-colors ${
+                  type === o.type ? "bg-primary/10 ring-1 ring-primary/30" : "bg-muted/40 hover:bg-muted/70"
                 } ${closed ? "cursor-not-allowed opacity-60" : ""}`}
               >
                 <span className="block font-medium">{o.label}</span>

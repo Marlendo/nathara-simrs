@@ -28,7 +28,7 @@ const TONE_CLASS = {
 
 export function AuditStatCard({ title, value, icon, color }: StatCardProps) {
   return (
-    <Card className="border-border shadow-card">
+    <Card className="shadow-card">
       <CardContent className="p-6">
         <div className="flex items-center justify-between">
           <div>

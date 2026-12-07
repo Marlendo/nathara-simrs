@@ -36,7 +36,7 @@ import {
   type SupportOrderRow
 } from "@/lib/f7-api";
 
-const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
+const selectClass = "h-9 rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function OtherSupportPage() {
   const qc = useQueryClient();
@@ -142,7 +142,7 @@ export default function OtherSupportPage() {
             </Button>
             <ul className="space-y-1 text-sm">
               {catalogRows.map((row) => (
-                <li key={row.id} className="flex items-center justify-between rounded-md border px-3 py-2">
+                <li key={row.id} className="flex items-center justify-between rounded-control bg-muted/50 px-3 py-2">
                   <span>{row.name} <span className="text-xs text-muted-foreground">({row.code})</span></span>
                   <Badge variant={row.isActive ? "success" : "outline"}>{row.category}</Badge>
                 </li>

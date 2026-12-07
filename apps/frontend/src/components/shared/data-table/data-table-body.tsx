@@ -69,16 +69,16 @@ export function DataTableBody<T>({
   const colSpan = columns.length + Number(selectable) + Number(Boolean(rowActions));
 
   return (
-    <div className={cn("overflow-hidden rounded-card border bg-card shadow-card", hideOnMobile && "hidden md:block")}>
+    <div className={cn("overflow-hidden rounded-card bg-card shadow-card", hideOnMobile && "hidden md:block")}>
       <Table>
-        <TableHeader className="bg-muted/40">
+        <TableHeader>
           <TableRow>
             {selectable ? (
               <TableHead className="w-10">
                 <input
                   aria-label="Pilih semua baris"
                   checked={allSelected}
-                  className="size-4 accent-primary"
+                  className="size-4 rounded-sm accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onChange={onToggleAll}
                   type="checkbox"
                 />
@@ -95,7 +95,7 @@ export function DataTableBody<T>({
                 >
                   {column.sortable ? (
                     <button
-                      className="inline-flex items-center gap-1 hover:text-foreground"
+                      className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => onToggleSort(column.id)}
                       type="button"
                     >
@@ -125,7 +125,7 @@ export function DataTableBody<T>({
                     <input
                       aria-label={`Pilih baris ${id}`}
                       checked={selected.includes(id)}
-                      className="size-4 accent-primary"
+                      className="size-4 rounded-sm accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onChange={() => onToggleRow(id)}
                       type="checkbox"
                     />

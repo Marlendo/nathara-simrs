@@ -37,9 +37,9 @@ export function StatCard({ item }: { item: KpiItem }) {
   return (
     <Card
       className={cn(
-        "group relative overflow-hidden rounded-card border-border/70 bg-card/80 shadow-card",
-        "transition-[border-color,box-shadow,transform] duration-200 ease-standard",
-        "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-popover"
+        "group relative overflow-hidden rounded-card bg-card shadow-card",
+        "transition-[box-shadow,transform] duration-200 ease-standard",
+        "hover:-translate-y-0.5 hover:shadow-popover"
       )}
     >
       <span
@@ -80,7 +80,7 @@ export function StatCard({ item }: { item: KpiItem }) {
 
 export function StatCardSkeleton() {
   return (
-    <Card className="rounded-card border-border/70 bg-card/80 shadow-card">
+    <Card className="rounded-card bg-card shadow-card">
       <CardContent className="space-y-3 p-5" role="status" aria-label="Memuat indikator">
         <div className="flex items-start justify-between gap-3">
           <div className="w-full space-y-2">

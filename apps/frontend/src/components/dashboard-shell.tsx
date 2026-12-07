@@ -452,7 +452,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
           onLogout={handleLogout}
         />
         <main className="min-w-0 p-4 pb-20 md:p-6 md:pb-6">{children}</main>
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur md:hidden">
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-background/95 backdrop-blur md:hidden">
           <div className="flex items-stretch justify-around">
             {navItems.map((item) => {
               const Icon = item.icon;

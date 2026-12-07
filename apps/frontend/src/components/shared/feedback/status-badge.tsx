@@ -13,11 +13,11 @@ import { cn } from "@/lib/utils";
 export type StatusTone = "success" | "warning" | "danger" | "info" | "neutral";
 
 const TONE_CLASS: Record<StatusTone, string> = {
-  success: "border-success/30 bg-success/10 text-success",
-  warning: "border-warning/30 bg-warning/10 text-warning",
-  danger: "border-destructive/30 bg-destructive/10 text-destructive",
-  info: "border-info/30 bg-info/10 text-info",
-  neutral: "border-border bg-muted text-muted-foreground"
+  success: "bg-success/10 text-success",
+  warning: "bg-warning/10 text-warning",
+  danger: "bg-destructive/10 text-destructive",
+  info: "bg-info/10 text-info",
+  neutral: "bg-muted/60 text-muted-foreground"
 };
 
 const STATUS_TONE: Record<string, StatusTone> = {

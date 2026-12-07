@@ -10,15 +10,15 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-const badgeVariants = cva("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium", {
+const badgeVariants = cva("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", {
   variants: {
     variant: {
       default:
-        "border-border bg-secondary text-secondary-foreground",
-      success: "border-success/30 bg-success/10 text-success",
-      warning: "border-warning/30 bg-warning/10 text-warning",
-      danger: "border-destructive/30 bg-destructive/10 text-destructive",
-      outline: "border-border bg-transparent text-foreground"
+        "bg-secondary text-secondary-foreground",
+      success: "bg-success/10 text-success",
+      warning: "bg-warning/10 text-warning",
+      danger: "bg-destructive/10 text-destructive",
+      outline: "bg-muted/60 text-foreground"
     }
   },
   defaultVariants: {

@@ -98,7 +98,7 @@ export default function DashboardPage() {
           const Icon = item.icon;
           const value = stats[item.key];
           return (
-            <Card key={item.key} className="border-border shadow-card">
+            <Card key={item.key} className="shadow-card">
               <CardHeader className="pb-2">
                 <CardDescription>{item.label}</CardDescription>
                 <CardTitle className="text-2xl text-foreground">{value}</CardTitle>
@@ -115,7 +115,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card className="border-border shadow-card">
+        <Card className="shadow-card">
           <CardHeader>
             <CardTitle className="text-base">Peran pengguna</CardTitle>
             <CardDescription>Hak akses yang dimiliki akun Anda</CardDescription>
@@ -129,7 +129,7 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-border shadow-card">
+        <Card className="shadow-card">
           <CardHeader>
             <CardTitle className="text-base">Ringkasan antrian</CardTitle>
             <CardDescription>Kondisi ruang tunggu hari ini</CardDescription>
@@ -142,7 +142,7 @@ export default function DashboardPage() {
                 {(queue.data ?? []).slice(0, 6).map((entry) => (
                   <div
                     key={entry.id}
-                    className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2 text-sm"
+                    className="flex items-center justify-between gap-3 rounded-control px-3 py-2 text-sm"
                   >
                     <div>
                       <div className="font-medium">#{entry.number} — {entry.patient?.name ?? "Pasien tidak diketahui"}</div>

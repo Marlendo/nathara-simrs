@@ -71,7 +71,7 @@ export default function QualityDashboardPage() {
               ) : (
                 <ul className="space-y-2">
                   {(query.data.indicators ?? []).map((indicator) => (
-                    <li key={indicator.id} className="rounded-md border px-3 py-2 text-sm">
+                    <li key={indicator.id} className="rounded-control bg-muted/50 px-3 py-2 text-sm">
                       <span className="font-medium">{indicator.name}</span>
                       <span className="ml-2 text-xs text-muted-foreground">{indicator.code}</span>
                       {indicator.definition ? (

@@ -93,7 +93,7 @@ export default function HospitalAdminProfilePage() {
         title="Profil Saya"
       />
 
-      <Card className="border-blue-200 bg-info/10/50">
+      <Card className="bg-info/10">
         <CardContent className="flex gap-3 p-4 text-sm text-info">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
@@ -109,7 +109,7 @@ export default function HospitalAdminProfilePage() {
           <CardDescription>Data penugasan dan status login Anda (read-only).</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-lg border p-3 text-sm">
+          <div className="rounded-card bg-muted/50 p-3 text-sm">
             <p className="text-muted-foreground">Peran</p>
             <div className="mt-1 flex flex-wrap gap-1">
               {profileRoles.map((role) => (
@@ -119,21 +119,21 @@ export default function HospitalAdminProfilePage() {
               ))}
             </div>
           </div>
-          <div className="rounded-lg border p-3 text-sm">
+          <div className="rounded-card bg-muted/50 p-3 text-sm">
             <p className="text-muted-foreground">Status</p>
             <Badge className="mt-1" variant={profile.status === "ACTIVE" ? "success" : "danger"}>
               {profile.status === "ACTIVE" ? "Aktif" : "Nonaktif"}
             </Badge>
           </div>
-          <div className="rounded-lg border p-3 text-sm">
+          <div className="rounded-card bg-muted/50 p-3 text-sm">
             <p className="text-muted-foreground">Rumah Sakit</p>
             <p className="mt-1 font-medium">{profile.hospital?.name ?? "—"}</p>
           </div>
-          <div className="rounded-lg border p-3 text-sm">
+          <div className="rounded-card bg-muted/50 p-3 text-sm">
             <p className="text-muted-foreground">Departemen</p>
             <p className="mt-1 font-medium">{profile.department?.name ?? "—"}</p>
           </div>
-          <div className="rounded-lg border p-3 text-sm sm:col-span-2">
+          <div className="rounded-card bg-muted/50 p-3 text-sm sm:col-span-2">
             <p className="text-muted-foreground">Login terakhir</p>
             <p className="mt-1 font-medium">
               {profile.lastLoginAt
@@ -142,7 +142,7 @@ export default function HospitalAdminProfilePage() {
             </p>
           </div>
           {profile.mfaEnabled && (
-            <div className="flex items-center gap-2 rounded-card border border-success/30 bg-success/10 p-3 text-sm text-success sm:col-span-2">
+            <div className="flex items-center gap-2 rounded-card bg-success/10 p-3 text-sm text-success sm:col-span-2">
               <Shield className="h-4 w-4" />
               MFA (autentikasi dua faktor) aktif pada akun ini
             </div>

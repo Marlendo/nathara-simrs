@@ -55,7 +55,7 @@ export function AppHeader({ crumbs, user, onLogout }: AppHeaderProps) {
   const initials = initialsOf(user.name);
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur md:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border-subtle bg-background/95 px-4 backdrop-blur md:px-6">
       <SidebarTrigger className="-ml-1" aria-label="Buka atau tutup navigasi" />
       <Separator orientation="vertical" className="mr-1 hidden h-4 md:block" />
       <div className="min-w-0 flex-1">

@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 const frame =
-  "flex min-h-28 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border bg-card/40 px-4 py-6 text-center text-sm text-muted-foreground";
+  "flex min-h-28 flex-col items-center justify-center gap-2 rounded-card bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground";
 
 type StateProps = { className?: string };
 
@@ -54,7 +54,7 @@ export function ErrorState({
 }: StateProps & { message?: string; onRetry?: () => void }) {
   return (
     <div
-      className={cn(frame, "border-destructive/30 bg-destructive/5", className)}
+      className={cn(frame, "bg-destructive/5", className)}
       role="alert"
     >
       <AlertTriangle className="size-5 text-destructive" aria-hidden="true" />
@@ -81,7 +81,7 @@ export function TableSkeleton({
     <div
       aria-busy="true"
       aria-label="Memuat tabel"
-      className="space-y-2 rounded-card border bg-card p-4"
+      className="space-y-2 rounded-card bg-card p-4 shadow-card"
       role="status"
     >
       <div className="flex gap-3">
@@ -90,7 +90,7 @@ export function TableSkeleton({
         ))}
       </div>
       {Array.from({ length: rows }, (_, index) => (
-        <div className="flex gap-3 border-t pt-2" key={`row-${index}`}>
+        <div className="flex gap-3 border-t border-border-subtle pt-2" key={`row-${index}`}>
           {Array.from({ length: columns }, (_, cell) => (
             <Skeleton className="h-5 flex-1" key={`cell-${index}-${cell}`} />
           ))}

@@ -121,7 +121,7 @@ export default function AnalyticsPage() {
               </Badge>
               <p className="text-xs text-muted-foreground">{decision.data.framework.consumer}</p>
               {(decision.data.packages ?? []).map((item) => (
-                <div key={item.code} className="rounded-md border px-3 py-2">
+                <div key={item.code} className="rounded-control bg-muted/50 px-3 py-2">
                   <div className="flex justify-between gap-2">
                     <span className="font-medium">{item.code}</span>
                     <span className="text-xs text-muted-foreground">{item.status}</span>

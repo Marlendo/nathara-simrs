@@ -58,7 +58,7 @@ function ChartTooltip({
 }) {
   return (
     <div
-      className="pointer-events-none absolute -top-1 z-10 max-w-44 -translate-x-1/2 rounded-control border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-popover"
+      className="pointer-events-none absolute -top-1 z-10 max-w-44 -translate-x-1/2 rounded-card bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-popover"
       style={{ left: `${Math.min(86, Math.max(14, left))}%` }}
     >
       <span className="font-semibold">{label}</span>
@@ -117,7 +117,7 @@ export function MetricBarChart({
             return (
               <line
                 key={fraction}
-                stroke="hsl(var(--border))"
+                stroke="var(--border-soft)"
                 strokeDasharray="4 6"
                 x1={0}
                 x2={600}

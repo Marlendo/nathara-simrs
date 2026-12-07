@@ -114,7 +114,7 @@ export default function DailyReportPage() {
                   (reportQuery.data.visitsByStatus ?? []).map((row) => (
                     <div
                       key={row.status}
-                      className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+                      className="flex items-center justify-between rounded-control bg-muted/50 px-3 py-2 text-sm"
                     >
                       <span>{row.status}</span>
                       <Badge variant="outline">{row.count}</Badge>
@@ -137,7 +137,7 @@ export default function DailyReportPage() {
                   (reportQuery.data.topDiagnoses ?? []).map((row, index) => (
                     <div
                       key={row.diagnosis}
-                      className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+                      className="flex items-center justify-between rounded-control bg-muted/50 px-3 py-2 text-sm"
                     >
                       <span className="truncate pr-2">
                         {index + 1}. {row.diagnosis}

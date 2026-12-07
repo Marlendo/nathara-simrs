@@ -20,7 +20,6 @@ import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge, statusLabel } from "@/components/shared/feedback";
 import { PageHeader } from "@/components/shared/page";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -47,7 +46,7 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleString("id-ID");
 }
 
-const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
+const selectClass = "h-9 rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function ResultValidationPage() {
   const qc = useQueryClient();
