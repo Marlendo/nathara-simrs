@@ -1,6 +1,7 @@
 /**
  * @file env.schema.ts — migrasi SSO+R2 (K12): JWT_* + MINIO_* + SEED_* DIHAPUS dari schema.
- * Baru: SUPABASE_JWKS_URL/ISSUER/AUDIENCE, SSO_*, R2_*, DATABASE_URL sentral.
+ * Baru: SUPABASE_JWKS_URL/ISSUER, SSO_*, R2_*, DATABASE_URL sentral.
+ * AUD DICABUT TOTAL (human FINAL 2026-12-07): SUPABASE_AUDIENCE dihapus dari schema — guard tidak baca aud.
  */
 import { z } from "zod";
 
@@ -20,11 +21,10 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: emptyToUndefined(z.string().min(1).optional()),
   // SSO Supabase PROD (env-driven + fail-closed; JANGAN hardcode nilai prod)
-  // TODO VERIFIKASI_PM_PROD: iss/aud/JWKS URL eksak dari PM Production.
+  // TODO VERIFIKASI_PM_PROD: iss/JWKS URL eksak dari PM Production (aud DICABUT TOTAL 2026-12-07).
   SUPABASE_URL: z.string().trim().default("https://api.nathara.ac.id"),
   SUPABASE_JWKS_URL: z.string().trim().min(1),
   SUPABASE_ISSUER: z.string().trim().min(1),
-  SUPABASE_AUDIENCE: z.string().trim().optional(),
   SSO_JWKS_TTL_MS: z.coerce.number().int().positive().default(600000),
   SSO_CLOCK_SKEW_S: z.coerce.number().int().nonnegative().default(60),
   // H2 OPSI A: secret HMAC cookie sesi `simrs_sso` (file VPS via env, ≥32 char).

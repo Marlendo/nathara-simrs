@@ -2,8 +2,10 @@
  * @file supabase-sso.guard.ts
  * @path apps/backend/src/modules/auth/supabase-sso.guard.ts
  * @description Guard SSO Supabase PROD (K2/K3): verify RS256 via JWKS + cache 10 mnt + unknown-kid refresh,
- * cek iss/aud/exp skew 60dtk, exact-match role=='admin' && scope=='SIMRS', selain itu 403 jelas + audit.
- * TODO VERIFIKASI_PM_PROD: iss/aud/JWKS URL/claim role/scope/nama/callback BELUM dijawab PM Production (§4 SA).
+ * cek iss/exp skew 60dtk, exact-match role=='admin' && scope=='SIMRS', selain itu 403 jelas + audit.
+ * AUD DICABUT TOTAL per perintah human FINAL 2026-12-07: klaim `aud` TIDAK dibaca/dicek/diajukan ke jose.
+ * Satu-satunya patokan otorisasi: role == 'admin' AND scope == 'SIMRS' (exact-match, default-deny 403 + audit).
+ * TODO VERIFIKASI_PM_PROD: iss/JWKS URL/claim role/scope/nama/callback BELUM dijawab PM Production (§4 SA).
  * Implementasi WAJIB env-driven + fail-closed bila env hilang. JANGAN hardcode nilai prod.
  */
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
@@ -46,13 +48,13 @@ async function fetchJwks(jwksUrl: string) {
 function getEnv(config: ConfigService) {
   const jwksUrl = config.get<string>("SUPABASE_JWKS_URL")?.trim();
   const issuer = config.get<string>("SUPABASE_ISSUER")?.trim();
-  const audience = config.get<string>("SUPABASE_AUDIENCE")?.trim();
+  // AUD DICABUT TOTAL (human FINAL 2026-12-07): SUPABASE_AUDIENCE tidak dibaca — jose tanpa opts.audience.
   const skew = Number(config.get("SSO_CLOCK_SKEW_S", 60));
   const ttlMs = Number(config.get("SSO_JWKS_TTL_MS", 10 * 60 * 1000));
   if (!jwksUrl || !issuer) {
     throw new UnauthorizedException("Konfigurasi SSO hilang (SUPABASE_JWKS_URL/SUPABASE_ISSUER) — fail-closed");
   }
-  return { jwksUrl, issuer, audience: audience || undefined, skew: Number.isSafeInteger(skew) ? skew : 60, ttlMs: ttlMs > 0 ? ttlMs : 600000 };
+  return { jwksUrl, issuer, skew: Number.isSafeInteger(skew) ? skew : 60, ttlMs: ttlMs > 0 ? ttlMs : 600000 };
 }
 
 function extractRoleScope(payload: JWTPayload): { role: string; scope: string } | null {
@@ -141,8 +143,8 @@ export class SupabaseSsoGuard implements CanActivate {
           throw e;
         }
       }
-      const opts: { issuer: string; clockTolerance: number; audience?: string } = { issuer: env.issuer, clockTolerance: env.skew };
-      if (env.audience) opts.audience = env.audience;
+      // AUD DICABUT TOTAL: hanya iss + clockTolerance; NOL opts.audience ke jose.
+      const opts: { issuer: string; clockTolerance: number } = { issuer: env.issuer, clockTolerance: env.skew };
       const { payload } = await jwtVerify(token, createLocalJWKSet({ keys }), opts);
       return payload;
     };

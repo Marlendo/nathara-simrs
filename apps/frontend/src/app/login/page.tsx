@@ -4,7 +4,7 @@
  * Handoff sentral (G1–G5) BELUM hijau → tombol SSO DINONAKTIKAN jujur
  * ("Login via SSO sentral segera hadir — hubungi admin"), NOL redirect buta,
  * NOL PKCE/implicit baru, NOL allowlist baru.
- * TODO VERIFIKASI_PM_PROD: callback allowlist + iss/aud dari PM Production.
+ * TODO VERIFIKASI_PM_PROD: callback allowlist + iss dari PM Production (aud DICABUT TOTAL 2026-12-07).
  */
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
