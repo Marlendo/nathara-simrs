@@ -25,6 +25,14 @@ export class CreateInvoiceDto {
   @IsString()
   visitId!: string;
 
+  /**
+   * [F2 / AC-3] Penjamin invoice HARUS sama dengan penjamin visit (tahap 2 → 9).
+   * Nilai berbeda ditolak 400 — penjamin dikunci sejak pendaftaran (koreksi tercatat DITAHAN).
+   */
+  @IsOptional()
+  @IsString()
+  guarantorId?: string;
+
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

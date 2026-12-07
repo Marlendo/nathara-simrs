@@ -28,6 +28,7 @@ import { DepartmentsModule } from "./modules/departments/departments.module";
 import { DoctorsModule } from "./modules/doctors/doctors.module";
 import { EncryptionModule } from "./modules/encryption/encryption.module";
 import { FilesModule } from "./modules/files/files.module";
+import { GuarantorsModule } from "./modules/guarantors/guarantors.module";
 import { HealthModule } from "./modules/health/health.module";
 import { HospitalsModule } from "./modules/hospitals/hospitals.module";
 import { LaboratoryModule } from "./modules/laboratory/laboratory.module";
@@ -116,6 +117,7 @@ import { StorageModule } from "./shared/storage/storage.module";
     BillingModule,
     ReportsModule,
     FilesModule,
+    GuarantorsModule,
     NotificationsModule
   ],
   providers: [

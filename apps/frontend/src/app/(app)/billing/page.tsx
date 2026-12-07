@@ -23,6 +23,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { guarantorLabel } from "@/lib/guarantors-api";
 import { createInvoice, getApiErrorMessage, listBilling, listVisits, markInvoicePaid } from "@/lib/simrs-api";
 
 const invoiceSchema = z.object({
@@ -178,6 +179,10 @@ export default function BillingPage() {
                       <div className="font-semibold">{invoice.number}</div>
                       <div className="text-xs text-muted-foreground">
                         Visit: {invoice.visit?.id ?? invoice.visitId} · {invoice.visit?.patient?.name ?? "-"}
+                      </div>
+                      {/* [F2 / AC-3] Penjamin invoice = penjamin visit; NULL = UMUM/MANDIRI. */}
+                      <div className="text-xs text-muted-foreground">
+                        Penjamin: {guarantorLabel(invoice.guarantor)}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">

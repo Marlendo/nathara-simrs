@@ -51,6 +51,19 @@ export class VisitsService {
     return patient.id;
   }
 
+  /** [F2 / AC-2] Penjamin opsional; bila diisi WAJIB milik RS aktif yang sama dengan Visit. */
+  private async ensureGuarantor(guarantorId: string | undefined, hospitalId: string) {
+    if (!guarantorId) return;
+    const guarantor = await this.prisma.guarantor.findUnique({
+      where: { id: guarantorId },
+      select: { id: true, hospitalId: true }
+    });
+    if (!guarantor) throw new NotFoundException("Penjamin tidak ditemukan");
+    if (guarantor.hospitalId !== hospitalId) {
+      throw new BadRequestException("Penjamin bukan milik rumah sakit aktif");
+    }
+  }
+
   async list(query: ListVisitsDto) {
     const { skip, take, page, limit } = toSkipTake(query.page, query.limit);
     const where: any = query.jalur ? { jalur: query.jalur } : {};
@@ -72,7 +85,9 @@ export class VisitsService {
           doctor: { select: { id: true, code: true, name: true, specialty: true } },
           department: { select: { id: true, code: true, name: true } },
           appointment: { select: { id: true, status: true, scheduledAt: true } },
-          invoice: { select: { id: true, number: true, status: true, total: true } }
+          invoice: { select: { id: true, number: true, status: true, total: true } },
+          // [F2 / AC-2] Penjamin kunjungan; NULL = UMUM/MANDIRI (label di FE).
+          guarantor: { select: { id: true, code: true, name: true } }
         }
       })
     ]);
@@ -102,7 +117,9 @@ export class VisitsService {
           patient: { select: { id: true, mrn: true, name: true } },
           doctor: { select: { id: true, code: true, name: true, specialty: true } },
           appointment: { select: { id: true, status: true, scheduledAt: true } },
-          invoice: { select: { id: true, number: true, status: true, total: true } }
+          invoice: { select: { id: true, number: true, status: true, total: true } },
+          // [F2 / AC-2] Penjamin kunjungan; NULL = UMUM/MANDIRI (label di FE).
+          guarantor: { select: { id: true, code: true, name: true } }
         }
       })
     ]);
@@ -118,6 +135,8 @@ export class VisitsService {
         department: { select: { id: true, code: true, name: true } },
         appointment: { select: { id: true, status: true, scheduledAt: true } },
         invoice: { include: { items: true } },
+        // [F2 / AC-2] Penjamin kunjungan tampil di detail (NULL = UMUM/MANDIRI).
+        guarantor: { select: { id: true, code: true, name: true } },
         // [F1] Rantai Poli→Dokter→Asesmen + triage/admisi + hunian (AC-2/3/4, AC-R2).
         assessments: { orderBy: { assessedAt: "desc" } },
         triages: { orderBy: { triagedAt: "desc" } },
@@ -135,6 +154,8 @@ export class VisitsService {
   async create(actorId: string | undefined, input: CreateVisitDto) {
     const doctor = await this.ensureRelations(input);
     const hospitalId = this.hospitalContext.getDefaultHospitalId();
+    // [F2 / AC-2] Penjamin opsional saat pendaftaran; wajib satu RS dengan Visit bila diisi.
+    await this.ensureGuarantor(input.guarantorId, hospitalId);
 
     // [F1] Poli tujuan eksplisit wajib berada di RS yang sama (AC-2).
     let departmentId = doctor?.departmentId ?? this.hospitalContext.getDefaultDepartmentId();
@@ -158,7 +179,9 @@ export class VisitsService {
           jalur: input.jalur,
           complaint: input.complaint,
           hospitalId,
-          departmentId
+          departmentId,
+          // [F2] NULL → UMUM/MANDIRI; bukan data seed, bukan penjamin ganda.
+          guarantorId: input.guarantorId
         }
       });
       // Rajal & IGD: asesmen minimum (IGD reuse struktur — struktur final DITAHAN).
@@ -189,13 +212,13 @@ export class VisitsService {
       entity: "Visit",
       entityId: visit.id,
       description: `Visit baru jalur ${input.jalur}`,
-      metadata: { jalur: input.jalur }
+      metadata: { jalur: input.jalur, guarantorId: input.guarantorId ?? null }
     });
     return this.get(visit.id);
   }
 
   async update(actorId: string | undefined, id: string, input: UpdateVisitDto) {
-    await this.get(id);
+    const visit = await this.get(id);
 
     // [F1] Pindah-jalur Rajal↔IGD↔Ranap DITAHAN — tidak diizinkan di Fase 1.
     if (input.jalur !== undefined) {
@@ -214,6 +237,8 @@ export class VisitsService {
       const appt = await this.prisma.appointment.findUnique({ where: { id: input.appointmentId }, select: { id: true } });
       if (!appt) throw new NotFoundException("Appointment not found");
     }
+    // [F2] Koreksi penjamin hanya di pendaftaran; kasir mewarisi (tak boleh ganti — DITAHAN).
+    await this.ensureGuarantor(input.guarantorId, visit.hospitalId);
 
     await this.prisma.visit.update({
       where: { id },
@@ -223,10 +248,17 @@ export class VisitsService {
         appointmentId: input.appointmentId,
         complaint: input.complaint,
         diagnosis: input.diagnosis,
-        endedAt: input.endedAt ? new Date(input.endedAt) : undefined
+        endedAt: input.endedAt ? new Date(input.endedAt) : undefined,
+        guarantorId: input.guarantorId
       }
     });
-    await this.audit.create({ actorId, action: AuditAction.MEDICAL_RECORD_UPDATE, entity: "Visit", entityId: id });
+    await this.audit.create({
+      actorId,
+      action: AuditAction.MEDICAL_RECORD_UPDATE,
+      entity: "Visit",
+      entityId: id,
+      metadata: { guarantorId: input.guarantorId ?? null }
+    });
     return this.get(id);
   }
 

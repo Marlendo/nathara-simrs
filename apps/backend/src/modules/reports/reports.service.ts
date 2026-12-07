@@ -43,7 +43,7 @@ export class ReportsService {
     const dayStart = startOfDay(date);
     const dayEnd = endOfDay(date);
 
-    const [visits, appointments, queueCompleted, revenueAgg, visitsByStatus, topDiagnoses] =
+    const [visits, appointments, queueCompleted, revenueAgg, revenueByGuarantorRaw, visitsByStatus, topDiagnoses] =
       await Promise.all([
         this.prisma.visit.count({
           where: { hospitalId: hid, visitDate: { gte: dayStart, lte: dayEnd } }
@@ -64,6 +64,16 @@ export class ReportsService {
             createdAt: { gte: dayStart, lte: dayEnd },
             visit: { hospitalId: hid }
           }
+        }),
+        // [F2 / AC-4] Pecah pendapatan harian per penjamin (parsial; analitik penuh = Fase 8).
+        this.prisma.billingInvoice.groupBy({
+          by: ["guarantorId"],
+          where: {
+            createdAt: { gte: dayStart, lte: dayEnd },
+            visit: { hospitalId: hid }
+          },
+          _sum: { total: true },
+          _count: { _all: true }
         }),
         this.prisma.visit.groupBy({
           by: ["status"],
@@ -94,6 +104,33 @@ export class ReportsService {
 
     const revenue = revenueAgg._sum.total ?? 0;
 
+    // [F2 / AC-4] Kolom laporan harian: penjamin (NULL → UMUM/MANDIRI), jumlah invoice, nominal.
+    const guarantorIds = revenueByGuarantorRaw
+      .map((row) => row.guarantorId)
+      .filter((id): id is string => Boolean(id));
+    const masters = new Map(
+      (await this.prisma.guarantor.findMany({
+        where: { id: { in: guarantorIds } },
+        select: { id: true, code: true, name: true }
+      })).map((g) => [g.id, g])
+    );
+    const revenueByGuarantor = revenueByGuarantorRaw
+      .map((row) => {
+        const master = row.guarantorId ? masters.get(row.guarantorId) : undefined;
+        const total = row._sum.total ?? 0;
+        return {
+          guarantorId: row.guarantorId,
+          code: master?.code ?? null,
+          name: !row.guarantorId
+            ? "UMUM/MANDIRI"
+            : master?.name ?? "Penjamin tidak ditemukan",
+          count: row._count._all,
+          total,
+          totalFormatted: formatCurrency(total)
+        };
+      })
+      .sort((a, b) => b.total - a.total);
+
     return {
       date: dayStart.toISOString().slice(0, 10),
       hospitalId: hid,
@@ -109,6 +146,7 @@ export class ReportsService {
         count: row._count._all
       })),
       topDiagnoses: topDiagnosisList,
+      revenueByGuarantor,
       generatedAt: new Date().toISOString()
     };
   }

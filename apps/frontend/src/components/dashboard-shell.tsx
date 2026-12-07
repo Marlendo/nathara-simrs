@@ -88,6 +88,8 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
       { href: `${base}/occupancy`, label: "Penempatan", icon: ClipboardList },
       { href: `${base}/staff`, label: "Pengguna", icon: ICONS.users },
       { href: `${base}/departments`, label: "Departemen", icon: ICONS.departments },
+      // [F2 / AC-1] Master Penjamin (admin RS).
+      { href: `${base}/guarantors`, label: "Penjamin", icon: Shield },
       { href: `${base}/reports/daily`, label: "Laporan", icon: ClipboardList },
       { href: `${base}/settings`, label: "Profil Saya", icon: ICONS.settings }
     ];

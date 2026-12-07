@@ -39,6 +39,22 @@ export class BillingService {
     return patient.id;
   }
 
+  /**
+   * [F2 / AC-3] Kasir mewarisi penjamin dari Visit. Penjamin ganda yang bertentangan DITOLAK.
+   * NULL visit → NULL invoice → ditampilkan UMUM/MANDIRI (konsisten dua sisi).
+   */
+  private async resolveGuarantorId(visitGuarantorId: string | null, requested?: string) {
+    if (requested && requested !== visitGuarantorId) {
+      throw new BadRequestException("Penjamin invoice harus sama dengan penjamin kunjungan (tahap 2) — gunakan koreksi tercatat");
+    }
+    const guarantorId = requested ?? visitGuarantorId ?? null;
+    if (guarantorId) {
+      const guarantor = await this.prisma.guarantor.findUnique({ where: { id: guarantorId }, select: { id: true } });
+      if (!guarantor) throw new NotFoundException("Penjamin tidak ditemukan");
+    }
+    return guarantorId;
+  }
+
   async list(query: PaginationQueryDto) {
     const { skip, take, page, limit } = toSkipTake(query.page, query.limit);
     const where: any = query.q
@@ -68,7 +84,9 @@ export class BillingService {
               doctor: { select: { id: true, code: true, name: true } }
             }
           },
-          items: true
+          items: true,
+          // [F2 / AC-3] Penjamin invoice (sama dengan visit; NULL = UMUM/MANDIRI).
+          guarantor: { select: { id: true, code: true, name: true } }
         }
       })
     ]);
@@ -107,7 +125,9 @@ export class BillingService {
               doctor: { select: { id: true, code: true, name: true } }
             }
           },
-          items: true
+          items: true,
+          // [F2 / AC-3] Penjamin invoice (sama dengan visit; NULL = UMUM/MANDIRI).
+          guarantor: { select: { id: true, code: true, name: true } }
         }
       })
     ]);
@@ -124,19 +144,24 @@ export class BillingService {
             doctor: { select: { id: true, code: true, name: true } }
           }
         },
-        items: true
+        items: true,
+        // [F2 / AC-3] Penjamin invoice tampil di detail tagihan kasir.
+        guarantor: { select: { id: true, code: true, name: true } }
       }
     });
     if (!inv) throw new NotFoundException("Invoice not found");
     return inv;
   }
 
-  async create(actorId: string | undefined, visitId: string, items?: InvoiceItemDto[]) {
+  async create(actorId: string | undefined, visitId: string, items?: InvoiceItemDto[], requestedGuarantorId?: string) {
     const visit = await this.prisma.visit.findUnique({ where: { id: visitId } });
     if (!visit) throw new NotFoundException("Visit not found");
 
     const existing = await this.prisma.billingInvoice.findUnique({ where: { visitId } });
     if (existing) throw new BadRequestException("Invoice already exists for this visit");
+
+    // [F2 / AC-3] Satu penjamin saja: diwariskan dari Visit, beda = 400.
+    const guarantorId = await this.resolveGuarantorId(visit.guarantorId, requestedGuarantorId);
 
     const prepared = (items ?? []).map((i) => ({
       name: i.name,
@@ -152,6 +177,7 @@ export class BillingService {
         number: makeNumber(),
         status: "UNPAID",
         total,
+        guarantorId,
         items: prepared.length ? { create: prepared } : undefined
       },
       include: { items: true }
@@ -162,7 +188,7 @@ export class BillingService {
       action: AuditAction.OTHER,
       entity: "BillingInvoice",
       entityId: invoice.id,
-      metadata: { number: invoice.number, total: invoice.total }
+      metadata: { number: invoice.number, total: invoice.total, guarantorId }
     });
     return this.get(invoice.id);
   }

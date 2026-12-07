@@ -48,7 +48,7 @@ export class BillingController {
   @RequirePermissions("billing.write")
   @Post("invoices")
   create(@CurrentUser("sub") actorId: string, @Body() dto: CreateInvoiceDto) {
-    return this.billing.create(actorId, dto.visitId, dto.items);
+    return this.billing.create(actorId, dto.visitId, dto.items, dto.guarantorId);
   }
 
   @RequirePermissions("billing.write")

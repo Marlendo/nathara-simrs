@@ -26,6 +26,7 @@ import {
   listPathwayVisits,
   type VisitJalur
 } from "@/lib/f1-api";
+import { guarantorLabel, listGuarantors } from "@/lib/guarantors-api";
 import { listDoctors, listPatients } from "@/lib/simrs-api";
 
 const JALUR: VisitJalur[] = ["RAJAL", "IGD", "RANAP"];
@@ -36,7 +37,9 @@ export default function F1VisitsPage() {
   const [jalur, setJalur] = useState<VisitJalur | "">("");
   const [q, setQ] = useState("");
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ patientId: "", doctorId: "", jalur: "RAJAL" as VisitJalur, complaint: "" });
+  const [form, setForm] = useState({
+    patientId: "", doctorId: "", jalur: "RAJAL" as VisitJalur, complaint: "", guarantorId: ""
+  });
 
   const visits = useQuery({
     queryKey: ["f1-visits", { jalur, q }],
@@ -45,6 +48,8 @@ export default function F1VisitsPage() {
 
   const patients = useQuery({ queryKey: ["f1-patients"], queryFn: () => listPatients({ page: 1, limit: 100 }), enabled: showForm });
   const doctors = useQuery({ queryKey: ["f1-doctors"], queryFn: () => listDoctors({ page: 1, limit: 100 }), enabled: showForm });
+  // [F2 / AC-2] Penjamin opsional saat pendaftaran; kosong = UMUM/MANDIRI.
+  const guarantors = useQuery({ queryKey: ["f2-guarantors"], queryFn: listGuarantors, enabled: showForm });
 
   const create = useMutation({
     mutationFn: () =>
@@ -52,12 +57,13 @@ export default function F1VisitsPage() {
         patientId: form.patientId,
         doctorId: form.doctorId,
         jalur: form.jalur,
-        ...(form.complaint ? { complaint: form.complaint } : {})
+        ...(form.complaint ? { complaint: form.complaint } : {}),
+        ...(form.guarantorId ? { guarantorId: form.guarantorId } : {})
       }),
     onSuccess: async () => {
       toast.success("Kunjungan dibuat — record jalur otomatis tersedia");
       setShowForm(false);
-      setForm({ patientId: "", doctorId: "", jalur: "RAJAL", complaint: "" });
+      setForm({ patientId: "", doctorId: "", jalur: "RAJAL", complaint: "", guarantorId: "" });
       await qc.invalidateQueries({ queryKey: ["f1-visits"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -120,6 +126,19 @@ export default function F1VisitsPage() {
                 <Label>Keluhan</Label>
                 <Input value={form.complaint} onChange={(e) => setForm((f) => ({ ...f, complaint: e.target.value }))} placeholder="Opsional" />
               </div>
+              <div className="space-y-1">
+                <Label>Penjamin (opsional)</Label>
+                <select
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  value={form.guarantorId}
+                  onChange={(e) => setForm((f) => ({ ...f, guarantorId: e.target.value }))}
+                >
+                  <option value="">UMUM/MANDIRI (tanpa penjamin)</option>
+                  {(guarantors.data ?? []).map((g) => (
+                    <option key={g.id} value={g.id}>{g.code} · {g.name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
             <Button
               onClick={() => create.mutate()}
@@ -160,6 +179,7 @@ export default function F1VisitsPage() {
                   <TableHead>Jalur</TableHead>
                   <TableHead>Dokter</TableHead>
                   <TableHead>Poli</TableHead>
+                  <TableHead>Penjamin</TableHead>
                   <TableHead>Mulai</TableHead>
                   <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
@@ -172,6 +192,7 @@ export default function F1VisitsPage() {
                     <TableCell><Badge variant="default">{LABEL[v.jalur] ?? v.jalur}</Badge></TableCell>
                     <TableCell>{v.doctor?.name ?? "-"}</TableCell>
                     <TableCell>{v.department?.name ?? "-"}</TableCell>
+                    <TableCell>{guarantorLabel(v.guarantor)}</TableCell>
                     <TableCell className="text-xs">{new Date(v.startedAt).toLocaleString("id-ID")}</TableCell>
                     <TableCell className="text-right">
                       <Button asChild variant="outline" size="sm">

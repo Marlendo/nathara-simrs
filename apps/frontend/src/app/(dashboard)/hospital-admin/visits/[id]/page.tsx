@@ -26,10 +26,11 @@ import {
   upsertTriage,
   type F1Visit
 } from "@/lib/f1-api";
+import { guarantorLabel } from "@/lib/guarantors-api";
 
 function Chain({ visit }: { visit: F1Visit }) {
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-3 md:grid-cols-4">
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-sm">Poli / Departemen</CardTitle></CardHeader>
         <CardContent className="text-sm">{visit.department?.name ?? "—"}</CardContent>
@@ -43,6 +44,10 @@ function Chain({ visit }: { visit: F1Visit }) {
         <CardContent className="text-sm">
           {visit.assessments.length > 0 ? `Tercatat · ${visit.assessments.length} entri` : "Belum ada entri asesmen"}
         </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Penjamin</CardTitle></CardHeader>
+        <CardContent className="text-sm">{guarantorLabel(visit.guarantor)}</CardContent>
       </Card>
     </div>
   );

@@ -34,4 +34,12 @@ export class CreateVisitDto {
   @IsString()
   @MaxLength(2000)
   complaint?: string;
+
+  /**
+   * [F2 / AC-2] Penjamin saat pendaftaran (tahap 2). OPSIONAL — kosong = UMUM/MANDIRI
+   * (default sementara while DITAHAN §8 celah 10). NOL enum baru, NOL seed demo.
+   */
+  @IsOptional()
+  @IsString()
+  guarantorId?: string;
 }

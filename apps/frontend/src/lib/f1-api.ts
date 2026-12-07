@@ -6,6 +6,7 @@
  */
 
 import { api } from "@/lib/api";
+import type { GuarantorRef } from "@/lib/guarantors-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
 export type VisitJalur = "RAJAL" | "IGD" | "RANAP";
@@ -22,6 +23,8 @@ export type F1Visit = {
   patient: { id: string; mrn: string; name: string };
   doctor: { id: string; code: string; name: string };
   department: { id: string; code: string; name: string } | null;
+  /** [F2 / AC-2] Penjamin kunjungan (null = UMUM/MANDIRI). */
+  guarantor: GuarantorRef | null;
   assessments: { id: string; notes: string | null; assessedAt: string }[];
   triages: { id: string; notes: string | null; actionReferred: boolean; triagedAt: string }[];
   admission: { id: string; reason: string | null; careReferred: boolean; admittedAt: string } | null;
@@ -106,6 +109,8 @@ export async function createPathwayVisit(input: {
   jalur: VisitJalur;
   departmentId?: string;
   complaint?: string;
+  /** [F2] Opsional; kosong = UMUM/MANDIRI. */
+  guarantorId?: string;
 }) {
   const res = await api.post("/pathways/visits", input);
   return unwrap<F1Visit>(res.data);

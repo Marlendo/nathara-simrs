@@ -282,6 +282,8 @@ model Hospital {
   patients      Patient[]
   departments   Department[]
   rooms         Room[]
+  // [F2] Master Penjamin per RS (kode + nama); jenis/kontrak DITAHAN.
+  guarantors    Guarantor[]
   auditLogs     AuditLog[]
   backupRecords BackupRecord[]
   appointments  Appointment[]
@@ -305,6 +307,28 @@ model Department {
   appointments Appointment[]
   visits       Visit[]
   queueEntries QueueEntry[]
+
+  @@unique([code, hospitalId])
+  @@index([hospitalId])
+}
+
+// ─────────────────────────────────────────────────────────
+// [F2] PENJAMIN — master minimal + rantai Visit(2) → Invoice(9)
+// ─────────────────────────────────────────────────────────
+
+/// [F2 / AC-1] Master Penjamin minimal: kode + nama (jenis/kontrak = DITAHAN, §8 celah 10).
+/// Bukan PaymentMethod: penjamin = pihak penanggung, BPJS/INSURANCE = cara bayar (tetap, tanpa ubah enum).
+model Guarantor {
+  id         String   @id @default(cuid())
+  code       String
+  name       String
+  hospitalId String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  hospital Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  visits   Visit[]
+  invoices BillingInvoice[]
 
   @@unique([code, hospitalId])
   @@index([hospitalId])
@@ -578,12 +602,15 @@ model Visit {
   appointmentId String?  @unique
   hospitalId    String
   departmentId  String?
+  // [F2 / AC-2] Penjamin saat pendaftaran (tahap 2). NULL = UMUM/MANDIRI (default sementara, DITAHAN).
+  guarantorId   String?
 
   patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   doctor      Doctor       @relation(fields: [doctorId], references: [id], onDelete: Restrict)
   appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
   hospital    Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
   department  Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  guarantor   Guarantor?   @relation(fields: [guarantorId], references: [id], onDelete: SetNull)
 
   medicalRecord   MedicalRecord?
   billing         Billing?
@@ -602,6 +629,7 @@ model Visit {
   @@index([hospitalId])
   @@index([departmentId])
   @@index([jalur])
+  @@index([guarantorId])
 }
 
 // ─────────────────────────────────────────────────────────
@@ -949,10 +977,16 @@ model BillingInvoice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  visitId String @unique
-  visit   Visit  @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  // [F2 / AC-3] Penjamin invoice = penjamin visit (diwariskan saat kasir; mismatch ditolak 400).
+  // NULL = UMUM/MANDIRI — tidak ada penjamin ganda yang bertentangan dengan visit.
+  guarantorId String?
+  visitId     String @unique
+  visit       Visit  @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  guarantor   Guarantor? @relation(fields: [guarantorId], references: [id], onDelete: SetNull)
 
   items BillingItem[]
+
+  @@index([guarantorId])
 }
 
 model BillingItem {

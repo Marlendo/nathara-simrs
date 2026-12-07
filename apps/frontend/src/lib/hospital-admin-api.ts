@@ -74,6 +74,15 @@ export type DailyReport = {
   };
   visitsByStatus: Array<{ status: string; count: number }>;
   topDiagnoses: Array<{ diagnosis: string; count: number }>;
+  /** [F2 / AC-4] Pendapatan harian per penjamin (parsial; analitik penuh = Fase 8). */
+  revenueByGuarantor: Array<{
+    guarantorId: string | null;
+    code: string | null;
+    name: string;
+    count: number;
+    total: number;
+    totalFormatted: string;
+  }>;
   generatedAt: string;
 };
 

@@ -130,6 +130,9 @@ export type Medicine = {
   updatedAt: string;
 };
 
+/** [F2] Referensi master Penjamin — NULL ditampilkan sebagai UMUM/MANDIRI. */
+export type GuarantorRef = { id: string; code: string; name: string };
+
 export type Visit = {
   id: string;
   startedAt: string;
@@ -143,6 +146,8 @@ export type Visit = {
   doctor?: Pick<Doctor, "id" | "code" | "name">;
   appointment?: { id: string; status?: AppointmentStatus; scheduledAt?: string } | null;
   invoice?: { id: string; number?: string; status?: "UNPAID" | "PAID"; total?: number } | null;
+  /** [F2 / AC-2] Penjamin saat pendaftaran; null = UMUM/MANDIRI. */
+  guarantor?: GuarantorRef | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -242,6 +247,8 @@ export type BillingInvoice = {
     patient?: Pick<Patient, "id" | "mrn" | "name">;
     doctor?: Pick<Doctor, "id" | "code" | "name">;
   };
+  /** [F2 / AC-3] Penjamin invoice = penjamin visit (null = UMUM/MANDIRI). */
+  guarantor?: GuarantorRef | null;
   createdAt: string;
   updatedAt: string;
 };

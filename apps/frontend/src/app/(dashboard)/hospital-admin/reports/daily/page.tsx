@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getDailyReport } from "@/lib/hospital-admin-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
@@ -143,6 +144,37 @@ export default function DailyReportPage() {
               </CardContent>
             </Card>
           </div>
+
+          {/* [F2 / AC-4] Kolom pemecahan pendapatan per penjamin (analitik penuh = Fase 8). */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Pendapatan per Penjamin</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {reportQuery.data.revenueByGuarantor.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Belum ada tagihan pada tanggal ini.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Penjamin</TableHead>
+                      <TableHead>Jumlah Tagihan</TableHead>
+                      <TableHead className="text-right">Pendapatan</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {reportQuery.data.revenueByGuarantor.map((row) => (
+                      <TableRow key={row.guarantorId ?? "UMUM-MANDIRI"}>
+                        <TableCell>{row.name}</TableCell>
+                        <TableCell>{row.count}</TableCell>
+                        <TableCell className="text-right">{row.totalFormatted}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
 
           <p className="text-xs text-muted-foreground">
             Laporan{" "}
