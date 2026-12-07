@@ -160,7 +160,7 @@ export default function DoctorsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {doctors.data.data.map((doctor) => (
+                  {(doctors.data.data ?? []).map((doctor) => (
                     <TableRow key={doctor.id}>
                       <TableCell className="font-mono text-xs">{doctor.code}</TableCell>
                       <TableCell className="font-medium">{doctor.name}</TableCell>

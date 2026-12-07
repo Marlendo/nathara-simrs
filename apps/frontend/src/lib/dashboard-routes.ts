@@ -38,7 +38,14 @@ const ROLE_DASHBOARD: Record<string, string> = {
   patient: "/patient"
 };
 
-export function resolveDashboardPath(roles: string[]): string {
+// Peran bisa undefined saat sesi belum ada / gagal (401) — jangan pernah
+// meneruskan nilai itu ke array method (.some/.includes).
+function safeRoles(roles: readonly string[] | null | undefined): readonly string[] {
+  return Array.isArray(roles) ? roles : [];
+}
+
+export function resolveDashboardPath(roles: readonly string[] | null | undefined): string {
+  const list = safeRoles(roles);
   const priority = [
     "SYSTEM_ADMIN",
     "admin",
@@ -56,27 +63,32 @@ export function resolveDashboardPath(roles: string[]): string {
   ];
 
   for (const role of priority) {
-    if (roles.includes(role) && ROLE_DASHBOARD[role]) {
+    if (list.includes(role) && ROLE_DASHBOARD[role]) {
       return ROLE_DASHBOARD[role];
     }
   }
   return "/login";
 }
 
-export function isStaffRole(roles: string[]): boolean {
-  return roles.some((r) => STAFF_ROLES.includes(r as (typeof STAFF_ROLES)[number]) || r === "staff");
+export function isStaffRole(roles: readonly string[] | null | undefined): boolean {
+  const list = safeRoles(roles);
+  return list.some((r) => STAFF_ROLES.includes(r as (typeof STAFF_ROLES)[number]) || r === "staff");
 }
 
-function isSystemAdmin(roles: string[]): boolean {
+function isSystemAdmin(roles: readonly string[]): boolean {
   return roles.includes("SYSTEM_ADMIN") || roles.includes("admin");
 }
 
-export function canAccessPath(roles: string[], pathname: string): boolean {
+export function canAccessPath(
+  roles: readonly string[] | null | undefined,
+  pathname: string
+): boolean {
+  const list = safeRoles(roles);
   if (pathname.startsWith("/patient") || pathname.startsWith("/portal")) {
-    return hasPatientRole(roles);
+    return hasPatientRole(list);
   }
 
-  if (isSystemAdmin(roles)) {
+  if (isSystemAdmin(list)) {
     return true;
   }
 
@@ -85,25 +97,28 @@ export function canAccessPath(roles: string[], pathname: string): boolean {
   }
 
   if (pathname.startsWith("/hospital-admin")) {
-    return roles.includes("HOSPITAL_ADMIN");
+    return list.includes("HOSPITAL_ADMIN");
   }
 
   if (pathname.startsWith("/doctor")) {
-    return roles.includes("DOCTOR") || roles.includes("doctor");
+    return list.includes("DOCTOR") || list.includes("doctor");
   }
 
   if (pathname.startsWith("/staff")) {
-    return isStaffRole(roles) || hasStaffLoginRole(roles);
+    return isStaffRole(list) || hasStaffLoginRole(list);
   }
 
   if (pathname.startsWith("/dashboard") || pathname.startsWith("/(app)")) {
-    return hasStaffLoginRole(roles);
+    return hasStaffLoginRole(list);
   }
 
   return true;
 }
 
-export function resolveLoginPath(roles: string[], options?: { preferPatient?: boolean }): string {
+export function resolveLoginPath(
+  roles: readonly string[] | null | undefined,
+  options?: { preferPatient?: boolean }
+): string {
   if (hasPatientRole(roles) && !hasStaffLoginRole(roles)) {
     return "/patient-login";
   }

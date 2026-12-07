@@ -30,16 +30,22 @@ export function normalizeRoleKey(role: string): string {
   return role.trim().toUpperCase();
 }
 
-export function hasPatientRole(roles: string[]): boolean {
-  return roles.some((role) => normalizeRoleKey(role) === ROLE_PATIENT);
+// Data peran bisa belum ada/error saat komponen render (pre-login / 401).
+// Normalisasi di satu titik agar tidak ada `.some` pada `undefined`.
+function safeRoles(roles: readonly string[] | null | undefined): readonly string[] {
+  return Array.isArray(roles) ? roles : [];
 }
 
-export function hasStaffLoginRole(roles: string[]): boolean {
-  return roles.some(
+export function hasPatientRole(roles: readonly string[] | null | undefined): boolean {
+  return safeRoles(roles).some((role) => normalizeRoleKey(role) === ROLE_PATIENT);
+}
+
+export function hasStaffLoginRole(roles: readonly string[] | null | undefined): boolean {
+  return safeRoles(roles).some(
     (role) => STAFF_LOGIN_ROLES.has(role) || STAFF_LOGIN_ROLES.has(normalizeRoleKey(role))
   );
 }
 
-export function isPatientOnlyUser(roles: string[]): boolean {
+export function isPatientOnlyUser(roles: readonly string[] | null | undefined): boolean {
   return hasPatientRole(roles) && !hasStaffLoginRole(roles);
 }

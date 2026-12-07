@@ -397,7 +397,7 @@ export default function LaboratoryPage() {
 
           {orders.data ? (
             <div className="space-y-3">
-              {orders.data.data.map((order) => (
+              {(orders.data.data ?? []).map((order) => (
                 <div key={order.id} className="rounded-md border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>

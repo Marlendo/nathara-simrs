@@ -65,7 +65,12 @@ const ICONS = {
   soap: Stethoscope
 };
 
-export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
+export function getNavItems(
+  prefix: string,
+  roleKeys: readonly string[] | null | undefined
+): NavItem[] {
+  // roleKeys bisa belum ada (useQuery belum selesai / 401) — guard sebelum .some.
+  const roles = Array.isArray(roleKeys) ? roleKeys : [];
   const base = `${prefix}`;
   const items: NavItem[] = [{ href: base, label: "Overview", icon: ICONS.dashboard }];
 
@@ -119,26 +124,26 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
     staffNav.push({ href: `${base}/results/validation`, label: "Validasi Hasil", icon: ClipboardList });
     // [F7 / AC-1] M9 penunjang "Lainnya" — kategori ekstensibel tanpa kode baru.
     staffNav.push({ href: `${base}/other-support`, label: "Penunjang Lainnya", icon: FlaskConical });
-    if (roleKeys.some((r) => ["RECEPTIONIST", "staff"].includes(r))) {
+    if (roles.some((r) => ["RECEPTIONIST", "staff"].includes(r))) {
       staffNav.push(
         { href: `${base}/registration`, label: "Registration", icon: ICONS.patients },
         { href: `${base}/queue`, label: "Queue", icon: ICONS.queues },
         { href: `${base}/appointments`, label: "Appointments", icon: ICONS.appointments }
       );
     }
-    if (roleKeys.some((r) => ["CASHIER", "cashier"].includes(r))) {
+    if (roles.some((r) => ["CASHIER", "cashier"].includes(r))) {
       staffNav.push({ href: `${base}/billing`, label: "Billing", icon: ICONS.billing });
     }
-    if (roleKeys.some((r) => ["PHARMACIST", "pharmacy"].includes(r))) {
+    if (roles.some((r) => ["PHARMACIST", "pharmacy"].includes(r))) {
       staffNav.push({ href: `${base}/pharmacy/orders`, label: "Pharmacy", icon: ICONS.pharmacy });
     }
-    if (roleKeys.some((r) => ["LAB_ANALYST", "lab"].includes(r))) {
+    if (roles.some((r) => ["LAB_ANALYST", "lab"].includes(r))) {
       staffNav.push({ href: `${base}/laboratory/orders`, label: "Laboratory", icon: ICONS.laboratory });
     }
-    if (roleKeys.some((r) => ["RADIOLOGIST", "radiology"].includes(r))) {
+    if (roles.some((r) => ["RADIOLOGIST", "radiology"].includes(r))) {
       staffNav.push({ href: `${base}/radiology/orders`, label: "Radiology", icon: ICONS.radiology });
     }
-    if (roleKeys.some((r) => ["NURSE"].includes(r))) {
+    if (roles.some((r) => ["NURSE"].includes(r))) {
       staffNav.push({ href: `${base}/nursing`, label: "Nursing", icon: ICONS.soap });
     }
     return staffNav;
@@ -194,8 +199,8 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   useEffect(() => {
     if (!me.isSuccess || me.isFetching || !me.data) return;
     roleStore.setRoles(me.data.roles);
-    if (!canAccessPath(me.data.roles, pathname)) {
-      router.replace(resolveLoginPath(me.data.roles, { preferPatient: isPatientArea }));
+    if (!canAccessPath(me.data.roles ?? [], pathname)) {
+      router.replace(resolveLoginPath(me.data.roles ?? [], { preferPatient: isPatientArea }));
     }
   }, [me.isSuccess, me.isFetching, me.data, pathname, router, isPatientArea]);
 

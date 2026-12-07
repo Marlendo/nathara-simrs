@@ -176,7 +176,7 @@ export default function MedicinesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {medicines.data.data.map((medicine) => (
+                  {(medicines.data.data ?? []).map((medicine) => (
                     <TableRow key={medicine.id}>
                       <TableCell className="font-mono text-xs">{medicine.sku}</TableCell>
                       <TableCell className="font-medium">{medicine.name}</TableCell>

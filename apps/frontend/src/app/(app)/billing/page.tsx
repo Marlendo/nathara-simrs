@@ -203,7 +203,7 @@ export default function BillingPage() {
 
           {invoices.data ? (
             <div className="space-y-3">
-              {invoices.data.data.map((invoice) => (
+              {(invoices.data.data ?? []).map((invoice) => (
                 <div key={invoice.id} className="rounded-md border p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>

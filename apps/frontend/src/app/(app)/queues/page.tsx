@@ -208,7 +208,7 @@ export default function QueuesPage() {
 
           {dashboard.data ? (
             <div className="space-y-3">
-              {dashboard.data.map((entry) => (
+              {(dashboard.data ?? []).map((entry) => (
                 <div key={entry.id} className="rounded-md border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>

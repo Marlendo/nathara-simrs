@@ -198,7 +198,7 @@ export default function AppointmentsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {appointments.data.data.map((appointment) => (
+                  {(appointments.data.data ?? []).map((appointment) => (
                     <TableRow key={appointment.id} className="align-top">
                       <TableCell>{new Date(appointment.scheduledAt).toLocaleString()}</TableCell>
                       <TableCell>{appointment.patient?.name ?? "-"}</TableCell>

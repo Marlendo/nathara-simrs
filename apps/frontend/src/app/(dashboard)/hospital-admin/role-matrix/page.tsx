@@ -59,7 +59,7 @@ export default function ClinicalRoleMatrixPage() {
                   <TableRow><TableHead>Fase</TableHead><TableHead>Route</TableHead><TableHead>Peran Diizinkan</TableHead><TableHead>Keterangan</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
-                  {query.data.rows.map((row) => (
+                  {(query.data.rows ?? []).map((row) => (
                     <TableRow key={row.key}>
                       <TableCell><Badge variant="outline">{row.phase}</Badge></TableCell>
                       <TableCell className="font-mono text-xs">{row.key}</TableCell>

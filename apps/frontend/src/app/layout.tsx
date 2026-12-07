@@ -5,7 +5,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Manrope } from "next/font/google";
 
 import "./globals.css";
@@ -17,6 +17,17 @@ export const metadata: Metadata = {
   title: "Nathara SIMRS",
   description: "Sistem Informasi Manajemen Rumah Sakit",
   manifest: "/manifest.webmanifest",
+  // Referensi eksplisit agar browser tidak melakukan probe /favicon.ico yang 404
+  // (aset statis tetap public/favicon.ico + public/icon.svg).
+  icons: {
+    icon: ["/favicon.ico", { url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/favicon.ico"
+  }
+};
+
+// Next.js 15: themeColor di metadata sudah deprecated — pindah ke viewport
+// agar tidak ada warning di konsol saat halaman publik dirender.
+export const viewport: Viewport = {
   themeColor: "#0f766e"
 };
 

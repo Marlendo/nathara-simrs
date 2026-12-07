@@ -80,7 +80,9 @@ export default function HospitalAdminProfilePage() {
   }
 
   const profile = profileQuery.data;
-  const primaryRole = profile.roles[0];
+  // Role bisa belum ada pada respons profil — jangan baca index/array method dari undefined.
+  const profileRoles = Array.isArray(profile.roles) ? profile.roles : [];
+  const primaryRole = profileRoles[0];
 
   return (
     <div className="space-y-6">
@@ -111,7 +113,7 @@ export default function HospitalAdminProfilePage() {
           <div className="rounded-lg border p-3 text-sm">
             <p className="text-muted-foreground">Peran</p>
             <div className="mt-1 flex flex-wrap gap-1">
-              {profile.roles.map((role) => (
+              {profileRoles.map((role) => (
                 <Badge key={role} variant="outline">
                   {ROLE_LABELS[role] ?? role}
                 </Badge>

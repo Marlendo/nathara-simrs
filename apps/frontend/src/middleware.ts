@@ -38,5 +38,9 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // `v1` harus dikecualikan dari matcher: middleware berjalan SEBELUM beforeFiles rewrite.
-  matcher: ["/((?!v1|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"]
+  // Aset statis (/favicon.ico, /icon.svg, /manifest.webmanifest) JANGAN lewat guard sesi:
+  // redirect 307 ke /login membuat browser membaca HTML sebagai JSON → Syntax error manifest.
+  matcher: [
+    "/((?!v1|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"
+  ]
 };

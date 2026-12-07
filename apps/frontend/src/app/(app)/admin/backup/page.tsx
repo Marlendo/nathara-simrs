@@ -93,7 +93,7 @@ export default function BackupPage() {
   // Download backup mutation
   const downloadMutation = useMutation({
     mutationFn: async (id: string) => {
-      const backup = backups.data?.data.find((b) => b.id === id);
+      const backup = backups.data?.data?.find((b) => b.id === id);
       if (!backup) throw new Error('Backup not found');
 
       const blob = await downloadBackup(id);
@@ -208,7 +208,7 @@ export default function BackupPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {backups.data?.data.map((backup) => (
+                  {(backups.data?.data ?? []).map((backup) => (
                     <TableRow key={backup.id}>
                       <TableCell className="font-mono text-sm">
                         {backup.filename}

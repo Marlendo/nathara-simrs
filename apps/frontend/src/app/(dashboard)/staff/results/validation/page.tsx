@@ -150,7 +150,7 @@ export default function ResultValidationPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {available.data.data.map((row) => (
+                {(available.data.data ?? []).map((row) => (
                   <TableRow key={`${row.kind}-${row.id}`}>
                     <TableCell>{row.kind === "LABORATORY" ? "Lab" : "Radio"}</TableCell>
                     <TableCell>
@@ -234,7 +234,7 @@ export default function ResultValidationPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {worklist.data.data.map((row) => (
+                {(worklist.data.data ?? []).map((row) => (
                   <TableRow key={`${row.kind}-${row.id}`}>
                     <TableCell>{row.kind === "LABORATORY" ? "Lab" : "Radio"}</TableCell>
                     <TableCell>

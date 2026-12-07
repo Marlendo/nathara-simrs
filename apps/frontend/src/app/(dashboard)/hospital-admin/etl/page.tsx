@@ -115,7 +115,7 @@ export default function EtlPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {runs.data.map((run) => (
+                      {(runs.data ?? []).map((run) => (
                         <tr key={run.id} className="border-b last:border-0">
                           <td className="py-2 pr-3">
                             <span>{run.runKey}</span>

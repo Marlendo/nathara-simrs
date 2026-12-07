@@ -69,7 +69,7 @@ export default function PatientsListPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {patients.data.data.map((p) => (
+                  {(patients.data.data ?? []).map((p) => (
                     <TableRow key={p.id}>
                       <TableCell className="font-mono text-xs">{p.mrn}</TableCell>
                       <TableCell>{p.name}</TableCell>

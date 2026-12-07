@@ -93,7 +93,7 @@ export default function ClinicalOrdersPage() {
     queryFn: () => listClinicalOrders({ type, ...(filterJalur ? { jalur: filterJalur } : {}), limit: 100 })
   });
 
-  const selectedVisit = visits.data?.data.find((v) => v.id === form.visitId);
+  const selectedVisit = visits.data?.data?.find((v) => v.id === form.visitId);
   useEffect(() => {
     if (selectedVisit) setForm((f) => ({ ...f, doctorId: f.doctorId || selectedVisit.doctor.id }));
   }, [selectedVisit]);
@@ -376,7 +376,7 @@ export default function ClinicalOrdersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.data.data.map((o) => (
+                {(orders.data.data ?? []).map((o) => (
                   <TableRow key={o.id}>
                     <TableCell className="font-mono text-xs">
                       <Link className="underline" href={`/hospital-admin/visits/${o.visitId}`}>

@@ -20,8 +20,10 @@ const SCOPE_LABELS: Record<string, string> = {
   full: "Hanya System Admin yang dapat mengakses"
 };
 
-export function MaintenanceBanner({ roles }: { roles: string[] }) {
-  const isSystemAdmin = roles.includes("SYSTEM_ADMIN") || roles.includes("admin");
+export function MaintenanceBanner({ roles }: { roles: readonly string[] | null | undefined }) {
+  // Roles bisa belum tersedia saat shell render (sesi/query belum selesai).
+  const roleList = Array.isArray(roles) ? roles : [];
+  const isSystemAdmin = roleList.includes("SYSTEM_ADMIN") || roleList.includes("admin");
 
   const { data } = useQuery({
     queryKey: ["public-system-settings"],

@@ -78,7 +78,7 @@ export default function AnalyticsPage() {
           </Card>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            {dashboard.data.groups.map((group) => {
+            {(dashboard.data.groups ?? []).map((group) => {
               const Icon = GROUP_ICONS[group.code] ?? BarChart3;
               return (
                 <Card key={group.code}>
@@ -94,7 +94,7 @@ export default function AnalyticsPage() {
                       <EmptyBlock message="Belum ada fakta mart untuk kelompok ini." />
                     ) : (
                       <ul className="space-y-1">
-                        {group.metrics.map((metric) => (
+                        {(group.metrics ?? []).map((metric) => (
                           <li key={`${metric.metricCode}-${metric.dimension}`} className="flex justify-between gap-2">
                             <span className="text-muted-foreground">
                               {metric.label}
@@ -120,7 +120,7 @@ export default function AnalyticsPage() {
                 {decision.data.packages[0]?.status}
               </Badge>
               <p className="text-xs text-muted-foreground">{decision.data.framework.consumer}</p>
-              {decision.data.packages.map((item) => (
+              {(decision.data.packages ?? []).map((item) => (
                 <div key={item.code} className="rounded-md border px-3 py-2">
                   <div className="flex justify-between gap-2">
                     <span className="font-medium">{item.code}</span>
@@ -129,7 +129,7 @@ export default function AnalyticsPage() {
                   <p className="mt-1 text-xs text-muted-foreground">{item.note}</p>
                   {item.indicators.length > 0 ? (
                     <ul className="mt-2 space-y-1">
-                      {item.indicators.map((indicator) => (
+                      {(item.indicators ?? []).map((indicator) => (
                         <li key={indicator.id} className="text-xs">
                           {indicator.name} <span className="text-muted-foreground">({indicator.code})</span> — nilai DITAHAN
                         </li>
@@ -140,7 +140,7 @@ export default function AnalyticsPage() {
               ))}
               <p className="text-xs text-muted-foreground">{decision.data.supportingNote}</p>
               <div className="flex flex-wrap gap-2">
-                {decision.data.supportingFacts.map((fact) => (
+                {(decision.data.supportingFacts ?? []).map((fact) => (
                   <Badge key={`${fact.groupCode}-${fact.metricCode}-${fact.dimension}`} variant="outline">
                     {fact.label}
                     {fact.dimension !== "ALL" ? ` (${fact.dimension})` : ""}: {fact.valueFormatted ?? fact.value}

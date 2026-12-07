@@ -287,11 +287,11 @@ export default function AdminPage() {
               <CardTitle className="text-base">Users</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {users.data.map((user) => (
+              {(users.data ?? []).map((user) => (
                 <div key={user.id} className="rounded-md border p-3">
                   <div className="font-medium">{user.name} · {user.email}</div>
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {user.roles.map((role) => (
+                    {(user.roles ?? []).map((role) => (
                       <Badge key={role.key} variant="outline">{role.key}</Badge>
                     ))}
                   </div>
@@ -305,7 +305,7 @@ export default function AdminPage() {
               <CardTitle className="text-base">Roles</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {roles.data.map((role) => (
+              {(roles.data ?? []).map((role) => (
                 <div key={role.id} className="rounded-md border p-3">
                   <div className="font-medium">{role.name} ({role.key})</div>
                   <div className="mt-1 text-xs text-muted-foreground">
@@ -322,7 +322,7 @@ export default function AdminPage() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-2">
-                {permissions.data.map((permission) => (
+                {(permissions.data ?? []).map((permission) => (
                   <Badge key={permission.id} variant="outline">{permission.key}</Badge>
                 ))}
               </div>

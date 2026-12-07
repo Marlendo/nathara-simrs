@@ -106,7 +106,7 @@ export default function DailyReportPage() {
                 {reportQuery.data.visitsByStatus.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Tidak ada kunjungan pada tanggal ini.</p>
                 ) : (
-                  reportQuery.data.visitsByStatus.map((row) => (
+                  (reportQuery.data.visitsByStatus ?? []).map((row) => (
                     <div
                       key={row.status}
                       className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
@@ -129,7 +129,7 @@ export default function DailyReportPage() {
                     Belum ada data diagnosa untuk tanggal ini.
                   </p>
                 ) : (
-                  reportQuery.data.topDiagnoses.map((row, index) => (
+                  (reportQuery.data.topDiagnoses ?? []).map((row, index) => (
                     <div
                       key={row.diagnosis}
                       className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
@@ -163,7 +163,7 @@ export default function DailyReportPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {reportQuery.data.revenueByGuarantor.map((row) => (
+                    {(reportQuery.data.revenueByGuarantor ?? []).map((row) => (
                       <TableRow key={row.guarantorId ?? "UMUM-MANDIRI"}>
                         <TableCell>{row.name}</TableCell>
                         <TableCell>{row.count}</TableCell>

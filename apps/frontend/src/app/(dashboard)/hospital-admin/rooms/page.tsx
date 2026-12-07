@@ -125,7 +125,7 @@ export default function F1RoomsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rooms.data.map((r) => (
+                {(rooms.data ?? []).map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="font-mono text-xs">{r.code}</TableCell>
                     <TableCell>{r.name}</TableCell>
@@ -158,7 +158,7 @@ export default function F1RoomsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {beds.data.map((b) => (
+                {(beds.data ?? []).map((b) => (
                   <TableRow key={b.id}>
                     <TableCell className="font-mono text-xs">{b.code}</TableCell>
                     <TableCell>{b.room.name}</TableCell>

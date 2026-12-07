@@ -125,7 +125,7 @@ export default function GuarantorsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {guarantors.data.map((g) => (
+                {(guarantors.data ?? []).map((g) => (
                   <TableRow key={g.id}>
                     <TableCell className="font-mono text-xs">
                       {editing?.id === g.id ? (

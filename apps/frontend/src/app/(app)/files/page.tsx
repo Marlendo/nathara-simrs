@@ -131,7 +131,7 @@ export default function FilesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {files.data.data.map((file) => (
+                  {(files.data.data ?? []).map((file) => (
                     <TableRow key={file.id}>
                       <TableCell>{file.filename}</TableCell>
                       <TableCell>{file.mimeType}</TableCell>

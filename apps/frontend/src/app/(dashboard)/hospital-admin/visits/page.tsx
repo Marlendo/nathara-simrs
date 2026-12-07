@@ -185,7 +185,7 @@ export default function F1VisitsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visits.data.data.map((v) => (
+                {(visits.data.data ?? []).map((v) => (
                   <TableRow key={v.id}>
                     <TableCell className="font-mono text-xs">{v.patient?.mrn ?? "-"}</TableCell>
                     <TableCell>{v.patient?.name ?? "-"}</TableCell>

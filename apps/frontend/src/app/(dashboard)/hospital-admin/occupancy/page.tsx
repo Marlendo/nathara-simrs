@@ -106,7 +106,7 @@ export default function F1OccupancyPage() {
                 Kapasitas <strong>{status.data.capacity}</strong> · Terisi <strong>{status.data.occupied}</strong> · Kosong <strong>{status.data.available}</strong>
               </p>
               <div className="flex flex-wrap gap-2">
-                {status.data.beds.map((b) => (
+                {(status.data.beds ?? []).map((b) => (
                   <Badge key={b.id} variant={b.status === "TERISI" ? "danger" : b.status === "KOSONG" ? "success" : "outline"}>
                     {b.code} · {b.status}
                   </Badge>
@@ -178,7 +178,7 @@ export default function F1OccupancyPage() {
                   <TableRow><TableHead>Pasien</TableHead><TableHead>Ruang</TableHead><TableHead>Bed</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
-                  {active.data.map((o) => (
+                  {(active.data ?? []).map((o) => (
                     <TableRow key={o.id}>
                       <TableCell>{o.visit.patient.name}</TableCell>
                       <TableCell>{o.bed.room.name}</TableCell>

@@ -43,7 +43,7 @@ export default function QualityDashboardPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                {query.data.framework.groups.map((group) => (
+                {(query.data.framework.groups ?? []).map((group) => (
                   <Badge key={group} variant={group === query.data.framework.currentGroup ? "default" : "outline"}>
                     {group}
                   </Badge>
@@ -70,7 +70,7 @@ export default function QualityDashboardPage() {
                 <EmptyBlock message="Belum ada indikator mutu yang ditetapkan pemilik dokumen — tidak ada angka yang ditampilkan." />
               ) : (
                 <ul className="space-y-2">
-                  {query.data.indicators.map((indicator) => (
+                  {(query.data.indicators ?? []).map((indicator) => (
                     <li key={indicator.id} className="rounded-md border px-3 py-2 text-sm">
                       <span className="font-medium">{indicator.name}</span>
                       <span className="ml-2 text-xs text-muted-foreground">{indicator.code}</span>
@@ -92,12 +92,12 @@ export default function QualityDashboardPage() {
               <CardContent className="space-y-2 text-sm">
                 <p className="text-xs text-muted-foreground">{query.data.serviceSummary.note}</p>
                 <div className="flex justify-between"><span>Kunjungan</span><Badge variant="outline">{query.data.serviceSummary.visits}</Badge></div>
-                {query.data.serviceSummary.visitsByJalur.map((row) => (
+                {(query.data.serviceSummary.visitsByJalur ?? []).map((row) => (
                   <div key={row.jalur} className="flex justify-between">
                     <span>Jalur {row.jalur}</span><Badge variant="outline">{row.count}</Badge>
                   </div>
                 ))}
-                {query.data.serviceSummary.clinicalOrdersByType.map((row) => (
+                {(query.data.serviceSummary.clinicalOrdersByType ?? []).map((row) => (
                   <div key={row.type} className="flex justify-between">
                     <span>Order {row.type}</span><Badge variant="outline">{row.count}</Badge>
                   </div>

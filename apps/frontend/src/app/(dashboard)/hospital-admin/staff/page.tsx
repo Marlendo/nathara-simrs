@@ -91,11 +91,11 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 function isPatientUser(user: StaffUser): boolean {
-  return user.roles.some((role) => role.key === "PATIENT");
+  return (user.roles ?? []).some((role) => role.key === "PATIENT");
 }
 
 function isProtectedStaffUser(user: StaffUser): boolean {
-  return user.roles.some((role) => role.key === "HOSPITAL_ADMIN" || role.key === "SYSTEM_ADMIN");
+  return (user.roles ?? []).some((role) => role.key === "HOSPITAL_ADMIN" || role.key === "SYSTEM_ADMIN");
 }
 
 function formatBirthDateInput(value?: string | null): string {
@@ -342,7 +342,7 @@ export default function HospitalStaffPage() {
                         <p className="text-xs text-muted-foreground">RM: {user.patientProfile.mrn}</p>
                       ) : null}
                       <div className="mt-1 flex flex-wrap gap-1">
-                        {user.roles.map((role) => (
+                        {(user.roles ?? []).map((role) => (
                           <Badge key={role.id} variant="outline">
                             {ROLE_LABELS[role.key] ?? role.name}
                           </Badge>

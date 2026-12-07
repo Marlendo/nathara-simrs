@@ -129,7 +129,7 @@ export default function F1VisitDetailPage() {
             </p>
             <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan asesmen (opsional)" />
             <Button onClick={() => saveAssessment.mutate()} disabled={saveAssessment.isPending}>Simpan asesmen</Button>
-            {v.assessments.map((a) => (
+            {(v.assessments ?? []).map((a) => (
               <p key={a.id} className="rounded-md bg-muted p-2 text-sm">
                 {a.notes || "(catatan kosong)"} · {new Date(a.assessedAt).toLocaleString("id-ID")}
               </p>
@@ -149,7 +149,7 @@ export default function F1VisitDetailPage() {
               Tindakan IGD — rujukan ke Fase 3
             </label>
             <Button onClick={() => saveTriage.mutate()} disabled={saveTriage.isPending}>Simpan triage</Button>
-            {v.triages.map((t) => (
+            {(v.triages ?? []).map((t) => (
               <p key={t.id} className="rounded-md bg-muted p-2 text-sm">
                 {t.notes || "(catatan kosong)"} · actionReferred={String(t.actionReferred)}
               </p>
@@ -176,12 +176,12 @@ export default function F1VisitDetailPage() {
           <Card>
             <CardHeader><CardTitle className="text-base">Penempatan (Master Ruang/Bed)</CardTitle></CardHeader>
             <CardContent className="space-y-2">
-              {v.occupancies.filter((o) => !o.endedAt).map((o) => (
+              {(v.occupancies ?? []).filter((o) => !o.endedAt).map((o) => (
                 <p key={o.id} className="rounded-md bg-muted p-2 text-sm">
                   {o.bed.room.name} · Bed {o.bed.code} · mulai {new Date(o.startedAt).toLocaleString("id-ID")}
                 </p>
               ))}
-              {v.occupancies.filter((o) => !o.endedAt).length === 0 ? (
+              {(v.occupancies ?? []).filter((o) => !o.endedAt).length === 0 ? (
                 <p className="text-sm text-muted-foreground">Belum ditempatkan di bed mana pun.</p>
               ) : null}
               <Button asChild variant="outline"><Link href="/hospital-admin/occupancy">Kelola penempatan</Link></Button>
