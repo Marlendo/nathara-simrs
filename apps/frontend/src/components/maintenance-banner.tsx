@@ -37,15 +37,15 @@ export function MaintenanceBanner({ roles }: { roles: readonly string[] | null |
   }
 
   return (
-    <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+    <div className="border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm text-warning">
       <div className="flex flex-wrap items-center gap-2">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span className="font-medium">Mode maintenance aktif</span>
-        <span className="text-amber-800">
+        <span className="text-warning">
           — {SCOPE_LABELS[data.maintenanceScope] ?? data.maintenanceScope}
         </span>
         {data.maintenanceMessage && (
-          <span className="text-amber-700">· {data.maintenanceMessage}</span>
+          <span className="text-warning">· {data.maintenanceMessage}</span>
         )}
         <Link href="/system-admin/settings" className="ml-auto underline underline-offset-2">
           Kelola pengaturan

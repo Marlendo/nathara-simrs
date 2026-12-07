@@ -21,9 +21,9 @@ export type DashboardStat = {
 };
 
 const STATUS_STYLES: Record<NonNullable<DashboardStat["status"]>, string> = {
-  ok: "text-emerald-600",
-  warn: "text-amber-600",
-  error: "text-red-600",
+  ok: "text-success",
+  warn: "text-warning",
+  error: "text-destructive",
   neutral: "text-foreground"
 };
 

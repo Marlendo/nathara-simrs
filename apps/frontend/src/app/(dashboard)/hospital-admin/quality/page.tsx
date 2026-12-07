@@ -13,10 +13,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ClipboardList } from "lucide-react";
 
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getApiErrorMessage, getQualityDashboard } from "@/lib/f7-api";
 
 export default function QualityDashboardPage() {
@@ -30,9 +30,9 @@ export default function QualityDashboardPage() {
       />
 
       {query.isLoading ? (
-        <LoadingBlock label="Memuat kerangka mutu..." />
+        <LoadingState label="Memuat kerangka mutu..." />
       ) : query.isError ? (
-        <ErrorBlock message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />
+        <ErrorState message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} />
       ) : query.data ? (
         <>
           <Card>
@@ -67,7 +67,7 @@ export default function QualityDashboardPage() {
               <p className="text-sm">{query.data.message}</p>
               <Badge variant={query.data.approvedCount > 0 ? "success" : "warning"}>{query.data.status}</Badge>
               {query.data.indicators.length === 0 ? (
-                <EmptyBlock message="Belum ada indikator mutu yang ditetapkan pemilik dokumen — tidak ada angka yang ditampilkan." />
+                <EmptyState message="Belum ada indikator mutu yang ditetapkan pemilik dokumen — tidak ada angka yang ditampilkan." />
               ) : (
                 <ul className="space-y-2">
                   {(query.data.indicators ?? []).map((indicator) => (

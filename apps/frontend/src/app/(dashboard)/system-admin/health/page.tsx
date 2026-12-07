@@ -22,10 +22,11 @@ import {
   XCircle
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/shared/feedback";
+import { PageHeader } from "@/components/shared/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 import {
   getDetailedHealth,
@@ -82,14 +83,14 @@ function ServiceCard({
         : null;
 
   return (
-    <Card className={cn(!up && "border-red-200 bg-red-50/40")}>
+    <Card className={cn(!up && "border-destructive/30 bg-destructive/5")}>
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
               className={cn(
                 "flex h-10 w-10 items-center justify-center rounded-lg",
-                up ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
+                up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
               )}
             >
               <Icon className="h-5 w-5" />
@@ -99,22 +100,22 @@ function ServiceCard({
               <CardDescription className="mt-0.5">{meta.description}</CardDescription>
             </div>
           </div>
-          <Badge variant={up ? "success" : "danger"}>{up ? "Online" : "Offline"}</Badge>
+          <StatusBadge status={up ? "HEALTHY" : "DOWN"} label={up ? "Online" : "Offline"} />
         </div>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <div className="flex items-center gap-2">
           {up ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <CheckCircle2 className="h-4 w-4 text-success" />
           ) : (
-            <XCircle className="h-4 w-4 text-red-600" />
+            <XCircle className="h-4 w-4 text-destructive" />
           )}
-          <span className={up ? "text-emerald-700" : "text-red-700"}>
+          <span className={up ? "text-success" : "text-destructive"}>
             {up ? "Respons normal" : "Tidak dapat dijangkau"}
           </span>
         </div>
         {errorDetail && (
-          <p className="rounded-md border border-red-200 bg-white/80 p-2 text-xs text-red-800">
+          <p className="rounded-control border border-destructive/30 bg-card p-2 text-xs text-destructive">
             {errorDetail}
           </p>
         )}
@@ -131,19 +132,17 @@ export default function SystemHealthPage() {
   });
 
   if (health.isLoading) {
-    return <LoadingBlock label="Memuat status layanan..." />;
+    return <LoadingState label="Memuat status layanan..." />;
   }
 
   if (health.isError || !health.data) {
     return (
       <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Health Check</h1>
-          <p className="text-sm text-muted-foreground">
-            Status koneksi layanan infrastruktur SIMRS.
-          </p>
-        </div>
-        <ErrorBlock message={getApiErrorMessage(health.error)} />
+        <PageHeader
+          description="Status koneksi layanan infrastruktur SIMRS."
+          title="Pemeriksaan Kesehatan Sistem"
+        />
+        <ErrorState message={getApiErrorMessage(health.error)} />
       </div>
     );
   }
@@ -159,12 +158,10 @@ export default function SystemHealthPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Health Check</h1>
-          <p className="text-sm text-muted-foreground">
-            Status koneksi Database, Redis, dan MinIO. Auto-refresh setiap 30 detik.
-          </p>
-        </div>
+        <PageHeader
+          description="Status koneksi layanan infrastruktur. Data diperbarui otomatis setiap 30 detik."
+          title="Pemeriksaan Kesehatan Sistem"
+        />
         <Button
           type="button"
           variant="outline"
@@ -183,8 +180,8 @@ export default function SystemHealthPage() {
 
       <Card
         className={cn(
-          allUp && "border-emerald-200 bg-emerald-50/50",
-          anyDown && "border-red-200 bg-red-50/50"
+          allUp && "border-success/30 bg-success/5",
+          anyDown && "border-destructive/30 bg-destructive/5"
         )}
       >
         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
@@ -192,7 +189,7 @@ export default function SystemHealthPage() {
             <div
               className={cn(
                 "flex h-12 w-12 items-center justify-center rounded-full",
-                allUp ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
+                allUp ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
               )}
             >
               {allUp ? <CheckCircle2 className="h-6 w-6" /> : <XCircle className="h-6 w-6" />}
@@ -222,9 +219,10 @@ export default function SystemHealthPage() {
       {health.data.status && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span>Status keseluruhan API:</span>
-          <Badge variant={health.data.status === "ok" ? "success" : "danger"}>
-            {health.data.status === "ok" ? "OK" : "ERROR"}
-          </Badge>
+          <StatusBadge
+            label={health.data.status === "ok" ? "Baik" : "Gagal"}
+            status={health.data.status === "ok" ? "OK" : "ERROR"}
+          />
         </div>
       )}
     </div>

@@ -47,7 +47,23 @@ const STATUS_TONE: Record<string, StatusTone> = {
   NON_AKTIF: "danger",
   INFO: "info",
   BARU: "info",
-  NEW: "info"
+  NEW: "info",
+  SCHEDULED: "info",
+  CHECKED_IN: "info",
+  IN_PROGRESS: "warning",
+  COMPLETED: "success",
+  CALLED: "info",
+  IN_SERVICE: "warning",
+  DONE: "success",
+  UNPAID: "warning",
+  OVERDUE: "danger",
+  DISABLED: "danger",
+  HEALTHY: "success",
+  OK: "success",
+  DEGRADED: "warning",
+  DOWN: "danger",
+  DITUTUP: "neutral",
+  CLOSED: "neutral"
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -77,12 +93,34 @@ const STATUS_LABEL: Record<string, string> = {
   NON_AKTIF: "Non-aktif",
   INFO: "Informasi",
   BARU: "Baru",
-  NEW: "Baru"
+  NEW: "Baru",
+  SCHEDULED: "Terjadwal",
+  CHECKED_IN: "Sudah daftar",
+  IN_PROGRESS: "Sedang berlangsung",
+  COMPLETED: "Selesai",
+  CALLED: "Dipanggil",
+  IN_SERVICE: "Dilayani",
+  DONE: "Selesai",
+  UNPAID: "Belum lunas",
+  OVERDUE: "Terlambat",
+  DISABLED: "Dinonaktifkan",
+  HEALTHY: "Sehat",
+  OK: "Baik",
+  DEGRADED: "Terdegradasi",
+  DOWN: "Tidak tersedia",
+  DITUTUP: "Ditutup",
+  CLOSED: "Ditutup"
 };
 
 /** Tone dapat ditimpa feature layer bila status lokal punya arti berbeda. */
 export function resolveStatusTone(status: string): StatusTone {
   return STATUS_TONE[status.toLocaleUpperCase("id-ID")] ?? "neutral";
+}
+
+/** Label status Bahasa Indonesia — dipakai pada tombol aksi dan teks ringkas. */
+export function statusLabel(status: string): string {
+  const key = status.toLocaleUpperCase("id-ID");
+  return STATUS_LABEL[key] ?? status;
 }
 
 export function StatusBadge({

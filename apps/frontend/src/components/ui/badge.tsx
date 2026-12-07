@@ -15,9 +15,9 @@ const badgeVariants = cva("inline-flex items-center rounded-full border px-2.5 p
     variant: {
       default:
         "border-border bg-secondary text-secondary-foreground",
-      success: "border-emerald-400/40 bg-emerald-500/10 text-emerald-700",
-      warning: "border-amber-400/40 bg-amber-500/10 text-amber-700",
-      danger: "border-red-400/40 bg-red-500/10 text-red-700",
+      success: "border-success/30 bg-success/10 text-success",
+      warning: "border-warning/30 bg-warning/10 text-warning",
+      danger: "border-destructive/30 bg-destructive/10 text-destructive",
       outline: "border-border bg-transparent text-foreground"
     }
   },

@@ -10,20 +10,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/shared/page";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   createPathwayVisit,
   getApiErrorMessage,
   listPathwayVisits,
+  type F1Visit,
   type VisitJalur
 } from "@/lib/f1-api";
 import { guarantorLabel, listGuarantors } from "@/lib/guarantors-api";
@@ -70,6 +71,19 @@ export default function F1VisitsPage() {
   });
 
   const total = useMemo(() => visits.data?.meta.total ?? 0, [visits.data]);
+
+  const columns = useMemo<DataTableColumn<F1Visit>[]>(
+    () => [
+      { id: "mrn", header: "No. RM", cell: (row) => <span className="font-mono text-xs">{row.patient?.mrn ?? "-"}</span> },
+      { id: "patient", header: "Pasien", value: (row) => row.patient?.name ?? "", cell: (row) => <span className="font-medium">{row.patient?.name ?? "-"}</span> },
+      { id: "jalur", header: "Jalur", value: (row) => LABEL[row.jalur] ?? row.jalur, cell: (row) => <StatusBadge status={row.jalur === "RAJAL" ? "INFO" : row.jalur === "IGD" ? "WARNING" : "BARU"} label={LABEL[row.jalur] ?? row.jalur} /> },
+      { id: "doctor", header: "Dokter", value: (row) => row.doctor?.name ?? "", cell: (row) => row.doctor?.name ?? "-" },
+      { id: "department", header: "Poli", value: (row) => row.department?.name ?? "", cell: (row) => row.department?.name ?? "-" },
+      { id: "guarantor", header: "Penjamin", value: (row) => guarantorLabel(row.guarantor), cell: (row) => guarantorLabel(row.guarantor) },
+      { id: "startedAt", header: "Mulai", sortable: true, value: (row) => row.startedAt, cell: (row) => new Date(row.startedAt).toLocaleString("id-ID") }
+    ],
+    []
+  );
 
   return (
     <div className="space-y-6">
@@ -166,44 +180,21 @@ export default function F1VisitsPage() {
             <span className="self-center text-xs text-muted-foreground">{total} kunjungan</span>
           </div>
 
-          {visits.isLoading ? <LoadingBlock label="Memuat kunjungan…" /> : null}
-          {visits.isError ? <ErrorBlock message={getApiErrorMessage(visits.error)} onRetry={() => visits.refetch()} /> : null}
-          {visits.data?.data.length === 0 ? <EmptyBlock message="Belum ada kunjungan untuk filter ini" /> : null}
-
-          {visits.data && visits.data.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>No. RM</TableHead>
-                  <TableHead>Pasien</TableHead>
-                  <TableHead>Jalur</TableHead>
-                  <TableHead>Dokter</TableHead>
-                  <TableHead>Poli</TableHead>
-                  <TableHead>Penjamin</TableHead>
-                  <TableHead>Mulai</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(visits.data.data ?? []).map((v) => (
-                  <TableRow key={v.id}>
-                    <TableCell className="font-mono text-xs">{v.patient?.mrn ?? "-"}</TableCell>
-                    <TableCell>{v.patient?.name ?? "-"}</TableCell>
-                    <TableCell><Badge variant="default">{LABEL[v.jalur] ?? v.jalur}</Badge></TableCell>
-                    <TableCell>{v.doctor?.name ?? "-"}</TableCell>
-                    <TableCell>{v.department?.name ?? "-"}</TableCell>
-                    <TableCell>{guarantorLabel(v.guarantor)}</TableCell>
-                    <TableCell className="text-xs">{new Date(v.startedAt).toLocaleString("id-ID")}</TableCell>
-                    <TableCell className="text-right">
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={`/hospital-admin/visits/${v.id}`}>Detail</Link>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={visits.data?.data ?? []}
+            emptyMessage="Belum ada kunjungan untuk filter ini."
+            error={visits.isError ? getApiErrorMessage(visits.error) : null}
+            getRowId={(row) => row.id}
+            loading={visits.isLoading}
+            onRetry={() => { void visits.refetch(); }}
+            rowActions={(row) => (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/hospital-admin/visits/${row.id}`}>Detail</Link>
+              </Button>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
     </div>

@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { clearAuthSession } from "@/lib/auth-session";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
 import { hasPatientRole } from "@/lib/role-utils";
@@ -72,7 +72,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (me.isLoading) {
     return (
       <div className="p-6">
-        <LoadingBlock label="Memuat workspace..." />
+        <LoadingState label="Memuat workspace…" />
       </div>
     );
   }
@@ -80,7 +80,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (me.isError) {
     return (
       <div className="p-6">
-        <ErrorBlock message="Sesi berakhir, mengalihkan ke login..." />
+        <ErrorState message="Sesi berakhir, mengalihkan ke masuk SSO…" />
       </div>
     );
   }

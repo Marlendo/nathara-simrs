@@ -13,14 +13,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   endVisit,
   getApiErrorMessage,
@@ -68,8 +68,8 @@ export default function F5ClosurePage() {
     onError
   });
 
-  if (state.isLoading) return <LoadingBlock label="Memuat penutupan kunjungan…" />;
-  if (state.isError) return <ErrorBlock message={getApiErrorMessage(state.error)} onRetry={() => state.refetch()} />;
+  if (state.isLoading) return <LoadingState label="Memuat penutupan kunjungan…" />;
+  if (state.isError) return <ErrorState message={getApiErrorMessage(state.error)} onRetry={() => state.refetch()} />;
   if (!state.data) return null;
 
   const s = state.data;

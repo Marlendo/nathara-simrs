@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/shared/page";
+
 
 /**
  * @file page.tsx
@@ -10,20 +12,20 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { listVisits } from "@/lib/simrs-api";
-import { LoadingBlock, ErrorBlock } from "@/components/ui/state-block";
+import { LoadingState, ErrorState } from "@/components/shared/feedback";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function DoctorHistoryPage() {
   const visits = useQuery({ queryKey: ["visits"], queryFn: () => listVisits({ limit: 20 }) });
 
-  if (visits.isLoading) return <LoadingBlock />;
-  if (visits.isError) return <ErrorBlock message="Gagal memuat riwayat" />;
+  if (visits.isLoading) return <LoadingState />;
+  if (visits.isError) return <ErrorState message="Gagal memuat riwayat" />;
 
   const rows = visits.data?.data ?? [];
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Riwayat Pasien</h1>
+      <PageHeader description="Kunjungan terdokumentasi untuk pasien." title="Riwayat Pasien" />
       <div className="space-y-3">
         {rows.map((v) => (
           <Card key={v.id}>

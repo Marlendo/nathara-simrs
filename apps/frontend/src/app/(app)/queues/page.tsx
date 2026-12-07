@@ -1,29 +1,31 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/queues/page.tsx
- * @description Legacy: antrian.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Antrian pasien — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
+ *
+ * Status antrian, query key, dan mutasi tetap sama persis.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge, statusLabel, toast } from "@/components/shared/feedback";
+import { FormActions, FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import {
   createQueueEntry,
   getApiErrorMessage,
@@ -32,10 +34,10 @@ import {
   queueDashboard,
   setQueueStatus
 } from "@/lib/simrs-api";
-import type { QueueStatus } from "@/lib/types";
+import type { QueueEntry, QueueStatus } from "@/lib/types";
 
 const queueSchema = z.object({
-  patientId: z.string().min(1, "Patient wajib dipilih"),
+  patientId: z.string().min(1, "Pasien wajib dipilih"),
   doctorId: z.string().optional(),
   date: z.string().min(1, "Tanggal wajib dipilih")
 });
@@ -81,7 +83,7 @@ export default function QueuesPage() {
   const create = useMutation({
     mutationFn: createQueueEntry,
     onSuccess: async () => {
-      toast.success("Queue entry created");
+      toast.success("Antrian berhasil ditambahkan");
       await qc.invalidateQueries({ queryKey: ["queues-dashboard"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -90,7 +92,7 @@ export default function QueuesPage() {
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: QueueStatus }) => setQueueStatus(id, status),
     onSuccess: async () => {
-      toast.success("Queue status updated");
+      toast.success("Status antrian berhasil diperbarui");
       await qc.invalidateQueries({ queryKey: ["queues-dashboard"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -106,9 +108,53 @@ export default function QueuesPage() {
     };
   }, [dashboard.data]);
 
+  const columns = useMemo<DataTableColumn<QueueEntry>[]>(
+    () => [
+      {
+        id: "number",
+        header: "No. antrian",
+        sortable: true,
+        value: (row) => row.number,
+        cell: (row) => <span className="font-mono font-semibold">#{row.number}</span>
+      },
+      {
+        id: "patient",
+        header: "Pasien",
+        value: (row) => row.patient?.name ?? "",
+        cell: (row) => (
+          <div>
+            <span className="font-medium">{row.patient?.name ?? "-"}</span>
+            <span className="block text-xs text-muted-foreground">{row.patient?.mrn ?? "-"}</span>
+          </div>
+        )
+      },
+      {
+        id: "doctor",
+        header: "Dokter",
+        value: (row) => row.doctor?.name ?? "",
+        cell: (row) => row.doctor?.name ?? "Semua dokter"
+      },
+      {
+        id: "date",
+        header: "Waktu",
+        sortable: true,
+        value: (row) => row.date,
+        cell: (row) => new Date(row.date).toLocaleString("id-ID")
+      },
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        value: (row) => row.status,
+        cell: (row) => <StatusBadge status={row.status} />
+      }
+    ],
+    []
+  );
+
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="Queue Dashboard" description="Antrian pasien harian" />
+    <PageContainer>
+      <PageHeader title="Antrian Pasien" description="Pantau dan kelola antrian pasien harian." />
 
       <Card>
         <CardHeader>
@@ -116,70 +162,52 @@ export default function QueuesPage() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form className="grid gap-4 md:grid-cols-3" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
-              <FormField
-                control={form.control}
-                name="patientId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Patient</FormLabel>
+            <form onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+              <FormSection title="Data antrian" columns={3}>
+                <FormField control={form.control} name="patientId" label="Pasien" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="queue-patient">
-                          <SelectValue placeholder="Select patient" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="queue-patient">
+                        <SelectValue placeholder="Pilih pasien" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(patients.data?.data ?? []).map((patient) => (
-                          <SelectItem key={patient.id} value={patient.id}>{patient.mrn} - {patient.name}</SelectItem>
+                          <SelectItem key={patient.id} value={patient.id}>
+                            {patient.mrn} — {patient.name}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="doctorId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Doctor</FormLabel>
+                  )}
+                </FormField>
+                <FormField control={form.control} name="doctorId" label="Dokter">
+                  {(field) => (
                     <Select
                       value={field.value || NONE_DOCTOR_VALUE}
                       onValueChange={(value) => field.onChange(value === NONE_DOCTOR_VALUE ? "" : value)}
                     >
-                      <FormControl>
-                        <SelectTrigger id="queue-doctor">
-                          <SelectValue placeholder="Any doctor" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="queue-doctor">
+                        <SelectValue placeholder="Semua dokter" />
+                      </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value={NONE_DOCTOR_VALUE}>Any doctor</SelectItem>
+                        <SelectItem value={NONE_DOCTOR_VALUE}>Semua dokter</SelectItem>
                         {(doctors.data?.data ?? []).map((doctor) => (
                           <SelectItem key={doctor.id} value={doctor.id}>{doctor.name}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="date"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Queue date</FormLabel>
-                    <FormControl>
-                      <Input id="queue-date" type="datetime-local" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <div className="md:col-span-3">
-                <Button type="submit" disabled={create.isPending}>{create.isPending ? "Saving..." : "Add queue"}</Button>
+                  )}
+                </FormField>
+                <FormField control={form.control} name="date" label="Waktu antrian" required>
+                  {(field) => <Input id="queue-date" type="datetime-local" {...field} />}
+                </FormField>
+              </FormSection>
+              <div className="mt-6">
+                <FormActions>
+                  <Button disabled={create.isPending} type="submit">
+                    {create.isPending ? "Menyimpan…" : "Tambah antrian"}
+                  </Button>
+                </FormActions>
               </div>
             </form>
           </Form>
@@ -189,65 +217,67 @@ export default function QueuesPage() {
       <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="space-y-1.5">
-              <Label htmlFor="dashboard-date">Dashboard date</Label>
-              <Input id="dashboard-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="dashboard-date">Tanggal antrian</Label>
+              <Input
+                id="dashboard-date"
+                onChange={(event) => setDate(event.target.value)}
+                type="date"
+                value={date}
+              />
             </div>
-            <Button variant="secondary" onClick={() => dashboard.refetch()} disabled={dashboard.isFetching}>Refresh</Button>
+            <Button
+              disabled={dashboard.isFetching}
+              onClick={() => dashboard.refetch()}
+              variant="secondary"
+            >
+              Muat ulang
+            </Button>
           </div>
 
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <SummaryCard label="Total" value={queueSummary.total} />
-            <SummaryCard label="Waiting" value={queueSummary.waiting} />
-            <SummaryCard label="In service" value={queueSummary.inService} />
-            <SummaryCard label="Done" value={queueSummary.done} />
+            <SummaryCard label="Total antrian" value={queueSummary.total} />
+            <SummaryCard label="Menunggu" value={queueSummary.waiting} />
+            <SummaryCard label="Dilayani" value={queueSummary.inService} />
+            <SummaryCard label="Selesai" value={queueSummary.done} />
           </div>
 
-          {dashboard.isLoading ? <LoadingBlock label="Loading queue dashboard..." /> : null}
-          {dashboard.isError ? <ErrorBlock message="Failed to load queue dashboard" onRetry={() => dashboard.refetch()} /> : null}
-
-          {dashboard.data ? (
-            <div className="space-y-3">
-              {(dashboard.data ?? []).map((entry) => (
-                <div key={entry.id} className="rounded-md border p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="font-semibold">#{entry.number} - {entry.patient?.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {entry.patient?.mrn} · {entry.doctor?.name ?? "Any doctor"}
-                      </div>
-                    </div>
-                    <Badge variant={entry.status === "DONE" ? "success" : entry.status === "CANCELLED" ? "danger" : "outline"}>{entry.status}</Badge>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {queueStatuses.map((status) => (
-                      <Button
-                        key={status}
-                        size="sm"
-                        variant={status === entry.status ? "default" : "outline"}
-                        disabled={updateStatus.isPending}
-                        onClick={() => updateStatus.mutate({ id: entry.id, status })}
-                      >
-                        {status}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {dashboard.data.length === 0 ? <EmptyBlock message="No queue entries for selected date" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={dashboard.data ?? []}
+            emptyMessage="Belum ada antrian pada tanggal tersebut."
+            error={dashboard.isError ? getApiErrorMessage(dashboard.error) : null}
+            getRowId={(row) => row.id}
+            loading={dashboard.isLoading}
+            onRetry={() => { void dashboard.refetch(); }}
+            rowActions={(row) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                {queueStatuses.map((status) => (
+                  <Button
+                    key={status}
+                    disabled={updateStatus.isPending}
+                    onClick={() => updateStatus.mutate({ id: row.id, status })}
+                    size="sm"
+                    variant={status === row.status ? "default" : "outline"}
+                  >
+                    {statusLabel(status)}
+                  </Button>
+                ))}
+              </div>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-md border p-4">
+    <div className="rounded-card border border-border bg-card p-4 shadow-card">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-xl font-semibold">{value}</div>
+      <div className="text-xl font-semibold text-foreground">{value}</div>
     </div>
   );
 }

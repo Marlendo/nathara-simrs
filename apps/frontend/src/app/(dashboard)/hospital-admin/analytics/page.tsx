@@ -12,10 +12,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, Activity, ShieldCheck, Wallet } from "lucide-react";
 
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   getApiErrorMessage,
   getF8Dashboard,
@@ -43,10 +43,10 @@ export default function AnalyticsPage() {
       />
 
       {dashboard.isLoading || decision.isLoading || pacs.isLoading ? (
-        <LoadingBlock label="Memuat data mart Nathara SIMRS..." />
+        <LoadingState label="Memuat data mart Nathara SIMRS..." />
       ) : dashboard.isError || decision.isError || pacs.isError ? (
         <>
-          <ErrorBlock
+          <ErrorState
             message={getApiErrorMessage(dashboard.error ?? decision.error ?? pacs.error)}
             onRetry={() => {
               void dashboard.refetch();
@@ -91,7 +91,7 @@ export default function AnalyticsPage() {
                     <Badge variant={group.status === "TERSEDIA" ? "success" : "warning"}>{group.status}</Badge>
                     <p className="text-xs text-muted-foreground">{group.note}</p>
                     {group.metrics.length === 0 ? (
-                      <EmptyBlock message="Belum ada fakta mart untuk kelompok ini." />
+                      <EmptyState message="Belum ada fakta mart untuk kelompok ini." />
                     ) : (
                       <ul className="space-y-1">
                         {(group.metrics ?? []).map((metric) => (

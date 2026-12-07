@@ -1,29 +1,32 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/appointments/page.tsx
- * @description Legacy: manajemen appointment.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Jadwal konsultasi pasien — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
+ *
+ * Hanya lapis presentasi: query/mutasi, query key, dan payload tetap sama persis.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { FormActions, FormField, FormSection } from "@/components/shared/form";
+import { StatusBadge, statusLabel } from "@/components/shared/feedback";
+import { toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   createAppointment,
   getApiErrorMessage,
@@ -32,11 +35,11 @@ import {
   listPatients,
   setAppointmentStatus
 } from "@/lib/simrs-api";
-import type { AppointmentStatus } from "@/lib/types";
+import type { Appointment, AppointmentStatus } from "@/lib/types";
 
 const appointmentSchema = z.object({
-  patientId: z.string().min(1, "Patient wajib dipilih"),
-  doctorId: z.string().min(1, "Doctor wajib dipilih"),
+  patientId: z.string().min(1, "Pasien wajib dipilih"),
+  doctorId: z.string().min(1, "Dokter wajib dipilih"),
   scheduledAt: z.string().min(1, "Tanggal wajib diisi"),
   notes: z.string().optional()
 });
@@ -70,7 +73,7 @@ export default function AppointmentsPage() {
   const create = useMutation({
     mutationFn: createAppointment,
     onSuccess: async () => {
-      toast.success("Appointment created");
+      toast.success("Jadwal berhasil dibuat");
       form.reset();
       await qc.invalidateQueries({ queryKey: ["appointments"] });
     },
@@ -80,95 +83,111 @@ export default function AppointmentsPage() {
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: AppointmentStatus }) => setAppointmentStatus(id, status),
     onSuccess: async () => {
-      toast.success("Appointment status updated");
+      toast.success("Status jadwal berhasil diperbarui");
       await qc.invalidateQueries({ queryKey: ["appointments"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const columns = useMemo<DataTableColumn<Appointment>[]>(
+    () => [
+      {
+        id: "scheduledAt",
+        header: "Jadwal",
+        sortable: true,
+        value: (row) => row.scheduledAt,
+        cell: (row) => new Date(row.scheduledAt).toLocaleString("id-ID")
+      },
+      {
+        id: "patient",
+        header: "Pasien",
+        value: (row) => row.patient?.name ?? "",
+        cell: (row) => (
+          <div>
+            <span className="font-medium">{row.patient?.name ?? "-"}</span>
+            <span className="block text-xs text-muted-foreground">{row.patient?.mrn ?? "-"}</span>
+          </div>
+        )
+      },
+      {
+        id: "doctor",
+        header: "Dokter",
+        value: (row) => row.doctor?.name ?? "",
+        cell: (row) => row.doctor?.name ?? "-"
+      },
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        value: (row) => row.status,
+        cell: (row) => <StatusBadge status={row.status} />
+      }
+    ],
+    []
+  );
+
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="Appointments" description="Jadwal konsultasi pasien" />
+    <PageContainer>
+      <PageHeader title="Jadwal Berobat" description="Kelola jadwal konsultasi pasien dengan dokter." />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Buat appointment</CardTitle>
+          <CardTitle className="text-base">Buat jadwal</CardTitle>
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form className="grid gap-4 md:grid-cols-2" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
-              <FormField
-                control={form.control}
-                name="patientId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Patient</FormLabel>
+            <form
+              className="grid gap-4 md:grid-cols-2"
+              onSubmit={form.handleSubmit((values) => create.mutate(values))}
+            >
+              <FormSection title="Data jadwal" columns={2} className="md:col-span-2">
+                <FormField control={form.control} name="patientId" label="Pasien" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="patient">
-                          <SelectValue placeholder="Select patient" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="patient">
+                        <SelectValue placeholder="Pilih pasien" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(patients.data?.data ?? []).map((patient) => (
-                          <SelectItem key={patient.id} value={patient.id}>{patient.mrn} - {patient.name}</SelectItem>
+                          <SelectItem key={patient.id} value={patient.id}>
+                            {patient.mrn} — {patient.name}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="doctorId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Doctor</FormLabel>
+                  )}
+                </FormField>
+                <FormField control={form.control} name="doctorId" label="Dokter" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="doctor">
-                          <SelectValue placeholder="Select doctor" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="doctor">
+                        <SelectValue placeholder="Pilih dokter" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(doctors.data?.data ?? []).map((doctor) => (
-                          <SelectItem key={doctor.id} value={doctor.id}>{doctor.code} - {doctor.name}</SelectItem>
+                          <SelectItem key={doctor.id} value={doctor.id}>
+                            {doctor.code} — {doctor.name}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="scheduledAt"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Schedule</FormLabel>
-                    <FormControl>
-                      <Input id="scheduledAt" type="datetime-local" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Notes</FormLabel>
-                    <FormControl>
-                      <Input id="notes" {...field} value={field.value ?? ""} placeholder="Optional notes" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="scheduledAt" label="Waktu jadwal" required>
+                  {(field) => <Input id="scheduledAt" type="datetime-local" {...field} />}
+                </FormField>
+                <FormField control={form.control} name="notes" label="Catatan">
+                  {(field) => (
+                    <Input id="notes" {...field} value={field.value ?? ""} placeholder="Catatan opsional" />
+                  )}
+                </FormField>
+              </FormSection>
               <div className="md:col-span-2">
-                <Button type="submit" disabled={create.isPending}>{create.isPending ? "Saving..." : "Save appointment"}</Button>
+                <FormActions>
+                  <Button disabled={create.isPending} type="submit">
+                    {create.isPending ? "Menyimpan…" : "Simpan jadwal"}
+                  </Button>
+                </FormActions>
               </div>
             </form>
           </Form>
@@ -177,57 +196,52 @@ export default function AppointmentsPage() {
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search patient or doctor..." />
-            <Button variant="secondary" onClick={() => appointments.refetch()} disabled={appointments.isFetching}>Search</Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="appointment-search">Cari jadwal</Label>
+              <Input
+                id="appointment-search"
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Cari pasien atau dokter…"
+                value={q}
+              />
+            </div>
+            <Button
+              disabled={appointments.isFetching}
+              onClick={() => appointments.refetch()}
+              variant="secondary"
+            >
+              Cari
+            </Button>
           </div>
 
-          {appointments.isLoading ? <LoadingBlock label="Loading appointments..." /> : null}
-          {appointments.isError ? <ErrorBlock message="Failed to load appointments" onRetry={() => appointments.refetch()} /> : null}
-
-          {appointments.data ? (
-            <div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Schedule</TableHead>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Doctor</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(appointments.data.data ?? []).map((appointment) => (
-                    <TableRow key={appointment.id} className="align-top">
-                      <TableCell>{new Date(appointment.scheduledAt).toLocaleString()}</TableCell>
-                      <TableCell>{appointment.patient?.name ?? "-"}</TableCell>
-                      <TableCell>{appointment.doctor?.name ?? "-"}</TableCell>
-                      <TableCell><Badge variant="outline">{appointment.status}</Badge></TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {statuses.map((status) => (
-                            <Button
-                              key={status}
-                              variant={status === appointment.status ? "default" : "outline"}
-                              size="sm"
-                              disabled={updateStatus.isPending}
-                              onClick={() => updateStatus.mutate({ id: appointment.id, status })}
-                            >
-                              {status}
-                            </Button>
-                          ))}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {appointments.data.data.length === 0 ? <EmptyBlock message="No appointments found" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={appointments.data?.data ?? []}
+            emptyMessage="Belum ada jadwal berobat."
+            error={appointments.isError ? getApiErrorMessage(appointments.error) : null}
+            getRowId={(row) => row.id}
+            loading={appointments.isLoading}
+            onRetry={() => { void appointments.refetch(); }}
+            rowActions={(row) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                {statuses.map((status) => (
+                  <Button
+                    key={status}
+                    disabled={updateStatus.isPending}
+                    onClick={() => updateStatus.mutate({ id: row.id, status })}
+                    size="sm"
+                    variant={status === row.status ? "default" : "outline"}
+                  >
+                    {statusLabel(status)}
+                  </Button>
+                ))}
+              </div>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

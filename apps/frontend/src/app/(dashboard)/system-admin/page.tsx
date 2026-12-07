@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/shared/page";
+
 
 /**
  * @file page.tsx
@@ -13,7 +15,7 @@ import { format } from "date-fns";
 import { id as idLocale } from "date-fns/locale";
 
 import { DashboardOverview } from "@/components/dashboard-overview";
-import { ErrorBlock } from "@/components/ui/state-block";
+import { ErrorState } from "@/components/shared/feedback";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 import { getSystemAdminOverview } from "@/lib/system-overview-api";
 
@@ -27,13 +29,11 @@ export default function SystemAdminPage() {
   if (overview.isError) {
     return (
       <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Admin Sistem</h1>
-          <p className="text-sm text-muted-foreground">
-            Monitoring, keamanan, dan operasional platform SIMRS.
-          </p>
-        </div>
-        <ErrorBlock message={getApiErrorMessage(overview.error)} />
+        <PageHeader
+          description="Monitoring, keamanan, dan operasional platform SIMRS."
+          title="Admin Sistem"
+        />
+        <ErrorState message={getApiErrorMessage(overview.error)} />
       </div>
     );
   }

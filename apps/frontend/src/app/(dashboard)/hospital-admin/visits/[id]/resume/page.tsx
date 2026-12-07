@@ -13,11 +13,11 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getPathwayVisit, getApiErrorMessage } from "@/lib/f1-api";
 import { getResume } from "@/lib/f6-api";
 
@@ -28,9 +28,9 @@ export default function F6ResumePage() {
   const visit = useQuery({ queryKey: ["f1-visit", id], queryFn: () => getPathwayVisit(id) });
   const resume = useQuery({ queryKey: ["f6-resume", id], queryFn: () => getResume(id) });
 
-  if (visit.isLoading || resume.isLoading) return <LoadingBlock label="Memuat resume medis…" />;
+  if (visit.isLoading || resume.isLoading) return <LoadingState label="Memuat resume medis…" />;
   if (visit.isError) {
-    return <ErrorBlock message={getApiErrorMessage(visit.error)} onRetry={() => visit.refetch()} />;
+    return <ErrorState message={getApiErrorMessage(visit.error)} onRetry={() => visit.refetch()} />;
   }
 
   const patient = visit.data?.patient?.name ?? "-";

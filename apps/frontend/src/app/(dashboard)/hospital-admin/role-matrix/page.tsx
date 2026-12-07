@@ -12,15 +12,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 
-import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getApiErrorMessage, getClinicalMatrix } from "@/lib/f7-api";
+import { getApiErrorMessage, getClinicalMatrix, type MatrixRow } from "@/lib/f7-api";
 
 export default function ClinicalRoleMatrixPage() {
   const query = useQuery({ queryKey: ["f7-matrix"], queryFn: getClinicalMatrix });
+
+  const columns: DataTableColumn<MatrixRow>[] = [
+    { id: "phase", header: "Fase", cell: (row) => <Badge variant="outline">{row.phase}</Badge> },
+    { id: "key", header: "Route", sortable: true, cell: (row) => <span className="font-mono text-xs">{row.key}</span> },
+    { id: "roles", header: "Peran diizinkan", value: (row) => row.roles.join(", "), cell: (row) => row.roles.join(", ") },
+    { id: "note", header: "Keterangan", value: (row) => row.note }
+  ];
 
   return (
     <div className="space-y-4">
@@ -29,8 +36,6 @@ export default function ClinicalRoleMatrixPage() {
         description="Peta kewenangan per route. Prinsipal dengan peran di luar baris ditolak 403; pasien tidak memiliki akses."
       />
 
-      {query.isLoading ? <LoadingBlock label="Memuat matriks..." /> : null}
-      {query.isError ? <ErrorBlock message={getApiErrorMessage(query.error)} onRetry={() => void query.refetch()} /> : null}
       {query.data ? (
         <>
           <Card>
@@ -54,21 +59,15 @@ export default function ClinicalRoleMatrixPage() {
           <Card>
             <CardHeader><CardTitle className="text-base">Baris Matriks</CardTitle></CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow><TableHead>Fase</TableHead><TableHead>Route</TableHead><TableHead>Peran Diizinkan</TableHead><TableHead>Keterangan</TableHead></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(query.data.rows ?? []).map((row) => (
-                    <TableRow key={row.key}>
-                      <TableCell><Badge variant="outline">{row.phase}</Badge></TableCell>
-                      <TableCell className="font-mono text-xs">{row.key}</TableCell>
-                      <TableCell className="text-xs">{row.roles.join(", ")}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{row.note}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={columns}
+                data={query.data.rows ?? []}
+                emptyMessage="Belum ada baris matriks peran."
+                error={query.isError ? getApiErrorMessage(query.error) : null}
+                getRowId={(row) => row.key}
+                loading={query.isLoading}
+                onRetry={() => { void query.refetch(); }}
+              />
             </CardContent>
           </Card>
         </>

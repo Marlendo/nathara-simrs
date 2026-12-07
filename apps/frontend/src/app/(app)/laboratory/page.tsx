@@ -1,29 +1,31 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/laboratory/page.tsx
- * @description Legacy: modul laboratorium.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Laboratorium — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
+ *
+ * Schema, status order, query key, dan payload API TIDAK diubah.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { ErrorState, LoadingState, StatusBadge, statusLabel, toast } from "@/components/shared/feedback";
+import { FormActions, FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import {
   addLaboratoryResult,
   createLaboratoryOrder,
@@ -34,13 +36,14 @@ import {
   listVisits,
   setLaboratoryOrderStatus
 } from "@/lib/simrs-api";
+import type { LaboratoryOrder } from "@/lib/types";
 
 type LaboratoryOrderStatus = "MENUNGGU" | "PROSES" | "SELESAI" | "BATAL";
 
 const orderStatuses: LaboratoryOrderStatus[] = ["MENUNGGU", "PROSES", "SELESAI", "BATAL"];
 
 const createOrderSchema = z.object({
-  visitId: z.string().min(1, "Visit wajib dipilih"),
+  visitId: z.string().min(1, "Kunjungan wajib dipilih"),
   doctorId: z.string().min(1, "Dokter wajib dipilih"),
   testType: z.string().min(2, "Jenis pemeriksaan wajib diisi"),
   notes: z.string().optional()
@@ -60,12 +63,6 @@ type AddResultValues = z.infer<typeof addResultSchema>;
 
 function todayValue() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function statusVariant(status: LaboratoryOrderStatus): "default" | "warning" | "success" | "danger" {
-  if (status === "MENUNGGU" || status === "PROSES") return "warning";
-  if (status === "SELESAI") return "success";
-  return "danger";
 }
 
 export default function LaboratoryPage() {
@@ -117,7 +114,7 @@ export default function LaboratoryPage() {
     mutationFn: ({ id, status }: { id: string; status: LaboratoryOrderStatus }) =>
       setLaboratoryOrderStatus(id, status),
     onSuccess: async () => {
-      toast.success("Status order laboratorium diperbarui");
+      toast.success("Status order laboratorium berhasil diperbarui");
       await qc.invalidateQueries({ queryKey: ["laboratory"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -140,9 +137,49 @@ export default function LaboratoryPage() {
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const columns = useMemo<DataTableColumn<LaboratoryOrder>[]>(
+    () => [
+      {
+        id: "testType",
+        header: "Pemeriksaan",
+        sortable: true,
+        cell: (row) => (
+          <div>
+            <span className="font-medium">{row.testType}</span>
+            <span className="block text-xs text-muted-foreground">
+              {row.visit?.patient?.name ?? "Pasien tidak diketahui"} · {row.doctor?.name ?? "Dokter tidak diketahui"}
+            </span>
+          </div>
+        )
+      },
+      {
+        id: "orderedAt",
+        header: "Waktu order",
+        sortable: true,
+        value: (row) => row.orderedAt,
+        cell: (row) => new Date(row.orderedAt).toLocaleString("id-ID")
+      },
+      {
+        id: "results",
+        header: "Hasil",
+        align: "right",
+        value: (row) => row.results?.length ?? 0,
+        cell: (row) => row.results?.length ?? 0
+      },
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        value: (row) => row.status,
+        cell: (row) => <StatusBadge status={row.status} />
+      }
+    ],
+    []
+  );
+
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="Laboratory" description="Kelola order dan hasil laboratorium" />
+    <PageContainer>
+      <PageHeader title="Laboratorium" description="Kelola order dan hasil pemeriksaan laboratorium." />
 
       <Card>
         <CardHeader>
@@ -150,89 +187,53 @@ export default function LaboratoryPage() {
         </CardHeader>
         <CardContent>
           <Form {...createOrderForm}>
-            <form className="grid gap-4 md:grid-cols-2" onSubmit={createOrderForm.handleSubmit((values) => createOrder.mutate(values))}>
-              <FormField
-                control={createOrderForm.control}
-                name="visitId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Visit</FormLabel>
+            <form onSubmit={createOrderForm.handleSubmit((values) => createOrder.mutate(values))}>
+              <FormSection title="Data order" columns={2}>
+                <FormField control={createOrderForm.control} name="visitId" label="Kunjungan" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="lab-visit">
-                          <SelectValue placeholder="Pilih visit" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="lab-visit">
+                        <SelectValue placeholder="Pilih kunjungan" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(visits.data?.data ?? []).map((visit) => (
                           <SelectItem key={visit.id} value={visit.id}>
-                            {visit.id.slice(0, 8)} - {visit.patient?.name ?? "Unknown patient"}
+                            {visit.id.slice(0, 8)} — {visit.patient?.name ?? "Pasien tidak diketahui"}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={createOrderForm.control}
-                name="doctorId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Dokter</FormLabel>
+                  )}
+                </FormField>
+                <FormField control={createOrderForm.control} name="doctorId" label="Dokter" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="lab-doctor">
-                          <SelectValue placeholder="Pilih dokter" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="lab-doctor">
+                        <SelectValue placeholder="Pilih dokter" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(doctors.data?.data ?? []).map((doctor) => (
-                          <SelectItem key={doctor.id} value={doctor.id}>
-                            {doctor.name}
-                          </SelectItem>
+                          <SelectItem key={doctor.id} value={doctor.id}>{doctor.name}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={createOrderForm.control}
-                name="testType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Jenis pemeriksaan</FormLabel>
-                    <FormControl>
-                      <Input id="lab-test-type" placeholder="Darah Lengkap, CRP" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={createOrderForm.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Catatan</FormLabel>
-                    <FormControl>
-                      <Input id="lab-notes" placeholder="Catatan klinis" {...field} value={field.value ?? ""} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="md:col-span-2">
-                <Button type="submit" disabled={createOrder.isPending}>
-                  {createOrder.isPending ? "Menyimpan..." : "Buat order"}
-                </Button>
+                  )}
+                </FormField>
+                <FormField control={createOrderForm.control} name="testType" label="Jenis pemeriksaan" required>
+                  {(field) => <Input id="lab-test-type" placeholder="Darah lengkap, CRP" {...field} />}
+                </FormField>
+                <FormField control={createOrderForm.control} name="notes" label="Catatan">
+                  {(field) => (
+                    <Input id="lab-notes" placeholder="Catatan klinis" {...field} value={field.value ?? ""} />
+                  )}
+                </FormField>
+              </FormSection>
+              <div className="mt-6">
+                <FormActions>
+                  <Button disabled={createOrder.isPending} type="submit">
+                    {createOrder.isPending ? "Menyimpan…" : "Buat order"}
+                  </Button>
+                </FormActions>
               </div>
             </form>
           </Form>
@@ -247,20 +248,29 @@ export default function LaboratoryPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="space-y-1.5">
               <Label htmlFor="lab-summary-date">Tanggal</Label>
-              <Input id="lab-summary-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+              <Input
+                id="lab-summary-date"
+                onChange={(event) => setDate(event.target.value)}
+                type="date"
+                value={date}
+              />
             </div>
-            <Button variant="secondary" onClick={() => summary.refetch()} disabled={summary.isFetching}>
-              Refresh summary
+            <Button disabled={summary.isFetching} onClick={() => summary.refetch()} variant="secondary">
+              Muat ulang ringkasan
             </Button>
           </div>
 
-          {summary.isLoading ? <LoadingBlock label="Memuat ringkasan laboratorium..." /> : null}
-          {summary.isError ? <ErrorBlock message="Gagal memuat ringkasan laboratorium" onRetry={() => summary.refetch()} /> : null}
-
+          {summary.isLoading ? <LoadingState label="Memuat ringkasan laboratorium…" /> : null}
+          {summary.isError ? (
+            <ErrorState
+              message={getApiErrorMessage(summary.error)}
+              onRetry={() => { void summary.refetch(); }}
+            />
+          ) : null}
           {summary.data ? (
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
               <SummaryCard label="Menunggu" value={summary.data.counts.menunggu} />
-              <SummaryCard label="Proses" value={summary.data.counts.proses} />
+              <SummaryCard label="Dalam proses" value={summary.data.counts.proses} />
               <SummaryCard label="Selesai" value={summary.data.counts.selesai} />
               <SummaryCard label="Total" value={summary.data.counts.total} />
             </div>
@@ -274,102 +284,50 @@ export default function LaboratoryPage() {
         </CardHeader>
         <CardContent>
           <Form {...addResultForm}>
-            <form className="grid gap-4 md:grid-cols-3" onSubmit={addResultForm.handleSubmit((values) => addResult.mutate(values))}>
-              <FormField
-                control={addResultForm.control}
-                name="orderId"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-3">
-                    <FormLabel>Order</FormLabel>
-                    <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
+            <form onSubmit={addResultForm.handleSubmit((values) => addResult.mutate(values))}>
+              <FormSection title="Hasil pemeriksaan" columns={3}>
+                <div className="md:col-span-3">
+                  <FormField control={addResultForm.control} name="orderId" label="Order" required>
+                    {(field) => (
+                      <Select value={field.value || undefined} onValueChange={field.onChange}>
                         <SelectTrigger id="lab-order">
                           <SelectValue placeholder="Pilih order" />
                         </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {(orders.data?.data ?? []).map((order) => (
-                          <SelectItem key={order.id} value={order.id}>
-                            {order.testType} - {order.visit?.patient?.name ?? "Unknown"}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={addResultForm.control}
-                name="parameter"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Parameter</FormLabel>
-                    <FormControl>
-                      <Input id="lab-parameter" placeholder="Hemoglobin" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={addResultForm.control}
-                name="value"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nilai</FormLabel>
-                    <FormControl>
-                      <Input id="lab-value" placeholder="12.5" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={addResultForm.control}
-                name="unit"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Satuan</FormLabel>
-                    <FormControl>
-                      <Input id="lab-unit" placeholder="g/dL" {...field} value={field.value ?? ""} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={addResultForm.control}
-                name="normalRange"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Nilai normal</FormLabel>
-                    <FormControl>
-                      <Input id="lab-range" placeholder="12-16" {...field} value={field.value ?? ""} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={addResultForm.control}
-                name="notes"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>Keterangan</FormLabel>
-                    <FormControl>
-                      <Input id="lab-result-notes" placeholder="Normal / tinggi" {...field} value={field.value ?? ""} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="md:col-span-3">
-                <Button type="submit" disabled={addResult.isPending}>
-                  {addResult.isPending ? "Menyimpan..." : "Tambah hasil"}
-                </Button>
+                        <SelectContent>
+                          {(orders.data?.data ?? []).map((order) => (
+                            <SelectItem key={order.id} value={order.id}>
+                              {order.testType} — {order.visit?.patient?.name ?? "Pasien tidak diketahui"}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </FormField>
+                </div>
+                <FormField control={addResultForm.control} name="parameter" label="Parameter" required>
+                  {(field) => <Input id="lab-parameter" placeholder="Hemoglobin" {...field} />}
+                </FormField>
+                <FormField control={addResultForm.control} name="value" label="Nilai" required>
+                  {(field) => <Input id="lab-value" placeholder="12,5" {...field} />}
+                </FormField>
+                <FormField control={addResultForm.control} name="unit" label="Satuan">
+                  {(field) => <Input id="lab-unit" placeholder="g/dL" {...field} value={field.value ?? ""} />}
+                </FormField>
+                <FormField control={addResultForm.control} name="normalRange" label="Nilai normal">
+                  {(field) => <Input id="lab-range" placeholder="12-16" {...field} value={field.value ?? ""} />}
+                </FormField>
+                <FormField control={addResultForm.control} name="notes" label="Keterangan">
+                  {(field) => (
+                    <Input id="lab-result-notes" placeholder="Normal / tinggi" {...field} value={field.value ?? ""} />
+                  )}
+                </FormField>
+              </FormSection>
+              <div className="mt-6">
+                <FormActions>
+                  <Button disabled={addResult.isPending} type="submit">
+                    {addResult.isPending ? "Menyimpan…" : "Tambah hasil"}
+                  </Button>
+                </FormActions>
               </div>
             </form>
           </Form>
@@ -381,64 +339,57 @@ export default function LaboratoryPage() {
           <CardTitle className="text-base">Daftar order laboratorium</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input
-              value={q}
-              onChange={(event) => setQ(event.target.value)}
-              placeholder="Cari pasien, dokter, status, atau jenis pemeriksaan..."
-            />
-            <Button variant="secondary" onClick={() => orders.refetch()} disabled={orders.isFetching}>
-              Search
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="lab-order-search">Cari order</Label>
+              <Input
+                id="lab-order-search"
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Cari pasien, dokter, status, atau jenis pemeriksaan…"
+                value={q}
+              />
+            </div>
+            <Button disabled={orders.isFetching} onClick={() => orders.refetch()} variant="secondary">
+              Cari
             </Button>
           </div>
 
-          {orders.isLoading ? <LoadingBlock label="Memuat order laboratorium..." /> : null}
-          {orders.isError ? <ErrorBlock message="Gagal memuat order laboratorium" onRetry={() => orders.refetch()} /> : null}
-
-          {orders.data ? (
-            <div className="space-y-3">
-              {(orders.data.data ?? []).map((order) => (
-                <div key={order.id} className="rounded-md border p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="font-semibold">{order.testType}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {order.visit?.patient?.name ?? "Unknown patient"} · {order.doctor?.name ?? "Unknown doctor"}
-                      </div>
-                      <div className="text-xs text-muted-foreground">Hasil: {order.results?.length ?? 0}</div>
-                    </div>
-                    <Badge variant={statusVariant(order.status)}>{order.status}</Badge>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {orderStatuses.map((status) => (
-                      <Button
-                        key={status}
-                        size="sm"
-                        variant={status === order.status ? "default" : "outline"}
-                        disabled={setStatus.isPending}
-                        onClick={() => setStatus.mutate({ id: order.id, status })}
-                      >
-                        {status}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              {orders.data.data.length === 0 ? <EmptyBlock message="Belum ada order laboratorium" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={orders.data?.data ?? []}
+            emptyMessage="Belum ada order laboratorium."
+            error={orders.isError ? getApiErrorMessage(orders.error) : null}
+            getRowId={(row) => row.id}
+            loading={orders.isLoading}
+            onRetry={() => { void orders.refetch(); }}
+            rowActions={(row) => (
+              <div className="flex flex-wrap justify-end gap-1">
+                {orderStatuses.map((status) => (
+                  <Button
+                    key={status}
+                    disabled={setStatus.isPending}
+                    onClick={() => setStatus.mutate({ id: row.id, status })}
+                    size="sm"
+                    variant={status === row.status ? "default" : "outline"}
+                  >
+                    {statusLabel(status)}
+                  </Button>
+                ))}
+              </div>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
 
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-md border p-4">
+    <div className="rounded-card border border-border bg-card p-4 shadow-card">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-xl font-semibold">{value}</div>
+      <div className="text-xl font-semibold text-foreground">{value}</div>
     </div>
   );
 }

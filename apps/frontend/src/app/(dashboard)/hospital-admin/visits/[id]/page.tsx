@@ -10,14 +10,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   getApiErrorMessage,
   getPathwayVisit,
@@ -92,8 +92,8 @@ export default function F1VisitDetailPage() {
     onError
   });
 
-  if (visit.isLoading) return <LoadingBlock label="Memuat detail kunjungan…" />;
-  if (visit.isError) return <ErrorBlock message={getApiErrorMessage(visit.error)} onRetry={() => visit.refetch()} />;
+  if (visit.isLoading) return <LoadingState label="Memuat detail kunjungan…" />;
+  if (visit.isError) return <ErrorState message={getApiErrorMessage(visit.error)} onRetry={() => visit.refetch()} />;
   if (!visit.data) return null;
   const v = visit.data;
   const jalur = v.jalur;

@@ -117,7 +117,7 @@ export function NativeCaptcha({ className, onChange }: NativeCaptchaProps) {
           disabled={!challenge}
         />
 
-        <span className={cn("text-sm font-medium", solved ? "text-emerald-600" : "text-muted-foreground") }>
+        <span className={cn("text-sm font-medium", solved ? "text-success" : "text-muted-foreground") }>
           {solved ? "Captcha valid" : "Captcha belum valid"}
         </span>
       </div>

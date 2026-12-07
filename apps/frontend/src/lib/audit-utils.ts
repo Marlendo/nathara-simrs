@@ -78,12 +78,12 @@ export const getStatusLabel = (status: AuditStatus): string => {
 
 export const getStatusColor = (status: AuditStatus): string => {
   const colors: Record<AuditStatus, string> = {
-    [AuditStatus.SUCCESS]: 'bg-green-100 text-green-800',
-    [AuditStatus.FAILED]: 'bg-red-100 text-red-800',
-    [AuditStatus.ERROR]: 'bg-red-100 text-red-800',
-    [AuditStatus.WARNING]: 'bg-yellow-100 text-yellow-800',
+    [AuditStatus.SUCCESS]: 'border-success/30 bg-success/10 text-success',
+    [AuditStatus.FAILED]: 'border-destructive/30 bg-destructive/10 text-destructive',
+    [AuditStatus.ERROR]: 'border-destructive/30 bg-destructive/10 text-destructive',
+    [AuditStatus.WARNING]: 'border-warning/30 bg-warning/10 text-warning',
   };
-  return colors[status] || 'bg-gray-100 text-gray-800';
+  return colors[status] || 'border-border bg-muted text-muted-foreground';
 };
 
 export const getActionColor = (action: AuditAction): string => {
@@ -120,19 +120,19 @@ export const getActionColor = (action: AuditAction): string => {
   ];
 
   if (successActions.includes(action)) {
-    return 'bg-green-100 text-green-800';
+    return 'border-success/30 bg-success/10 text-success';
   }
   if (deleteActions.includes(action)) {
-    return 'bg-red-100 text-red-800';
+    return 'border-destructive/30 bg-destructive/10 text-destructive';
   }
   if (updateActions.includes(action)) {
-    return 'bg-blue-100 text-blue-800';
+    return 'border-info/30 bg-info/10 text-info';
   }
   if (warningActions.includes(action)) {
-    return 'bg-yellow-100 text-yellow-800';
+    return 'border-warning/30 bg-warning/10 text-warning';
   }
 
-  return 'bg-gray-100 text-gray-800';
+  return 'border-border bg-muted text-muted-foreground';
 };
 
 export const getModuleLabel = (module: string): string => {

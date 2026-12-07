@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/shared/page";
+
 
 /**
  * @file page.tsx
@@ -13,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Power, PowerOff, Save, Settings2 } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 import { z } from "zod";
 
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +32,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 import {
   getSystemSettings,
@@ -254,11 +256,11 @@ export default function SystemSettingsPage() {
   });
 
   if (settingsQuery.isLoading) {
-    return <LoadingBlock label="Memuat pengaturan sistem..." />;
+    return <LoadingState label="Memuat pengaturan sistem..." />;
   }
 
   if (settingsQuery.isError || !settingsQuery.data) {
-    return <ErrorBlock message={getApiErrorMessage(settingsQuery.error)} />;
+    return <ErrorState message={getApiErrorMessage(settingsQuery.error)} />;
   }
 
   const runtime = settingsQuery.data.runtime;
@@ -268,12 +270,10 @@ export default function SystemSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Pengaturan Sistem</h1>
-        <p className="text-sm text-muted-foreground">
-          Kelola profil institusi, operasional platform, dan lihat konfigurasi runtime.
-        </p>
-      </div>
+      <PageHeader
+        description="Kelola profil institusi, operasional platform, dan konfigurasi runtime."
+        title="Pengaturan Sistem"
+      />
 
       <Form {...form}>
         <form
@@ -496,7 +496,7 @@ export default function SystemSettingsPage() {
                   </FormItem>
                 )}
               />
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 md:col-span-2">
+              <div className="rounded-card border border-warning/30 bg-warning/10 p-3 text-xs text-warning md:col-span-2">
                   <p className="font-medium">Pratinjau dampak</p>
                   <ul className="mt-2 list-inside list-disc space-y-1">
                     {maintenanceScope === "registration" && (

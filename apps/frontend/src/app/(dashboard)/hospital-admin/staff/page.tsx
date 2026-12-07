@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/shared/page";
+
 
 /**
  * @file page.tsx
@@ -13,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HeartPulse, Loader2, Plus, UserCog } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 import { z } from "zod";
 
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +44,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   createHospitalStaff,
   listAssignableStaffRoles,
@@ -258,11 +260,11 @@ export default function HospitalStaffPage() {
   });
 
   if (usersQuery.isLoading || rolesQuery.isLoading) {
-    return <LoadingBlock label="Memuat data pengguna..." />;
+    return <LoadingState label="Memuat data pengguna..." />;
   }
 
   if (usersQuery.isError) {
-    return <ErrorBlock message={getApiErrorMessage(usersQuery.error)} />;
+    return <ErrorState message={getApiErrorMessage(usersQuery.error)} />;
   }
 
   const roles = rolesQuery.data ?? [];
@@ -274,12 +276,10 @@ export default function HospitalStaffPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Pengguna Rumah Sakit</h1>
-          <p className="text-sm text-muted-foreground">
-            Kelola akun staff operasional dan pasien terdaftar di rumah sakit Anda.
-          </p>
-        </div>
+        <PageHeader
+          description="Kelola akun staf operasional dan pasien terdaftar di rumah sakit."
+          title="Pengguna Rumah Sakit"
+        />
         {activeTab === "staff" ? (
           <Button onClick={openCreateStaff}>
             <Plus className="mr-2 h-4 w-4" />
@@ -374,9 +374,9 @@ export default function HospitalStaffPage() {
           <SheetHeader>
             <SheetTitle>
               {isPatientDialog
-                ? "Edit Pasien"
+                ? "Ubah pasien"
                 : editingStaff
-                  ? "Edit Staff"
+                  ? "Ubah staf"
                   : "Tambah Staff"}
             </SheetTitle>
           </SheetHeader>

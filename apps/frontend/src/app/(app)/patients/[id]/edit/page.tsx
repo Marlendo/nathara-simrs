@@ -1,21 +1,18 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/patients/[id]/edit/page.tsx
- * @description Halaman route /patients/[id]/edit.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Ubah pasien — design system Nathara SIMRS (FASE 6).
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
-import { toast } from "sonner";
 
-import { PageHeader } from "@/components/page-header";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { ErrorState, LoadingState, toast } from "@/components/shared/feedback";
 import { PatientForm } from "@/components/patients/patient-form";
 import { Card, CardContent } from "@/components/ui/card";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import { getApiErrorMessage, getPatient, updatePatient } from "@/lib/simrs-api";
 
 export default function EditPatientPage() {
@@ -38,7 +35,7 @@ export default function EditPatientPage() {
       birthDate?: string;
     }) => updatePatient(id, values),
     onSuccess: async () => {
-      toast.success("Patient updated");
+      toast.success("Data pasien berhasil diperbarui");
       await qc.invalidateQueries({ queryKey: ["patients"] });
       await qc.invalidateQueries({ queryKey: ["patient", id] });
       router.replace("/patients");
@@ -47,13 +44,18 @@ export default function EditPatientPage() {
   });
 
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="Edit patient" description="Update patient record" />
+    <PageContainer>
+      <PageHeader title="Ubah Pasien" description="Perbarui data pasien." />
 
       <Card>
-        <CardContent className="pt-6">
-          {patient.isLoading ? <LoadingBlock label="Loading patient..." /> : null}
-          {patient.isError ? <ErrorBlock message="Failed to load patient" onRetry={() => patient.refetch()} /> : null}
+        <CardContent className="space-y-4 pt-6">
+          {patient.isLoading ? <LoadingState label="Memuat data pasien…" /> : null}
+          {patient.isError ? (
+            <ErrorState
+              message={getApiErrorMessage(patient.error)}
+              onRetry={() => { void patient.refetch(); }}
+            />
+          ) : null}
 
           {patient.data ? (
             <PatientForm
@@ -66,13 +68,12 @@ export default function EditPatientPage() {
               }}
               onSubmit={(values) => save.mutate(values)}
               onCancel={() => router.back()}
-              submitLabel="Save changes"
+              submitLabel="Simpan perubahan"
               pending={save.isPending}
             />
           ) : null}
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
-

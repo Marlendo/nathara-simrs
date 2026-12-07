@@ -11,16 +11,17 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge } from "@/components/shared/feedback";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createSupportCatalog,
@@ -37,12 +38,6 @@ import {
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 
-function statusVariant(status: F7ResultStatus): "warning" | "default" | "success" {
-  if (status === "PENDING") return "warning";
-  if (status === "VERIFIED") return "default";
-  return "success";
-}
-
 export default function OtherSupportPage() {
   const qc = useQueryClient();
   const [catalogId, setCatalogId] = useState("");
@@ -53,6 +48,13 @@ export default function OtherSupportPage() {
   const [newName, setNewName] = useState("");
   const [newCode, setNewCode] = useState("");
   const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
+
+  const orderColumns: DataTableColumn<SupportOrderRow>[] = [
+    { id: "number", header: "No. order", value: (row) => row.clinicalOrder?.number ?? "", cell: (row) => <span className="font-mono text-xs">{row.clinicalOrder?.number ?? "—"}</span> },
+    { id: "patient", header: "Pasien", value: (row) => row.clinicalOrder?.visit.patient.name ?? "", cell: (row) => row.clinicalOrder?.visit.patient.name ?? "—" },
+    { id: "catalog", header: "Jenis", value: (row) => row.catalog.name, cell: (row) => <>{row.catalog.name} <span className="text-xs text-muted-foreground">({row.catalog.category})</span></> },
+    { id: "status", header: "Status", sortable: true, value: (row) => row.status, cell: (row) => <StatusBadge status={row.status} /> }
+  ];
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["f7-support"] });
@@ -138,11 +140,6 @@ export default function OtherSupportPage() {
             >
               Tambah Kategori
             </Button>
-            {catalogQuery.isLoading ? <LoadingBlock label="Memuat katalog..." /> : null}
-            {catalogQuery.isError ? <ErrorBlock message={getApiErrorMessage(catalogQuery.error)} /> : null}
-            {!catalogQuery.isFetching && catalogRows.length === 0 ? (
-              <EmptyBlock message="Belum ada kategori penunjang." />
-            ) : null}
             <ul className="space-y-1 text-sm">
               {catalogRows.map((row) => (
                 <li key={row.id} className="flex items-center justify-between rounded-md border px-3 py-2">
@@ -186,56 +183,63 @@ export default function OtherSupportPage() {
       <Card>
         <CardHeader><CardTitle className="text-base">Daftar Order & Validasi Hasil</CardTitle></CardHeader>
         <CardContent>
-          {ordersQuery.isLoading ? <LoadingBlock label="Memuat order..." /> : null}
-          {ordersQuery.isError ? <ErrorBlock message={getApiErrorMessage(ordersQuery.error)} /> : null}
-          {!ordersQuery.isFetching && orderRows.length === 0 ? <EmptyBlock message="Belum ada order penunjang." /> : null}
-          {orderRows.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>No. Order</TableHead><TableHead>Pasien</TableHead><TableHead>Jenis</TableHead>
-                  <TableHead>Status</TableHead><TableHead>Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orderRows.map((row: SupportOrderRow) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="text-xs">{row.clinicalOrder?.number ?? "—"}</TableCell>
-                    <TableCell>{row.clinicalOrder?.visit.patient.name ?? "—"}</TableCell>
-                    <TableCell>{row.catalog.name} <span className="text-xs text-muted-foreground">({row.catalog.category})</span></TableCell>
-                    <TableCell><Badge variant={statusVariant(row.status)}>{row.status}</Badge></TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Input
-                          className="h-8 w-40 text-xs"
-                          placeholder="Isi hasil…"
-                          value={resultDrafts[row.id] ?? ""}
-                          onChange={(e) => setResultDrafts((prev) => ({ ...prev, [row.id]: e.target.value }))}
-                        />
-                        <Button
-                          size="sm" variant="outline"
-                          disabled={!resultDrafts[row.id]?.trim() || inputResultMutation.isPending}
-                          onClick={() => inputResultMutation.mutate({ id: row.id, text: resultDrafts[row.id]?.trim() ?? "" })}
-                        >Input</Button>
-                        {row.status === "PENDING" ? (
-                          <Button size="sm" variant="outline" disabled={verifyMutation.isPending}
-                            onClick={() => verifyMutation.mutate({ id: row.id, status: "VERIFIED" })}>Verifikasi</Button>
-                        ) : null}
-                        {row.status === "PENDING" || row.status === "VERIFIED" ? (
-                          <Button size="sm" disabled={verifyMutation.isPending}
-                            onClick={() => verifyMutation.mutate({ id: row.id, status: "APPROVED" })}>Setujui</Button>
-                        ) : null}
-                        {row.status === "APPROVED" ? (
-                          <Button size="sm" variant="outline" disabled={billableMutation.isPending}
-                            onClick={() => billableMutation.mutate(row.id)}>Item Tagihan</Button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={orderColumns}
+            data={orderRows}
+            emptyMessage="Belum ada order penunjang."
+            error={ordersQuery.isError ? getApiErrorMessage(ordersQuery.error) : null}
+            getRowId={(row) => row.id}
+            loading={ordersQuery.isLoading}
+            onRetry={() => { void ordersQuery.refetch(); }}
+            rowActions={(row) => (
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                <Input
+                  className="h-8 w-40 text-xs"
+                  onChange={(e) => setResultDrafts((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                  placeholder="Isi hasil…"
+                  value={resultDrafts[row.id] ?? ""}
+                />
+                <Button
+                  disabled={!resultDrafts[row.id]?.trim() || inputResultMutation.isPending}
+                  onClick={() => inputResultMutation.mutate({ id: row.id, text: resultDrafts[row.id]?.trim() ?? "" })}
+                  size="sm"
+                  variant="outline"
+                >
+                  Input
+                </Button>
+                {row.status === "PENDING" ? (
+                  <Button
+                    disabled={verifyMutation.isPending}
+                    onClick={() => verifyMutation.mutate({ id: row.id, status: "VERIFIED" })}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Verifikasi
+                  </Button>
+                ) : null}
+                {row.status === "PENDING" || row.status === "VERIFIED" ? (
+                  <Button
+                    disabled={verifyMutation.isPending}
+                    onClick={() => verifyMutation.mutate({ id: row.id, status: "APPROVED" })}
+                    size="sm"
+                  >
+                    Setujui
+                  </Button>
+                ) : null}
+                {row.status === "APPROVED" ? (
+                  <Button
+                    disabled={billableMutation.isPending}
+                    onClick={() => billableMutation.mutate(row.id)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Item tagihan
+                  </Button>
+                ) : null}
+              </div>
+            )}
+            searchable={false}
+          />
           <p className="mt-3 text-xs text-muted-foreground">
             Hasil PENDING tidak tersedia untuk tagihan/RME. File/gambar = objek R2 generik, BUKAN PACS.
           </p>

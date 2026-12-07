@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/shared/page";
+
 
 /**
  * @file page.tsx
@@ -15,7 +17,7 @@ import { id as idLocale } from "date-fns/locale";
 import { Info, Loader2, Save, Shield } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 import { z } from "zod";
 
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +32,7 @@ import {
   FormMessage
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getMyProfile, ROLE_LABELS, updateMyProfile } from "@/lib/profile-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
@@ -74,9 +76,9 @@ export default function HospitalAdminProfilePage() {
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
-  if (profileQuery.isLoading) return <LoadingBlock label="Memuat profil Anda..." />;
+  if (profileQuery.isLoading) return <LoadingState label="Memuat profil Anda..." />;
   if (profileQuery.isError || !profileQuery.data) {
-    return <ErrorBlock message={getApiErrorMessage(profileQuery.error)} />;
+    return <ErrorState message={getApiErrorMessage(profileQuery.error)} />;
   }
 
   const profile = profileQuery.data;
@@ -86,16 +88,13 @@ export default function HospitalAdminProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Profil Saya</h1>
-        <p className="text-sm text-muted-foreground">
-          Kelola data pribadi akun Anda sebagai pengguna dengan akses Admin Rumah Sakit. Pengaturan
-          sistem dan profil institusi dikelola oleh Admin Sistem.
-        </p>
-      </div>
+      <PageHeader
+        description="Kelola data pribadi akun Anda sebagai Admin Rumah Sakit. Pengaturan sistem dan profil institusi dikelola oleh Admin Sistem."
+        title="Profil Saya"
+      />
 
-      <Card className="border-blue-200 bg-blue-50/50">
-        <CardContent className="flex gap-3 p-4 text-sm text-blue-900">
+      <Card className="border-blue-200 bg-info/10/50">
+        <CardContent className="flex gap-3 p-4 text-sm text-info">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
             <strong>Admin Rumah Sakit</strong> adalah peran pada akun pengguna (bukan akun sistem).
@@ -143,7 +142,7 @@ export default function HospitalAdminProfilePage() {
             </p>
           </div>
           {profile.mfaEnabled && (
-            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 sm:col-span-2">
+            <div className="flex items-center gap-2 rounded-card border border-success/30 bg-success/10 p-3 text-sm text-success sm:col-span-2">
               <Shield className="h-4 w-4" />
               MFA (autentikasi dua faktor) aktif pada akun ini
             </div>

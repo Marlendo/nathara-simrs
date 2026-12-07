@@ -1,100 +1,91 @@
 'use client';
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/admin/backup/page.tsx
- * @description Legacy: backup database.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Backup database — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5.
+ *
+ * Endpoint backup, query key, dan alur restore TIDAK diubah.
  */
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription
-} from '@/components/ui/card';
+import { Download, Trash2, RotateCcw } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+import { id as idLocale } from 'date-fns/locale';
+
+import { PageContainer, PageHeader } from '@/components/shared';
+import { DataTable } from '@/components/shared/data-table';
+import type { DataTableColumn } from '@/components/shared/data-table';
+import { ConfirmDialog, ErrorState, LoadingState, StatusBadge, toast } from '@/components/shared/feedback';
+import { FormSection } from '@/components/shared/form';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/components/ui/table';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, Download, Trash2, RotateCcw } from 'lucide-react';
 import {
   createBackup,
   listBackups,
   restoreBackup,
   downloadBackup,
   deleteBackup,
-  downloadBackupFile
+  downloadBackupFile,
+  type DatabaseBackup
 } from '@/lib/backup-api';
 import { getApiErrorMessage } from '@/lib/simrs-api';
-import { formatDistanceToNow } from 'date-fns';
-import { id as idLocale } from 'date-fns/locale';
 
 export default function BackupPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [description, setDescription] = useState('');
+  const [pendingAction, setPendingAction] = useState<{ type: 'restore' | 'delete'; id: string } | null>(null);
 
-  // Fetch backups
   const backups = useQuery({
     queryKey: ['backups', page],
     queryFn: () => listBackups(page, 20)
   });
 
-  // Create backup mutation
   const createMutation = useMutation({
     mutationFn: () => createBackup(description),
     onSuccess: () => {
       toast.success('Backup berhasil dibuat');
       setDescription('');
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Gagal membuat backup');
-    }
-  });
-
-  // Restore backup mutation
-  const restoreMutation = useMutation({
-    mutationFn: (id: string) => restoreBackup(id),
-    onSuccess: () => {
-      toast.success('Database berhasil di-restore dari backup');
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Gagal restore backup');
-    }
-  });
-
-  // Delete backup mutation
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteBackup(id),
-    onSuccess: () => {
-      toast.success('Backup berhasil dihapus');
-      queryClient.invalidateQueries({ queryKey: ['backups'] });
+      void queryClient.invalidateQueries({ queryKey: ['backups'] });
     },
     onError: (error: unknown) => {
       toast.error(getApiErrorMessage(error));
     }
   });
 
-  // Download backup mutation
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => restoreBackup(id),
+    onSuccess: () => {
+      toast.success('Database berhasil dipulihkan dari backup');
+      setPendingAction(null);
+      void queryClient.invalidateQueries({ queryKey: ['backups'] });
+    },
+    onError: (error: unknown) => {
+      toast.error(getApiErrorMessage(error));
+    }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteBackup(id),
+    onSuccess: () => {
+      toast.success('Backup berhasil dihapus');
+      setPendingAction(null);
+      void queryClient.invalidateQueries({ queryKey: ['backups'] });
+    },
+    onError: (error: unknown) => {
+      toast.error(getApiErrorMessage(error));
+    }
+  });
+
   const downloadMutation = useMutation({
     mutationFn: async (id: string) => {
-      const backup = backups.data?.data?.find((b) => b.id === id);
-      if (!backup) throw new Error('Backup not found');
+      const backup = backups.data?.data?.find((item) => item.id === id);
+      if (!backup) throw new Error('Backup tidak ditemukan');
 
       const blob = await downloadBackup(id);
       downloadBackupFile(blob, backup.filename);
@@ -107,237 +98,190 @@ export default function BackupPage() {
     }
   });
 
-  const handleRestore = (id: string) => {
-    if (
-      window.confirm(
-        'Perhatian: Data database saat ini akan diganti dengan backup ini. Tindakan ini tidak dapat dibatalkan. Lanjutkan?'
-      )
-    ) {
-      restoreMutation.mutate(id);
-    }
-  };
-
-  const handleDelete = (id: string) => {
-    if (window.confirm('Backup akan dihapus secara permanen. Lanjutkan?')) {
-      deleteMutation.mutate(id);
-    }
-  };
-
   const formatSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes';
+    if (bytes === 0) return '0 byte';
     const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const sizes = ['byte', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + ' ' + sizes[i];
+    return `${Math.round((bytes / Math.pow(k, i)) * 100) / 100} ${sizes[i]}`;
   };
+
+  const columns: DataTableColumn<DatabaseBackup>[] = [
+    {
+      id: 'filename',
+      header: 'Nama berkas',
+      sortable: true,
+      cell: (row) => <span className="font-mono text-xs">{row.filename}</span>
+    },
+    {
+      id: 'size',
+      header: 'Ukuran',
+      align: 'right',
+      value: (row) => row.size,
+      cell: (row) => formatSize(row.size)
+    },
+    { id: 'description', header: 'Deskripsi', value: (row) => row.description ?? '', cell: (row) => row.description || '-' },
+    { id: 'createdBy', header: 'Dibuat oleh', value: (row) => row.createdBy?.name ?? '', cell: (row) => row.createdBy?.name || 'Sistem' },
+    {
+      id: 'createdAt',
+      header: 'Waktu',
+      sortable: true,
+      value: (row) => row.createdAt,
+      cell: (row) => formatDistanceToNow(new Date(row.createdAt), { addSuffix: true, locale: idLocale })
+    },
+    { id: 'status', header: 'Status', sortable: true, value: (row) => row.status, cell: (row) => <StatusBadge status={row.status} /> }
+  ];
 
   return (
-    <div className="space-y-6 p-6">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Database Backup</h1>
-          <p className="mt-2 text-muted-foreground">
-            Kelola backup database dan restore data
-          </p>
-        </div>
-      </div>
+    <PageContainer>
+      <PageHeader title="Backup Database" description="Kelola backup database dan pemulihan data." />
 
-      {/* Create Backup Card */}
       <Card>
         <CardHeader>
-          <CardTitle>Buat Backup Baru</CardTitle>
-          <CardDescription>Buat snapshot database terbaru</CardDescription>
+          <CardTitle className="text-base">Buat backup baru</CardTitle>
+          <CardDescription>Ambil snapshot database terkini.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="description">Deskripsi (opsional)</Label>
+          <FormSection title="Keterangan backup" columns={1}>
+            <div className="space-y-1.5">
+              <Label htmlFor="backup-description">Deskripsi (opsional)</Label>
               <Input
-                id="description"
-                placeholder="Misal: Backup mingguan atau sebelum update"
+                id="backup-description"
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Misalnya: backup mingguan atau sebelum pembaruan"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
+          </FormSection>
+          <div className="mt-6">
             <Button
-              onClick={() => createMutation.mutate()}
-              disabled={createMutation.isPending}
               className="w-full sm:w-auto"
+              disabled={createMutation.isPending}
+              onClick={() => createMutation.mutate()}
             >
-              {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {createMutation.isPending ? 'Membuat Backup...' : 'Buat Backup Sekarang'}
+              {createMutation.isPending ? 'Membuat backup…' : 'Buat backup sekarang'}
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      {/* Backups List */}
       <Card>
         <CardHeader>
-          <CardTitle>Daftar Backup</CardTitle>
-          <CardDescription>
-            Total: {backups.data?.meta?.total ?? 0} backup
-          </CardDescription>
+          <CardTitle className="text-base">Daftar backup</CardTitle>
+          <CardDescription>Total: {backups.data?.meta?.total ?? 0} backup</CardDescription>
         </CardHeader>
-        <CardContent>
-          {backups.isLoading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin" />
-            </div>
-          ) : backups.isError ? (
-            <div className="rounded-lg bg-red-50 p-4 text-red-800">
-              Gagal memuat backup. Silakan coba lagi.
-            </div>
-          ) : (backups.data?.data?.length ?? 0) === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              Tidak ada backup. Buat backup pertama Anda sekarang.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Filename</TableHead>
-                    <TableHead>Ukuran</TableHead>
-                    <TableHead>Deskripsi</TableHead>
-                    <TableHead>Dibuat oleh</TableHead>
-                    <TableHead>Waktu</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Aksi</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(backups.data?.data ?? []).map((backup) => (
-                    <TableRow key={backup.id}>
-                      <TableCell className="font-mono text-sm">
-                        {backup.filename}
-                      </TableCell>
-                      <TableCell>{formatSize(backup.size)}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {backup.description || '-'}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {backup.createdBy?.name || 'System'}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {formatDistanceToNow(new Date(backup.createdAt), {
-                          addSuffix: true,
-                          locale: idLocale
-                        })}
-                      </TableCell>
-                      <TableCell>
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                            backup.status === 'COMPLETED'
-                              ? 'bg-green-100 text-green-800'
-                              : backup.status === 'FAILED'
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-yellow-100 text-yellow-800'
-                          }`}
-                        >
-                          {backup.status === 'COMPLETED'
-                            ? 'Selesai'
-                            : backup.status === 'FAILED'
-                            ? 'Gagal'
-                            : 'Menunggu'}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex gap-2 justify-end">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            title="Download backup"
-                            onClick={() => downloadMutation.mutate(backup.id)}
-                            disabled={downloadMutation.isPending}
-                          >
-                            <Download className="h-4 w-4" />
-                          </Button>
+        <CardContent className="space-y-4">
+          {backups.isLoading ? <LoadingState label="Memuat daftar backup…" /> : null}
+          {backups.isError ? (
+            <ErrorState
+              message={getApiErrorMessage(backups.error)}
+              onRetry={() => { void backups.refetch(); }}
+            />
+          ) : null}
 
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            title="Restore dari backup"
-                            onClick={() => handleRestore(backup.id)}
-                            disabled={restoreMutation.isPending}
-                          >
-                            <RotateCcw className="h-4 w-4 mr-1" />
-                            Restore
-                          </Button>
+          {!backups.isLoading && !backups.isError ? (
+            <DataTable
+              columns={columns}
+              data={backups.data?.data ?? []}
+              emptyMessage="Belum ada backup. Buat backup pertama Anda sekarang."
+              getRowId={(row) => row.id}
+              loading={false}
+              pageSize={20}
+              rowActions={(row) => (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    aria-label="Unduh backup"
+                    disabled={downloadMutation.isPending}
+                    onClick={() => downloadMutation.mutate(row.id)}
+                    size="sm"
+                    title="Unduh backup"
+                    variant="ghost"
+                  >
+                    <Download className="size-4" />
+                  </Button>
+                  <Button
+                    disabled={restoreMutation.isPending}
+                    onClick={() => setPendingAction({ type: 'restore', id: row.id })}
+                    size="sm"
+                    title="Pulihkan dari backup"
+                    variant="outline"
+                  >
+                    <RotateCcw className="size-4" />
+                    Pulihkan
+                  </Button>
+                  <Button
+                    aria-label="Hapus backup"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => setPendingAction({ type: 'delete', id: row.id })}
+                    size="sm"
+                    title="Hapus backup"
+                    variant="ghost"
+                  >
+                    <Trash2 className="size-4 text-destructive" />
+                  </Button>
+                </div>
+              )}
+              searchable={false}
+            />
+          ) : null}
 
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-red-600 hover:text-red-700"
-                            title="Hapus backup"
-                            onClick={() => handleDelete(backup.id)}
-                            disabled={deleteMutation.isPending}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-
-          {/* Pagination */}
-          {(backups.data?.meta?.totalPages ?? 0) > 1 && (
-            <div className="mt-6 flex items-center justify-between">
+          {(backups.data?.meta?.totalPages ?? 0) > 1 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm text-muted-foreground">
                 Halaman {page} dari {backups.data?.meta?.totalPages ?? 1}
               </div>
               <div className="flex gap-2">
                 <Button
+                  disabled={page === 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
                   size="sm"
                   variant="outline"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
                 >
                   Sebelumnya
                 </Button>
                 <Button
+                  disabled={page === (backups.data?.meta?.totalPages ?? 1)}
+                  onClick={() => setPage((current) => Math.min(backups.data?.meta.totalPages ?? 1, current + 1))}
                   size="sm"
                   variant="outline"
-                  onClick={() =>
-                    setPage((p) =>
-                      Math.min(backups.data?.meta.totalPages || 1, p + 1)
-                    )
-                  }
-                  disabled={page === (backups.data?.meta?.totalPages ?? 1)}
                 >
                   Berikutnya
                 </Button>
               </div>
             </div>
-          )}
+          ) : null}
         </CardContent>
       </Card>
 
-      {/* Info */}
-      <Card className="bg-blue-50 border-blue-200">
+      <Card className="border-info/30 bg-info/5">
         <CardHeader>
-          <CardTitle className="text-blue-900">Informasi</CardTitle>
+          <CardTitle className="text-base text-info">Informasi</CardTitle>
         </CardHeader>
-        <CardContent className="text-sm text-blue-800 space-y-2">
-          <p>
-            <strong>Backup:</strong> Membuat snapshot database lengkap yang dapat digunakan
-            untuk recovery jika terjadi masalah.
-          </p>
-          <p>
-            <strong>Restore:</strong> Mengembalikan database ke state sebelumnya menggunakan
-            backup yang tersimpan.
-          </p>
-          <p>
-            <strong>Rekomendasi:</strong> Buat backup secara berkala, terutama sebelum
-            melakukan update atau perubahan besar.
-          </p>
+        <CardContent className="space-y-2 text-sm text-foreground/80">
+          <p><strong>Backup:</strong> membuat snapshot database lengkap untuk pemulihan saat terjadi masalah.</p>
+          <p><strong>Pemulihan:</strong> mengembalikan database ke kondisi sebelumnya dari backup tersimpan.</p>
+          <p><strong>Rekomendasi:</strong> buat backup berkala, terutama sebelum pembaruan atau perubahan besar.</p>
         </CardContent>
       </Card>
-    </div>
+
+      <ConfirmDialog
+        confirmLabel={pendingAction?.type === 'restore' ? 'Pulihkan' : 'Hapus'}
+        description={
+          pendingAction?.type === 'restore'
+            ? 'Data database saat ini akan diganti dengan backup ini. Tindakan tidak dapat dibatalkan.'
+            : 'Backup akan dihapus secara permanen. Tindakan tidak dapat dibatalkan.'
+        }
+        destructive
+        loading={restoreMutation.isPending || deleteMutation.isPending}
+        onConfirm={() => {
+          if (!pendingAction) return;
+          if (pendingAction.type === 'restore') restoreMutation.mutate(pendingAction.id);
+          else deleteMutation.mutate(pendingAction.id);
+        }}
+        onOpenChange={(open) => { if (!open) setPendingAction(null); }}
+        open={Boolean(pendingAction)}
+        title={pendingAction?.type === 'restore' ? 'Konfirmasi pemulihan database' : 'Konfirmasi hapus backup'}
+      />
+    </PageContainer>
   );
 }

@@ -14,16 +14,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge, statusLabel } from "@/components/shared/feedback";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   getApiErrorMessage,
   listAvailableResults,
@@ -41,12 +42,6 @@ const KINDS: { value: F4ResultKind; label: string }[] = [
 
 const STATUSES: F4ResultStatus[] = ["PENDING", "VERIFIED", "APPROVED"];
 
-function statusVariant(status: F4ResultStatus): "warning" | "default" | "success" {
-  if (status === "PENDING") return "warning";
-  if (status === "VERIFIED") return "default";
-  return "success";
-}
-
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString("id-ID");
@@ -59,6 +54,34 @@ export default function ResultValidationPage() {
   const [kind, setKind] = useState<F4ResultKind | "">("");
   const [status, setStatus] = useState<F4ResultStatus | "">("");
   const [q, setQ] = useState("");
+
+  const availableColumns: DataTableColumn<F4ResultRow>[] = [
+    { id: "kind", header: "Jenis", value: (row) => row.kind, cell: (row) => row.kind === "LABORATORY" ? "Lab" : "Radio" },
+    { id: "patient", header: "Pasien", value: (row) => row.patientName, cell: (row) => <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>{row.patientName}</Link> },
+    { id: "orderLabel", header: "Pemeriksaan" },
+    { id: "detail", header: "Hasil", cell: (row) => row.detail ?? "—" },
+    { id: "verifiedById", header: "Divalidasi oleh", value: (row) => row.verifiedById ?? "", cell: (row) => <span className="font-mono text-xs">{row.verifiedById ?? "—"}</span> },
+    { id: "verifiedAt", header: "Waktu validasi", value: (row) => row.verifiedAt ?? "", cell: (row) => formatDate(row.verifiedAt) }
+  ];
+
+  const worklistColumns: DataTableColumn<F4ResultRow>[] = [
+    { id: "kind", header: "Jenis", value: (row) => row.kind, cell: (row) => row.kind === "LABORATORY" ? "Lab" : "Radio" },
+    { id: "patient", header: "Pasien", value: (row) => row.patientName, cell: (row) => <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>{row.patientName}</Link> },
+    { id: "orderLabel", header: "Pemeriksaan" },
+    { id: "detail", header: "Hasil", cell: (row) => row.detail ?? "—" },
+    { id: "status", header: "Status", sortable: true, value: (row) => row.status, cell: (row) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge status={row.status} />
+        {row.available ? <StatusBadge status="TERSEDIA" /> : null}
+      </div>
+    ) },
+    { id: "verifiedById", header: "Divalidasi oleh", value: (row) => row.verifiedById ?? "", cell: (row) => (
+      <span className="font-mono text-xs">
+        {row.verifiedById ?? "—"}
+        {row.verifiedAt ? <span className="block text-[10px]">{formatDate(row.verifiedAt)}</span> : null}
+      </span>
+    ) }
+  ];
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ["f4-results"] });
@@ -132,41 +155,16 @@ export default function ResultValidationPage() {
           <p className="text-xs text-muted-foreground">
             Kontrak baca hilir: hasil PENDING/VERIFIED tidak termasuk di daftar ini.
           </p>
-          {available.isLoading ? <LoadingBlock label="Memuat hasil tersedia..." /> : null}
-          {available.isError ? (
-            <ErrorBlock message={getApiErrorMessage(available.error)} onRetry={() => available.refetch()} />
-          ) : null}
-          {available.data?.data.length === 0 ? <EmptyBlock message="Belum ada hasil APPROVED" /> : null}
-          {available.data && available.data.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Jenis</TableHead>
-                  <TableHead>Pasien</TableHead>
-                  <TableHead>Pemeriksaan</TableHead>
-                  <TableHead>Hasil</TableHead>
-                  <TableHead>Divalidasi oleh</TableHead>
-                  <TableHead>Waktu validasi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(available.data.data ?? []).map((row) => (
-                  <TableRow key={`${row.kind}-${row.id}`}>
-                    <TableCell>{row.kind === "LABORATORY" ? "Lab" : "Radio"}</TableCell>
-                    <TableCell>
-                      <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>
-                        {row.patientName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{row.orderLabel}</TableCell>
-                    <TableCell>{row.detail ?? "—"}</TableCell>
-                    <TableCell className="font-mono text-xs">{row.verifiedById ?? "—"}</TableCell>
-                    <TableCell>{formatDate(row.verifiedAt)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={availableColumns}
+            data={available.data?.data ?? []}
+            emptyMessage="Belum ada hasil yang disetujui."
+            error={available.isError ? getApiErrorMessage(available.error) : null}
+            getRowId={(row) => `${row.kind}-${row.id}`}
+            loading={available.isLoading}
+            onRetry={() => { void available.refetch(); }}
+            searchable={false}
+          />
         </CardContent>
       </Card>
 
@@ -201,7 +199,7 @@ export default function ResultValidationPage() {
                 <option value="">Semua</option>
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {statusLabel(s)}
                   </option>
                 ))}
               </select>
@@ -210,56 +208,22 @@ export default function ResultValidationPage() {
               <Label>Cari pasien / pemeriksaan</Label>
               <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Nama pasien, parameter..." />
             </div>
-            <Button variant="secondary" onClick={() => worklist.refetch()} disabled={worklist.isFetching}>
-              Refresh
+            <Button disabled={worklist.isFetching} onClick={() => worklist.refetch()} variant="secondary">
+              Muat ulang
             </Button>
           </div>
 
-          {worklist.isLoading ? <LoadingBlock label="Memuat worklist hasil..." /> : null}
-          {worklist.isError ? (
-            <ErrorBlock message={getApiErrorMessage(worklist.error)} onRetry={() => worklist.refetch()} />
-          ) : null}
-          {worklist.data?.data.length === 0 ? <EmptyBlock message="Belum ada hasil pada filter ini" /> : null}
-          {worklist.data && worklist.data.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Jenis</TableHead>
-                  <TableHead>Pasien</TableHead>
-                  <TableHead>Pemeriksaan</TableHead>
-                  <TableHead>Hasil</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Divalidasi oleh</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(worklist.data.data ?? []).map((row) => (
-                  <TableRow key={`${row.kind}-${row.id}`}>
-                    <TableCell>{row.kind === "LABORATORY" ? "Lab" : "Radio"}</TableCell>
-                    <TableCell>
-                      <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>
-                        {row.patientName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{row.orderLabel}</TableCell>
-                    <TableCell>{row.detail ?? "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={statusVariant(row.status)}>{row.status}</Badge>
-                        {row.available ? <Badge variant="success">Tersedia</Badge> : null}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {row.verifiedById ?? "—"}
-                      {row.verifiedAt ? <span className="block text-[10px]">{formatDate(row.verifiedAt)}</span> : null}
-                    </TableCell>
-                    <TableCell className="text-right">{action(row)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={worklistColumns}
+            data={worklist.data?.data ?? []}
+            emptyMessage="Belum ada hasil pada filter ini."
+            error={worklist.isError ? getApiErrorMessage(worklist.error) : null}
+            getRowId={(row) => `${row.kind}-${row.id}`}
+            loading={worklist.isLoading}
+            onRetry={() => { void worklist.refetch(); }}
+            rowActions={action}
+            searchable={false}
+          />
         </CardContent>
       </Card>
     </div>

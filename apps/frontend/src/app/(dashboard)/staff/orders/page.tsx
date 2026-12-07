@@ -12,16 +12,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge } from "@/components/shared/feedback";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listPathwayVisits, type VisitJalur } from "@/lib/f1-api";
 import {
   createClinicalOrder,
@@ -77,6 +78,14 @@ export default function ClinicalOrdersPage() {
   const [catalogCode, setCatalogCode] = useState("");
   const [catalogName, setCatalogName] = useState("");
   const [responses, setResponses] = useState<Record<string, string>>({});
+
+  const columns: DataTableColumn<F3Order>[] = [
+    { id: "number", header: "Nomor", value: (row) => row.number, cell: (row) => <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>{row.number}</Link> },
+    { id: "jalur", header: "Jalur", value: (row) => row.visit.jalur },
+    { id: "patient", header: "Pasien", value: (row) => row.visit.patient.name },
+    { id: "detail", header: "Detail", value: (row) => describe(row) },
+    { id: "status", header: "Status", sortable: true, value: (row) => row.consultation?.status ?? row.status, cell: (row) => <StatusBadge status={row.consultation?.status ?? row.status} /> }
+  ];
   const [respondSpecialists, setRespondSpecialists] = useState<Record<string, string>>({});
 
   const onError = (error: unknown) => toast.error(getApiErrorMessage(error));
@@ -358,82 +367,58 @@ export default function ClinicalOrdersPage() {
               Total: {orders.data?.meta.total ?? 0}
             </span>
           </div>
-          {orders.isLoading ? <LoadingBlock label="Memuat order…" /> : null}
-          {orders.isError ? (
-            <ErrorBlock message={getApiErrorMessage(orders.error)} onRetry={() => orders.refetch()} />
-          ) : null}
-          {orders.data?.data.length === 0 ? <EmptyBlock message="Belum ada order pada filter ini" /> : null}
-          {orders.data && orders.data.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nomor</TableHead>
-                  <TableHead>Jalur</TableHead>
-                  <TableHead>Pasien</TableHead>
-                  <TableHead>Detail</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(orders.data.data ?? []).map((o) => (
-                  <TableRow key={o.id}>
-                    <TableCell className="font-mono text-xs">
-                      <Link className="underline" href={`/hospital-admin/visits/${o.visitId}`}>
-                        {o.number}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{o.visit.jalur}</TableCell>
-                    <TableCell>{o.visit.patient.name}</TableCell>
-                    <TableCell>{describe(o)}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{o.consultation?.status ?? o.status}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        {o.consultation?.status === "REQUESTED" ? (
-                          <>
-                            <select
-                              className="h-8 w-40 rounded-md border bg-background px-1 text-xs"
-                              value={respondSpecialists[o.id] ?? ""}
-                              onChange={(e) =>
-                                setRespondSpecialists((s) => ({ ...s, [o.id]: e.target.value }))
-                              }
-                            >
-                              <option value="">Spesialis dari permintaan</option>
-                              {(doctors.data?.data ?? []).map((d) => (
-                                <option key={d.id} value={d.id}>
-                                  {d.name}
-                                </option>
-                              ))}
-                            </select>
-                            <Input
-                              className="h-8 w-44"
-                              value={responses[o.id] ?? ""}
-                              onChange={(e) => setResponses((s) => ({ ...s, [o.id]: e.target.value }))}
-                              placeholder="Jawaban spesialis"
-                            />
-                            <Button
-                              size="sm"
-                              disabled={respond.isPending || !(responses[o.id] ?? "").trim()}
-                              onClick={() => respond.mutate(o.id)}
-                            >
-                              Jawab
-                            </Button>
-                          </>
-                        ) : null}
-                        {o.type !== "CONSULTATION" && o.status !== "COMPLETED" && o.status !== "CANCELLED" ? (
-                          <Button size="sm" variant="outline" disabled={complete.isPending} onClick={() => complete.mutate(o.id)}>
-                            Selesai
-                          </Button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={orders.data?.data ?? []}
+            emptyMessage="Belum ada order pada filter ini."
+            error={orders.isError ? getApiErrorMessage(orders.error) : null}
+            getRowId={(row) => row.id}
+            loading={orders.isLoading}
+            onRetry={() => { void orders.refetch(); }}
+            rowActions={(row) => (
+              <div className="flex flex-wrap justify-end gap-2">
+                {row.consultation?.status === "REQUESTED" ? (
+                  <>
+                    <select
+                      aria-label="Spesialis dari permintaan"
+                      className="h-8 w-40 rounded-control border border-input bg-background px-1 text-xs text-foreground"
+                      onChange={(event) => setRespondSpecialists((state) => ({ ...state, [row.id]: event.target.value }))}
+                      value={respondSpecialists[row.id] ?? ""}
+                    >
+                      <option value="">Spesialis dari permintaan</option>
+                      {(doctors.data?.data ?? []).map((doctor) => (
+                        <option key={doctor.id} value={doctor.id}>{doctor.name}</option>
+                      ))}
+                    </select>
+                    <Input
+                      className="h-8 w-44"
+                      onChange={(event) => setResponses((state) => ({ ...state, [row.id]: event.target.value }))}
+                      placeholder="Jawaban spesialis"
+                      value={responses[row.id] ?? ""}
+                    />
+                    <Button
+                      disabled={respond.isPending || !(responses[row.id] ?? "").trim()}
+                      onClick={() => respond.mutate(row.id)}
+                      size="sm"
+                    >
+                      Jawab
+                    </Button>
+                  </>
+                ) : null}
+                {row.type !== "CONSULTATION" && row.status !== "COMPLETED" && row.status !== "CANCELLED" ? (
+                  <Button
+                    disabled={complete.isPending}
+                    onClick={() => complete.mutate(row.id)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Selesai
+                  </Button>
+                ) : null}
+              </div>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
     </div>

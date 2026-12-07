@@ -1,8 +1,24 @@
+/**
+ * @file page.tsx
+ * @path apps/frontend/src/app/403/page.tsx
+ * @description Halaman akses ditolak — design system Nathara SIMRS (FASE 6).
+ */
+
+import Link from "next/link";
+
+import { PageHeader } from "@/components/shared/page";
+import { Button } from "@/components/ui/button";
+
 export default function ForbiddenPage() {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 className="text-2xl font-semibold">403 — Akses ditolak</h1>
-      <p className="max-w-md text-sm text-muted-foreground">Akun Anda tidak memiliki akses Nathara SIMRS (bukan admin + SIMRS). Hubungi admin.</p>
-    </div>
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-6 text-center">
+      <PageHeader
+        description="Akun Anda tidak memiliki akses Nathara SIMRS (bukan admin + SIMRS). Hubungi administrator."
+        title="403 — Akses ditolak"
+      />
+      <Button asChild variant="outline">
+        <Link href="/login">Kembali ke masuk SSO</Link>
+      </Button>
+    </main>
   );
 }

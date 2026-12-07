@@ -37,7 +37,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { clearAuthSession } from "@/lib/auth-session";
 import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
 import { roleStore } from "@/lib/role-store";
@@ -420,7 +420,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   if (me.isLoading) {
     return (
       <div className="p-6">
-        <LoadingBlock label="Memuat dashboard..." />
+        <LoadingState label="Memuat dashboard…" />
       </div>
     );
   }
@@ -428,7 +428,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   if (me.isError || !me.data) {
     return (
       <div className="p-6">
-        <ErrorBlock message="Sesi berakhir, mengalihkan ke login..." />
+        <ErrorState message="Sesi berakhir, mengalihkan ke masuk SSO…" />
       </div>
     );
   }

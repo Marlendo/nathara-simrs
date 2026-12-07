@@ -1,18 +1,16 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/patients/new/page.tsx
- * @description Halaman route /patients/new.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Tambah pasien — design system Nathara SIMRS (FASE 6).
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
-import { PageHeader } from "@/components/page-header";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { toast } from "@/components/shared/feedback";
 import { PatientForm } from "@/components/patients/patient-form";
 import { Card, CardContent } from "@/components/ui/card";
 import { createPatient, getApiErrorMessage } from "@/lib/simrs-api";
@@ -24,7 +22,7 @@ export default function NewPatientPage() {
   const create = useMutation({
     mutationFn: createPatient,
     onSuccess: async () => {
-      toast.success("Patient created");
+      toast.success("Pasien berhasil ditambahkan");
       await qc.invalidateQueries({ queryKey: ["patients"] });
       router.replace("/patients");
     },
@@ -32,8 +30,8 @@ export default function NewPatientPage() {
   });
 
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="New patient" description="Create a new patient record" />
+    <PageContainer>
+      <PageHeader title="Tambah Pasien" description="Buat rekam pasien baru." />
 
       <Card>
         <CardContent className="pt-6">
@@ -41,12 +39,11 @@ export default function NewPatientPage() {
             defaultValues={{ mrn: "", name: "", phone: "", address: "", birthDate: "" }}
             onSubmit={(values) => create.mutate(values)}
             onCancel={() => router.back()}
-            submitLabel="Save"
+            submitLabel="Simpan pasien"
             pending={create.isPending}
           />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
-

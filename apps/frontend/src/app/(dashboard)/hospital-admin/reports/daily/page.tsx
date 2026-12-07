@@ -1,6 +1,5 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(dashboard)/hospital-admin/reports/daily/page.tsx
@@ -14,18 +13,26 @@ import { format } from "date-fns";
 import { id as idLocale } from "date-fns/locale";
 import { CalendarDays, Loader2 } from "lucide-react";
 
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getDailyReport } from "@/lib/hospital-admin-api";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
+import { getDailyReport, type DailyReport } from "@/lib/hospital-admin-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
 export default function DailyReportPage() {
   const today = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(today);
+
+  const revenueColumns: DataTableColumn<DailyReport["revenueByGuarantor"][number]>[] = [
+    { id: "name", header: "Penjamin", sortable: true, cell: (row) => <span className="font-medium">{row.name}</span> },
+    { id: "count", header: "Jumlah tagihan", align: "right", sortable: true },
+    { id: "total", header: "Pendapatan", align: "right", sortable: true, value: (row) => row.total, cell: (row) => row.totalFormatted }
+  ];
 
   const reportQuery = useQuery({
     queryKey: ["hospital-daily-report", date],
@@ -35,12 +42,10 @@ export default function DailyReportPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Laporan Harian</h1>
-          <p className="text-sm text-muted-foreground">
-            Ringkasan kunjungan, antrian, dan pendapatan per hari.
-          </p>
-        </div>
+        <PageHeader
+          description="Ringkasan kunjungan, antrian, dan pendapatan per hari."
+          title="Laporan Harian"
+        />
         <div className="flex items-center gap-2">
           <Input
             type="date"
@@ -65,9 +70,9 @@ export default function DailyReportPage() {
       </div>
 
       {reportQuery.isLoading ? (
-        <LoadingBlock label="Memuat laporan..." />
+        <LoadingState label="Memuat laporan..." />
       ) : reportQuery.isError ? (
-        <ErrorBlock message={getApiErrorMessage(reportQuery.error)} />
+        <ErrorState message={getApiErrorMessage(reportQuery.error)} />
       ) : reportQuery.data ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -154,24 +159,13 @@ export default function DailyReportPage() {
               {reportQuery.data.revenueByGuarantor.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Belum ada tagihan pada tanggal ini.</p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Penjamin</TableHead>
-                      <TableHead>Jumlah Tagihan</TableHead>
-                      <TableHead className="text-right">Pendapatan</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(reportQuery.data.revenueByGuarantor ?? []).map((row) => (
-                      <TableRow key={row.guarantorId ?? "UMUM-MANDIRI"}>
-                        <TableCell>{row.name}</TableCell>
-                        <TableCell>{row.count}</TableCell>
-                        <TableCell className="text-right">{row.totalFormatted}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable
+                  columns={revenueColumns}
+                  data={reportQuery.data.revenueByGuarantor ?? []}
+                  emptyMessage="Belum ada tagihan pada tanggal ini."
+                  getRowId={(row) => row.guarantorId ?? "UMUM-MANDIRI"}
+                  searchable={false}
+                />
               )}
             </CardContent>
           </Card>

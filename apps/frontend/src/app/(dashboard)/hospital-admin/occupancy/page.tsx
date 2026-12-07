@@ -8,15 +8,16 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge, statusLabel } from "@/components/shared/feedback";
+import { PageHeader } from "@/components/shared/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   checkIn,
   checkOut,
@@ -25,7 +26,8 @@ import {
   listOccupancies,
   listPathwayVisits,
   listRooms,
-  transfer
+  transfer,
+  type F1Occupancy
 } from "@/lib/f1-api";
 
 export default function F1OccupancyPage() {
@@ -34,6 +36,12 @@ export default function F1OccupancyPage() {
   const [visitId, setVisitId] = useState("");
   const [bedId, setBedId] = useState("");
   const [toBedId, setToBedId] = useState("");
+
+  const columns: DataTableColumn<F1Occupancy>[] = [
+    { id: "patient", header: "Pasien", value: (row) => row.visit.patient.name },
+    { id: "room", header: "Ruang", value: (row) => row.bed.room.name },
+    { id: "bed", header: "Bed", value: (row) => row.bed.code, cell: (row) => <span className="font-mono text-xs">{row.bed.code}</span> }
+  ];
 
   const rooms = useQuery({ queryKey: ["f1-rooms"], queryFn: listRooms });
   const ranap = useQuery({
@@ -98,8 +106,8 @@ export default function F1OccupancyPage() {
               {(rooms.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}
             </select>
           </div>
-          {roomId && status.isLoading ? <LoadingBlock label="Memuat status ruang…" /> : null}
-          {roomId && status.isError ? <ErrorBlock message={getApiErrorMessage(status.error)} /> : null}
+          {roomId && status.isLoading ? <LoadingState label="Memuat status ruang…" /> : null}
+          {roomId && status.isError ? <ErrorState message={getApiErrorMessage(status.error)} /> : null}
           {status.data ? (
             <>
               <p className="text-sm">
@@ -107,9 +115,7 @@ export default function F1OccupancyPage() {
               </p>
               <div className="flex flex-wrap gap-2">
                 {(status.data.beds ?? []).map((b) => (
-                  <Badge key={b.id} variant={b.status === "TERISI" ? "danger" : b.status === "KOSONG" ? "success" : "outline"}>
-                    {b.code} · {b.status}
-                  </Badge>
+                  <StatusBadge key={b.id} status={b.status} label={`${b.code} · ${statusLabel(b.status)}`} tone={b.status === "NON_AKTIF" ? "neutral" : undefined} />
                 ))}
               </div>
             </>
@@ -161,7 +167,7 @@ export default function F1OccupancyPage() {
               <Button variant="secondary" onClick={() => pindah.mutate()} disabled={pindah.isPending || !visitId || !toBedId}>Pindah bed</Button>
             </div>
             {status.data && status.data.available === 0 ? (
-              <p className="text-sm text-amber-700">Ruang penuh — penempatan akan ditolak (over-capacity).</p>
+              <p className="text-sm text-warning">Ruang penuh — penempatan akan ditolak (melebihi kapasitas).</p>
             ) : null}
           </CardContent>
         </Card>
@@ -169,30 +175,26 @@ export default function F1OccupancyPage() {
         <Card>
           <CardHeader><CardTitle className="text-base">Hunian Aktif</CardTitle></CardHeader>
           <CardContent>
-            {active.isLoading ? <LoadingBlock label="Memuat hunian…" /> : null}
-            {active.isError ? <ErrorBlock message={getApiErrorMessage(active.error)} onRetry={() => active.refetch()} /> : null}
-            {active.data?.length === 0 ? <EmptyBlock message="Belum ada hunian aktif" /> : null}
-            {active.data && active.data.length > 0 ? (
-              <Table>
-                <TableHeader>
-                  <TableRow><TableHead>Pasien</TableHead><TableHead>Ruang</TableHead><TableHead>Bed</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(active.data ?? []).map((o) => (
-                    <TableRow key={o.id}>
-                      <TableCell>{o.visit.patient.name}</TableCell>
-                      <TableCell>{o.bed.room.name}</TableCell>
-                      <TableCell className="font-mono text-xs">{o.bed.code}</TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="outline" size="sm" onClick={() => keluar.mutate(o.visitId)} disabled={keluar.isPending}>
-                          Keluar
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : null}
+            <DataTable
+              columns={columns}
+              data={active.data ?? []}
+              emptyMessage="Belum ada hunian aktif."
+              error={active.isError ? getApiErrorMessage(active.error) : null}
+              getRowId={(row) => row.id}
+              loading={active.isLoading}
+              onRetry={() => { void active.refetch(); }}
+              rowActions={(row) => (
+                <Button
+                  disabled={keluar.isPending}
+                  onClick={() => keluar.mutate(row.visitId)}
+                  size="sm"
+                  variant="outline"
+                >
+                  Keluar
+                </Button>
+              )}
+              searchable={false}
+            />
           </CardContent>
         </Card>
       </div>

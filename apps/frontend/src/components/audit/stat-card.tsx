@@ -1,15 +1,16 @@
 'use client';
 
-
 /**
  * @file stat-card.tsx
  * @path apps/frontend/src/components/audit/stat-card.tsx
- * @description Komponen UI audit log: stat-card.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Kartu statistik audit log — token design system (D3).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D3.
  */
 
-import { Card, CardContent } from '@/components/ui/card';
 import { Activity, LogIn, Pencil, AlertCircle } from 'lucide-react';
+
+import { Card, CardContent } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface StatCardProps {
   title: string;
@@ -18,31 +19,24 @@ interface StatCardProps {
   color: 'green' | 'blue' | 'purple' | 'red';
 }
 
-const colorClasses = {
-  green: 'bg-green-50 text-green-700',
-  blue: 'bg-blue-50 text-blue-700',
-  purple: 'bg-purple-50 text-purple-700',
-  red: 'bg-red-50 text-red-700',
-};
-
-const iconBgClasses = {
-  green: 'bg-green-100',
-  blue: 'bg-blue-100',
-  purple: 'bg-purple-100',
-  red: 'bg-red-100',
-};
+const TONE_CLASS = {
+  green: 'bg-success/10 text-success',
+  blue: 'bg-info/10 text-info',
+  purple: 'bg-primary/10 text-primary',
+  red: 'bg-destructive/10 text-destructive',
+} as const;
 
 export function AuditStatCard({ title, value, icon, color }: StatCardProps) {
   return (
-    <Card className="border-0 shadow-sm">
+    <Card className="border-border shadow-card">
       <CardContent className="p-6">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm font-medium text-gray-600">{title}</p>
-            <p className="mt-2 text-3xl font-bold text-gray-900">{value.toLocaleString('id-ID')}</p>
+            <p className="text-sm font-medium text-muted-foreground">{title}</p>
+            <p className="mt-2 text-3xl font-bold text-foreground">{value.toLocaleString('id-ID')}</p>
           </div>
-          <div className={`rounded-lg p-3 ${iconBgClasses[color]}`}>
-            <div className={colorClasses[color]}>{icon}</div>
+          <div className={cn('rounded-card p-3', TONE_CLASS[color])}>
+            {icon}
           </div>
         </div>
       </CardContent>
@@ -53,30 +47,10 @@ export function AuditStatCard({ title, value, icon, color }: StatCardProps) {
 export function AuditStatsSection({ stats }: any) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-      <AuditStatCard
-        title="Total Aktivitas Hari Ini"
-        value={stats?.totalActivityToday || 0}
-        icon={<Activity className="size-6" />}
-        color="blue"
-      />
-      <AuditStatCard
-        title="Total Login"
-        value={stats?.totalLogin || 0}
-        icon={<LogIn className="size-6" />}
-        color="green"
-      />
-      <AuditStatCard
-        title="Perubahan Data"
-        value={stats?.totalDataChanges || 0}
-        icon={<Pencil className="size-6" />}
-        color="purple"
-      />
-      <AuditStatCard
-        title="Error Sistem"
-        value={stats?.totalErrors || 0}
-        icon={<AlertCircle className="size-6" />}
-        color="red"
-      />
+      <AuditStatCard title="Total aktivitas hari ini" value={stats?.totalActivityToday || 0} icon={<Activity className="size-6" />} color="blue" />
+      <AuditStatCard title="Total login" value={stats?.totalLogin || 0} icon={<LogIn className="size-6" />} color="green" />
+      <AuditStatCard title="Perubahan data" value={stats?.totalDataChanges || 0} icon={<Pencil className="size-6" />} color="purple" />
+      <AuditStatCard title="Error sistem" value={stats?.totalErrors || 0} icon={<AlertCircle className="size-6" />} color="red" />
     </div>
   );
 }

@@ -11,11 +11,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Database } from "lucide-react";
 
-import { PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getApiErrorMessage, getEtlStatus, listEtlRuns, triggerEtlRun } from "@/lib/f8-api";
 
 export default function EtlPage() {
@@ -40,9 +40,9 @@ export default function EtlPage() {
       />
 
       {status.isLoading || runs.isLoading ? (
-        <LoadingBlock label="Memuat catatan ETL..." />
+        <LoadingState label="Memuat catatan ETL..." />
       ) : status.isError || runs.isError ? (
-        <ErrorBlock
+        <ErrorState
           message={getApiErrorMessage(status.error ?? runs.error)}
           onRetry={() => {
             void status.refetch();
@@ -74,7 +74,7 @@ export default function EtlPage() {
                   <Badge variant="outline">Durasi: {status.data.latest.durationMs} ms</Badge>
                 </div>
               ) : (
-                <EmptyBlock message="Belum ada eksekusi ETL — jadwal harian berjalan otomatis." />
+                <EmptyState message="Belum ada eksekusi ETL — jadwal harian berjalan otomatis." />
               )}
               <div className="flex flex-wrap items-center gap-2 pt-2">
                 <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
@@ -99,7 +99,7 @@ export default function EtlPage() {
             </CardHeader>
             <CardContent>
               {runs.data.length === 0 ? (
-                <EmptyBlock message="Belum ada catatan run." />
+                <EmptyState message="Belum ada catatan run." />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">

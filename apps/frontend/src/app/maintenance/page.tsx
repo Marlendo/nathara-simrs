@@ -18,7 +18,7 @@ import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LoadingBlock } from "@/components/ui/state-block";
+import { LoadingState } from "@/components/shared/feedback";
 import { getPublicSystemSettings } from "@/lib/system-settings-api";
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -40,7 +40,7 @@ function MaintenanceContent() {
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
-        <LoadingBlock label="Memuat status sistem..." />
+        <LoadingState label="Memuat status sistem..." />
       </div>
     );
   }
@@ -55,7 +55,7 @@ function MaintenanceContent() {
     <div className="flex min-h-screen items-center justify-center bg-muted/30 p-6">
       <Card className="w-full max-w-lg">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-warning/10 text-warning">
             <AlertTriangle className="h-6 w-6" />
           </div>
           <CardTitle>{active ? "Mode Maintenance" : "Sistem Beroperasi"}</CardTitle>
@@ -103,7 +103,7 @@ export default function MaintenancePage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center p-6">
-          <LoadingBlock label="Memuat status sistem..." />
+          <LoadingState label="Memuat status sistem..." />
         </div>
       }
     >

@@ -8,16 +8,16 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { ErrorState, StatusBadge } from "@/components/shared/feedback";
+import { PageHeader } from "@/components/shared/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   createBed,
   createRoom,
@@ -26,19 +26,29 @@ import {
   listBeds,
   listRooms,
   setBedActive,
+  type F1Bed,
+  type F1Room,
   type HunianStatus
 } from "@/lib/f1-api";
-
-const STATUS_VARIANT: Record<HunianStatus, "default" | "success" | "danger" | "outline"> = {
-  TERISI: "danger",
-  KOSONG: "success",
-  NON_AKTIF: "outline"
-};
 
 export default function F1RoomsPage() {
   const qc = useQueryClient();
   const [roomForm, setRoomForm] = useState({ code: "", name: "", description: "" });
   const [bedForm, setBedForm] = useState({ code: "", roomId: "" });
+
+  const roomColumns: DataTableColumn<F1Room>[] = [
+    { id: "code", header: "Kode", sortable: true, cell: (row) => <span className="font-mono text-xs">{row.code}</span> },
+    { id: "name", header: "Nama", sortable: true, cell: (row) => <span className="font-medium">{row.name}</span> },
+    { id: "capacity", header: "Kapasitas", align: "right", sortable: true },
+    { id: "occupied", header: "Terisi", align: "right", sortable: true },
+    { id: "available", header: "Kosong", align: "right", sortable: true }
+  ];
+
+  const bedColumns: DataTableColumn<F1Bed>[] = [
+    { id: "code", header: "Kode", sortable: true, cell: (row) => <span className="font-mono text-xs">{row.code}</span> },
+    { id: "room", header: "Ruang", value: (row) => row.room.name, cell: (row) => row.room.name },
+    { id: "status", header: "Status", sortable: true, value: (row) => row.status, cell: (row) => <StatusBadge status={row.status} tone={row.status === "NON_AKTIF" ? "neutral" : undefined} /> }
+  ];
 
   const rooms = useQuery({ queryKey: ["f1-rooms"], queryFn: listRooms });
   const beds = useQuery({ queryKey: ["f1-beds"], queryFn: () => listBeds() });
@@ -75,7 +85,7 @@ export default function F1RoomsPage() {
     onError
   });
 
-  if (rooms.isError) return <ErrorBlock message={getApiErrorMessage(rooms.error)} onRetry={() => rooms.refetch()} />;
+  if (rooms.isError) return <ErrorState message={getApiErrorMessage(rooms.error)} onRetry={() => rooms.refetch()} />;
 
   return (
     <div className="space-y-6">
@@ -114,70 +124,48 @@ export default function F1RoomsPage() {
       <Card>
         <CardHeader><CardTitle className="text-base">Daftar Ruang</CardTitle></CardHeader>
         <CardContent>
-          {rooms.isLoading ? <LoadingBlock label="Memuat ruang…" /> : null}
-          {rooms.data?.length === 0 ? <EmptyBlock message="Belum ada ruang" /> : null}
-          {rooms.data && rooms.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Kode</TableHead><TableHead>Nama</TableHead><TableHead>Kapasitas</TableHead>
-                  <TableHead>Terisi</TableHead><TableHead>Kosong</TableHead><TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(rooms.data ?? []).map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs">{r.code}</TableCell>
-                    <TableCell>{r.name}</TableCell>
-                    <TableCell>{r.capacity}</TableCell>
-                    <TableCell>{r.occupied}</TableCell>
-                    <TableCell>{r.available}</TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="destructive" size="sm" onClick={() => removeRoom.mutate(r.id)} disabled={removeRoom.isPending}>
-                        Hapus
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={roomColumns}
+            data={rooms.data ?? []}
+            emptyMessage="Belum ada ruang."
+            getRowId={(row) => row.id}
+            loading={rooms.isLoading}
+            onRetry={() => { void rooms.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                disabled={removeRoom.isPending}
+                onClick={() => removeRoom.mutate(row.id)}
+                size="sm"
+                variant="destructive"
+              >
+                Hapus
+              </Button>
+            )}
+          />
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader><CardTitle className="text-base">Daftar Bed</CardTitle></CardHeader>
         <CardContent>
-          {beds.isLoading ? <LoadingBlock label="Memuat bed…" /> : null}
-          {beds.data?.length === 0 ? <EmptyBlock message="Belum ada bed" /> : null}
-          {beds.data && beds.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Kode</TableHead><TableHead>Ruang</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(beds.data ?? []).map((b) => (
-                  <TableRow key={b.id}>
-                    <TableCell className="font-mono text-xs">{b.code}</TableCell>
-                    <TableCell>{b.room.name}</TableCell>
-                    <TableCell><Badge variant={STATUS_VARIANT[b.status]}>{b.status}</Badge></TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => toggleBed.mutate({ id: b.id, isActive: !b.isActive })}
-                        disabled={toggleBed.isPending || (b.status === "TERISI" && b.isActive)}
-                      >
-                        {b.isActive ? "Non-aktifkan" : "Aktifkan"}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={bedColumns}
+            data={beds.data ?? []}
+            emptyMessage="Belum ada bed."
+            getRowId={(row) => row.id}
+            loading={beds.isLoading}
+            onRetry={() => { void beds.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                disabled={toggleBed.isPending || (row.status === "TERISI" && row.isActive)}
+                onClick={() => toggleBed.mutate({ id: row.id, isActive: !row.isActive })}
+                size="sm"
+                variant="outline"
+              >
+                {row.isActive ? "Non-aktifkan" : "Aktifkan"}
+              </Button>
+            )}
+          />
         </CardContent>
       </Card>
     </div>

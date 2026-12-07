@@ -1,20 +1,22 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/dashboard/page.tsx
- * @description Legacy dashboard redirect ke role home.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Dashboard operasional ringkas — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D4/D5.
+ *
+ * Seluruh angka berasal dari API existing; NOL data tiruan.
  */
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { CalendarClock, ClipboardList, CreditCard, Pill, Stethoscope, Users } from "lucide-react";
 import { useMemo } from "react";
 
+import { PageContainer, PageHeader } from "@/components/shared";
+import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import {
   fetchMe,
   listAppointments,
@@ -26,12 +28,12 @@ import {
 } from "@/lib/simrs-api";
 
 const statCards = [
-  { key: "patients", label: "Patients", icon: Users },
-  { key: "doctors", label: "Doctors", icon: Stethoscope },
-  { key: "appointments", label: "Appointments", icon: CalendarClock },
-  { key: "queues", label: "Queues Today", icon: ClipboardList },
-  { key: "medicines", label: "Medicines", icon: Pill },
-  { key: "invoices", label: "Invoices", icon: CreditCard }
+  { key: "patients", label: "Pasien", icon: Users },
+  { key: "doctors", label: "Dokter", icon: Stethoscope },
+  { key: "appointments", label: "Jadwal berobat", icon: CalendarClock },
+  { key: "queues", label: "Antrian hari ini", icon: ClipboardList },
+  { key: "medicines", label: "Obat", icon: Pill },
+  { key: "invoices", label: "Tagihan", icon: CreditCard }
 ] as const;
 
 export default function DashboardPage() {
@@ -70,43 +72,41 @@ export default function DashboardPage() {
 
   if (me.isLoading) {
     return (
-      <div className="p-6">
-        <LoadingBlock label="Loading dashboard..." />
-      </div>
+      <PageContainer>
+        <LoadingState label="Memuat dashboard…" />
+      </PageContainer>
     );
   }
 
   if (me.isError || !me.data) {
     return (
-      <div className="p-6">
-        <ErrorBlock message="Failed to load dashboard profile." />
-      </div>
+      <PageContainer>
+        <ErrorState message="Profil dashboard gagal dimuat." />
+      </PageContainer>
     );
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Selamat datang, <span className="font-medium">{me.data.name}</span> ({me.data.email})
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Dashboard"
+        description={`Selamat datang, ${me.data.name} (${me.data.email})`}
+      />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {statCards.map((item) => {
           const Icon = item.icon;
           const value = stats[item.key];
           return (
-            <Card key={item.key}>
+            <Card key={item.key} className="border-border shadow-card">
               <CardHeader className="pb-2">
                 <CardDescription>{item.label}</CardDescription>
-                <CardTitle className="text-2xl">{value}</CardTitle>
+                <CardTitle className="text-2xl text-foreground">{value}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                   <Icon className="size-4" />
-                  Live from API
+                  Data langsung dari API
                 </div>
               </CardContent>
             </Card>
@@ -115,49 +115,52 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card>
+        <Card className="border-border shadow-card">
           <CardHeader>
-            <CardTitle>Roles</CardTitle>
-            <CardDescription>Akses yang dimiliki user</CardDescription>
+            <CardTitle className="text-base">Peran pengguna</CardTitle>
+            <CardDescription>Hak akses yang dimiliki akun Anda</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
-              {(me.data.roles ?? []).map((r: string) => (
-                <Badge key={r} variant="outline">{r}</Badge>
+              {(me.data.roles ?? []).map((role: string) => (
+                <Badge key={role} variant="outline">{role}</Badge>
               ))}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-border shadow-card">
           <CardHeader>
-            <CardTitle>Queue Snapshot</CardTitle>
-            <CardDescription>Today waiting room</CardDescription>
+            <CardTitle className="text-base">Ringkasan antrian</CardTitle>
+            <CardDescription>Kondisi ruang tunggu hari ini</CardDescription>
           </CardHeader>
           <CardContent>
-            {queue.isLoading ? <LoadingBlock label="Loading queue..." /> : null}
-            {queue.isError ? <ErrorBlock message="Failed to load queue dashboard" /> : null}
+            {queue.isLoading ? <LoadingState label="Memuat antrian…" /> : null}
+            {queue.isError ? <ErrorState message="Antrian gagal dimuat." /> : null}
             {!queue.isLoading && !queue.isError ? (
               <div className="space-y-3">
                 {(queue.data ?? []).slice(0, 6).map((entry) => (
                   <div
                     key={entry.id}
-                    className="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+                    className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2 text-sm"
                   >
                     <div>
-                      <div className="font-medium">#{entry.number} - {entry.patient?.name ?? "Unknown"}</div>
-                      <div className="text-xs text-muted-foreground">{entry.doctor?.name ?? "Any doctor"}</div>
+                      <div className="font-medium">#{entry.number} — {entry.patient?.name ?? "Pasien tidak diketahui"}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {entry.doctor?.name ?? "Semua dokter"}
+                      </div>
                     </div>
-                    <Badge variant={entry.status === "DONE" ? "success" : "default"}>{entry.status}</Badge>
+                    <StatusBadge status={entry.status} />
                   </div>
                 ))}
-                {(queue.data ?? []).length === 0 ? <div className="text-sm text-muted-foreground">No queue entries for today.</div> : null}
+                {(queue.data ?? []).length === 0 ? (
+                  <EmptyState message="Belum ada antrian hari ini." />
+                ) : null}
               </div>
             ) : null}
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageContainer>
   );
 }
-

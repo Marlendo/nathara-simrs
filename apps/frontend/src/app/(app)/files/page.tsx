@@ -1,25 +1,28 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/files/page.tsx
- * @description Legacy: manajemen file upload.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Dokumen medis — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5.
+ *
+ * Penyimpanan tetap memakai API/upload existing (R2 di backend); NOL perubahan storage.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, UploadCloud } from "lucide-react";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
-import { PageHeader } from "@/components/page-header";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Label } from "@/components/ui/label";
 import { downloadFile, getApiErrorMessage, listFiles, uploadFile } from "@/lib/simrs-api";
+import type { FileObject } from "@/lib/types";
 
 export default function FilesPage() {
   const [q, setQ] = useState("");
@@ -35,7 +38,7 @@ export default function FilesPage() {
   const upload = useMutation({
     mutationFn: uploadFile,
     onSuccess: async () => {
-      toast.success("File uploaded");
+      toast.success("Berkas berhasil diunggah");
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       await qc.invalidateQueries({ queryKey: ["files"] });
@@ -65,7 +68,7 @@ export default function FilesPage() {
 
     const allowedTypes = ["image/jpeg", "image/png", "image/jpg"];
     if (!allowedTypes.includes(file.type)) {
-      toast.error("Hanya file JPG, PNG, dan JPEG yang diperbolehkan");
+      toast.error("Hanya berkas JPG, PNG, dan JPEG yang diperbolehkan");
       if (fileInputRef.current) fileInputRef.current.value = "";
       setSelectedFile(null);
       return;
@@ -74,84 +77,110 @@ export default function FilesPage() {
     setSelectedFile(file);
   };
 
+  const columns: DataTableColumn<FileObject>[] = [
+    {
+      id: "filename",
+      header: "Nama berkas",
+      sortable: true,
+      cell: (row) => <span className="font-medium">{row.filename}</span>
+    },
+    { id: "mimeType", header: "Jenis", cell: (row) => row.mimeType },
+    {
+      id: "size",
+      header: "Ukuran",
+      sortable: true,
+      align: "right",
+      value: (row) => row.size,
+      cell: (row) => `${Math.ceil(row.size / 1024)} KB`
+    },
+    {
+      id: "createdAt",
+      header: "Diunggah",
+      sortable: true,
+      value: (row) => row.createdAt,
+      cell: (row) => new Date(row.createdAt).toLocaleString("id-ID")
+    }
+  ];
+
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="File Upload" description="Upload dan manajemen dokumen medis" />
+    <PageContainer>
+      <PageHeader title="Dok Medis" description="Unggah dan kelola dokumen medis pasien." />
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Upload file</CardTitle>
+          <CardTitle className="text-base">Unggah berkas</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
+            <Label htmlFor="medical-file">Berkas</Label>
             <Input
+              id="medical-file"
               ref={fileInputRef}
-              type="file"
               accept="image/jpeg,image/png,image/jpg"
               onChange={handleFileSelect}
+              type="file"
             />
             <p className="text-sm text-muted-foreground">Format yang diterima: JPG, PNG, JPEG</p>
           </div>
           <Button
+            disabled={upload.isPending}
             onClick={() => {
               if (!selectedFile) {
-                toast.error("Pilih file terlebih dahulu");
+                toast.error("Pilih berkas terlebih dahulu");
                 return;
               }
               upload.mutate(selectedFile);
             }}
-            disabled={upload.isPending}
           >
             <UploadCloud className="size-4" />
-            {upload.isPending ? "Uploading..." : "Upload"}
+            {upload.isPending ? "Mengunggah…" : "Unggah"}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search files..." />
-            <Button variant="secondary" onClick={() => files.refetch()} disabled={files.isFetching}>Search</Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="file-search">Cari berkas</Label>
+              <Input
+                id="file-search"
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Cari nama berkas…"
+                value={q}
+              />
+            </div>
+            <Button
+              disabled={files.isFetching}
+              onClick={() => files.refetch()}
+              variant="secondary"
+            >
+              Cari
+            </Button>
           </div>
 
-          {files.isLoading ? <LoadingBlock label="Loading files..." /> : null}
-          {files.isError ? <ErrorBlock message="Failed to load files" onRetry={() => files.refetch()} /> : null}
-
-          {files.data ? (
-            <div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Filename</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Size</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(files.data.data ?? []).map((file) => (
-                    <TableRow key={file.id}>
-                      <TableCell>{file.filename}</TableCell>
-                      <TableCell>{file.mimeType}</TableCell>
-                      <TableCell>{Math.ceil(file.size / 1024)} KB</TableCell>
-                      <TableCell>{new Date(file.createdAt).toLocaleString()}</TableCell>
-                      <TableCell className="text-right">
-                        <Button size="sm" variant="outline" onClick={() => handleDownload(file.id, file.filename)}>
-                          <Download className="size-4" />
-                          Download
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {files.data.data.length === 0 ? <EmptyBlock message="No files found" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={files.data?.data ?? []}
+            emptyMessage="Belum ada berkas."
+            error={files.isError ? getApiErrorMessage(files.error) : null}
+            getRowId={(row) => row.id}
+            loading={files.isLoading}
+            onRetry={() => { void files.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                onClick={() => { void handleDownload(row.id, row.filename); }}
+                size="sm"
+                variant="outline"
+              >
+                <Download className="size-4" />
+                Unduh
+              </Button>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

@@ -87,9 +87,9 @@ export function AuditFilters({
     <div className="space-y-4">
       {/* Search bar */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
+        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Cari berdasarkan user, aktivitas, atau deskripsi..."
+          placeholder="Cari pengguna, aktivitas, atau deskripsi…"
           value={search}
           onChange={(e) => handleSearchChange(e.target.value)}
           className="pl-10"
@@ -120,10 +120,10 @@ export function AuditFilters({
         {/* Module filter */}
         <Select value={selectedModule || 'all'} onValueChange={handleModuleChange}>
           <SelectTrigger>
-            <SelectValue placeholder="Module" />
+            <SelectValue placeholder="Modul" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Semua Module</SelectItem>
+            <SelectItem value="all">Semua modul</SelectItem>
             <SelectItem value={AuditModule.AUTH}>{getModuleLabel(AuditModule.AUTH)}</SelectItem>
             <SelectItem value={AuditModule.USER_MANAGEMENT}>{getModuleLabel(AuditModule.USER_MANAGEMENT)}</SelectItem>
             <SelectItem value={AuditModule.PATIENT}>{getModuleLabel(AuditModule.PATIENT)}</SelectItem>
@@ -152,7 +152,7 @@ export function AuditFilters({
           type="date"
           value={startDate}
           onChange={(e) => handleDateRangeChange('start', e.target.value)}
-          className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+          className="rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground"
           placeholder="Dari tanggal"
         />
 
@@ -161,7 +161,7 @@ export function AuditFilters({
           type="date"
           value={endDate}
           onChange={(e) => handleDateRangeChange('end', e.target.value)}
-          className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+          className="rounded-control border border-input bg-background px-3 py-2 text-sm text-foreground"
           placeholder="Sampai tanggal"
         />
 

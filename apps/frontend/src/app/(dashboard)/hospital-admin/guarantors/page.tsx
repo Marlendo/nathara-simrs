@@ -9,19 +9,20 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 
-import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { PageHeader } from "@/components/shared/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   createGuarantor,
   deleteGuarantor,
   listGuarantors,
+  type GuarantorRef,
   updateGuarantor
 } from "@/lib/guarantors-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
@@ -32,6 +33,25 @@ export default function GuarantorsPage() {
   const qc = useQueryClient();
   const [form, setForm] = useState({ code: "", name: "" });
   const [editing, setEditing] = useState<Editing | null>(null);
+
+  const columns: DataTableColumn<GuarantorRef>[] = [
+    {
+      id: "code",
+      header: "Kode",
+      sortable: true,
+      cell: (row) => editing?.id === row.id ? (
+        <Input value={editing.code} onChange={(e) => setEditing((v) => v ? { ...v, code: e.target.value } : v)} />
+      ) : <span className="font-mono text-xs">{row.code}</span>
+    },
+    {
+      id: "name",
+      header: "Nama",
+      sortable: true,
+      cell: (row) => editing?.id === row.id ? (
+        <Input value={editing.name} onChange={(e) => setEditing((v) => v ? { ...v, name: e.target.value } : v)} />
+      ) : row.name
+    }
+  ];
 
   const guarantors = useQuery({ queryKey: ["f2-guarantors"], queryFn: listGuarantors });
   const onError = (error: unknown) => toast.error(getApiErrorMessage(error));
@@ -109,81 +129,45 @@ export default function GuarantorsPage() {
           <CardTitle className="text-base">Daftar Penjamin</CardTitle>
         </CardHeader>
         <CardContent>
-          {guarantors.isLoading ? <LoadingBlock label="Memuat penjamin…" /> : null}
-          {guarantors.isError ? (
-            <ErrorBlock message={getApiErrorMessage(guarantors.error)} onRetry={() => guarantors.refetch()} />
-          ) : null}
-          {guarantors.data?.length === 0 ? <EmptyBlock message="Belum ada penjamin — pasien tanpa penjamin tampil sebagai UMUM/MANDIRI" /> : null}
-
-          {guarantors.data && guarantors.data.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Kode</TableHead>
-                  <TableHead>Nama</TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(guarantors.data ?? []).map((g) => (
-                  <TableRow key={g.id}>
-                    <TableCell className="font-mono text-xs">
-                      {editing?.id === g.id ? (
-                        <Input
-                          value={editing.code}
-                          onChange={(e) => setEditing((v) => (v ? { ...v, code: e.target.value } : v))}
-                        />
-                      ) : (
-                        g.code
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {editing?.id === g.id ? (
-                        <Input
-                          value={editing.name}
-                          onChange={(e) => setEditing((v) => (v ? { ...v, name: e.target.value } : v))}
-                        />
-                      ) : (
-                        g.name
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        {editing?.id === g.id ? (
-                          <>
-                            <Button
-                              size="sm"
-                              onClick={() => save.mutate(editing)}
-                              disabled={save.isPending || !editing.code.trim() || !editing.name.trim()}
-                            >
-                              Simpan
-                            </Button>
-                            <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>
-                              Batal
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button size="sm" variant="outline" onClick={() => setEditing({ id: g.id, code: g.code, name: g.name })}>
-                              Ubah
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => remove.mutate(g.id)}
-                              disabled={remove.isPending}
-                            >
-                              Hapus
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={guarantors.data ?? []}
+            emptyMessage="Belum ada penjamin — pasien tanpa penjamin tampil sebagai UMUM/MANDIRI."
+            error={guarantors.isError ? getApiErrorMessage(guarantors.error) : null}
+            getRowId={(row) => row.id}
+            loading={guarantors.isLoading}
+            onRetry={() => { void guarantors.refetch(); }}
+            rowActions={(row) => editing?.id === row.id ? (
+              <div className="flex justify-end gap-2">
+                <Button
+                  disabled={save.isPending || !editing.code.trim() || !editing.name.trim()}
+                  onClick={() => save.mutate(editing)}
+                  size="sm"
+                >
+                  Simpan
+                </Button>
+                <Button onClick={() => setEditing(null)} size="sm" variant="secondary">Batal</Button>
+              </div>
+            ) : (
+              <div className="flex justify-end gap-2">
+                <Button
+                  onClick={() => setEditing({ id: row.id, code: row.code, name: row.name })}
+                  size="sm"
+                  variant="outline"
+                >
+                  Ubah
+                </Button>
+                <Button
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(row.id)}
+                  size="sm"
+                  variant="destructive"
+                >
+                  Hapus
+                </Button>
+              </div>
+            )}
+          />
         </CardContent>
       </Card>
     </div>

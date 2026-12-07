@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/components/shared/page";
+
 
 /**
  * @file page.tsx
@@ -13,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toast } from "@/components/shared/feedback";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -35,7 +37,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
+import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   createDepartment,
   listDepartments,
@@ -99,25 +101,18 @@ export default function DepartmentsPage() {
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
-  if (deptsQuery.isLoading) return <LoadingBlock label="Memuat departemen..." />;
-  if (deptsQuery.isError) return <ErrorBlock message={getApiErrorMessage(deptsQuery.error)} />;
+  if (deptsQuery.isLoading) return <LoadingState label="Memuat departemen..." />;
+  if (deptsQuery.isError) return <ErrorState message={getApiErrorMessage(deptsQuery.error)} />;
 
   const list = deptsQuery.data ?? [];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Departemen</h1>
-          <p className="text-sm text-muted-foreground">
-            Kelola unit dan poli di rumah sakit Anda.
-          </p>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Tambah Departemen
-        </Button>
-      </div>
+      <PageHeader
+        action={<Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah departemen</Button>}
+        description="Kelola unit dan poli di rumah sakit."
+        title="Departemen"
+      />
 
       {list.length === 0 ? (
         <Card>
@@ -156,7 +151,7 @@ export default function DepartmentsPage() {
       <Sheet open={dialogOpen} onOpenChange={setDialogOpen}>
         <SheetContent className="overflow-y-auto sm:max-w-md">
           <SheetHeader>
-            <SheetTitle>{editing ? "Edit Departemen" : "Tambah Departemen"}</SheetTitle>
+            <SheetTitle>{editing ? "Ubah departemen" : "Tambah Departemen"}</SheetTitle>
           </SheetHeader>
           <Form {...form}>
             <form

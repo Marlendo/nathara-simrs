@@ -1,34 +1,38 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/billing/page.tsx
- * @description Legacy: modul billing.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Kasir / billing — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
+ *
+ * Jalur tagihan, status penjaminan, dan payload mutasi TIDAK diubah.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { StatusBadge, toast } from "@/components/shared/feedback";
+import { FormActions, FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import { getLegacyBillingStatus } from "@/lib/f6-api";
 import { guarantorLabel } from "@/lib/guarantors-api";
 import { createInvoice, getApiErrorMessage, listBilling, listVisits, markInvoicePaid } from "@/lib/simrs-api";
+import type { BillingInvoice } from "@/lib/types";
 
 const invoiceSchema = z.object({
-  visitId: z.string().min(1, "Visit wajib dipilih"),
+  visitId: z.string().min(1, "Kunjungan wajib dipilih"),
   itemName: z.string().optional(),
   qty: z.coerce.number().int().min(1).optional(),
   price: z.coerce.number().int().min(0).optional()
@@ -69,7 +73,7 @@ export default function BillingPage() {
       return createInvoice({ visitId: values.visitId, ...withItem });
     },
     onSuccess: async () => {
-      toast.success("Invoice created");
+      toast.success("Tagihan berhasil dibuat");
       form.reset({ visitId: "", itemName: "", qty: 1, price: 0 });
       await qc.invalidateQueries({ queryKey: ["billing"] });
     },
@@ -79,15 +83,79 @@ export default function BillingPage() {
   const setPaid = useMutation({
     mutationFn: markInvoicePaid,
     onSuccess: async () => {
-      toast.success("Invoice marked as paid");
+      toast.success("Tagihan ditandai lunas");
       await qc.invalidateQueries({ queryKey: ["billing"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const legacyStatus = legacy.isLoading
+    ? "memeriksa status…"
+    : legacy.isError
+      ? "status tidak dapat dicek"
+      : legacy.data?.writeBlocked
+        ? "penulisan ditolak (data tetap utuh)"
+        : "status penulisan tidak valid";
+
+  const columns = useMemo<DataTableColumn<BillingInvoice>[]>(
+    () => [
+      {
+        id: "number",
+        header: "No. tagihan",
+        sortable: true,
+        cell: (row) => <span className="font-mono text-xs font-medium">{row.number}</span>
+      },
+      {
+        id: "patient",
+        header: "Pasien",
+        value: (row) => row.visit?.patient?.name ?? "",
+        cell: (row) => (
+          <div>
+            <span className="font-medium">{row.visit?.patient?.name ?? "-"}</span>
+            <span className="block text-xs text-muted-foreground">
+              Kunjungan: {row.visit?.id ?? row.visitId}
+            </span>
+          </div>
+        )
+      },
+      {
+        id: "guarantor",
+        header: "Penjamin",
+        value: (row) => guarantorLabel(row.guarantor),
+        cell: (row) => guarantorLabel(row.guarantor)
+      },
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        value: (row) => row.status,
+        cell: (row) => <StatusBadge status={row.status} />
+      },
+      {
+        id: "total",
+        header: "Total",
+        sortable: true,
+        align: "right",
+        value: (row) => row.total,
+        cell: (row) => <span className="font-semibold">Rp {row.total.toLocaleString("id-ID")}</span>
+      },
+      {
+        id: "items",
+        header: "Item",
+        align: "right",
+        value: (row) => row.items.length,
+        cell: (row) => row.items.length
+      }
+    ],
+    []
+  );
+
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="Kasir — Billing" description="Satu jalur invoice: BillingInvoice. Penjamin dan status lunas dipakai saat penutupan kunjungan." />
+    <PageContainer>
+      <PageHeader
+        title="Kasir — Billing"
+        description="Satu jalur invoice: BillingInvoice. Penjamin dan status lunas dipakai saat penutupan kunjungan."
+      />
 
       <Card>
         <CardHeader>
@@ -98,14 +166,7 @@ export default function BillingPage() {
             Aktif: <strong>BillingInvoice</strong> — satu-satunya jalur pembuatan tagihan.
           </p>
           <p>
-            Diarsipkan: Billing · BillingItemV2 · Payment —{" "}
-            {legacy.isLoading
-              ? "memeriksa status…"
-              : legacy.isError
-                ? "status tidak dapat dicek"
-                : legacy.data?.writeBlocked
-                  ? "penulisan ditolak (data tetap utuh)"
-                  : "status penulisan tidak valid"}
+            Diarsipkan: Billing · BillingItemV2 · Payment — {legacyStatus}
           </p>
           <p className="text-xs text-muted-foreground">
             RME harus ada sebelum tagihan dibuat; tagihan lunas/tertanggung penjamin sebelum RME difinalkan.
@@ -119,72 +180,42 @@ export default function BillingPage() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form className="grid gap-4 md:grid-cols-4" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
-              <FormField
-                control={form.control}
-                name="visitId"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>Visit</FormLabel>
+            <form onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+              <FormSection title="Data tagihan" columns={2}>
+                <FormField control={form.control} name="visitId" label="Kunjungan" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="visitId">
-                          <SelectValue placeholder="Select visit" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="visitId">
+                        <SelectValue placeholder="Pilih kunjungan" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(visits.data?.data ?? []).map((visit) => (
                           <SelectItem key={visit.id} value={visit.id}>
-                            {visit.id} - {visit.patient?.name ?? "Unknown"}
+                            {visit.id} — {visit.patient?.name ?? "Pasien tidak diketahui"}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="itemName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Initial item (optional)</FormLabel>
-                    <FormControl>
-                      <Input id="itemName" {...field} value={field.value ?? ""} placeholder="Konsultasi" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="qty"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Qty</FormLabel>
-                    <FormControl>
-                      <Input id="qty" type="number" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="price"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Price</FormLabel>
-                    <FormControl>
-                      <Input id="price" type="number" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <div className="md:col-span-4">
-                <Button type="submit" disabled={create.isPending}>{create.isPending ? "Saving..." : "Create invoice"}</Button>
+                  )}
+                </FormField>
+                <FormField control={form.control} name="itemName" label="Item awal (opsional)">
+                  {(field) => (
+                    <Input id="itemName" {...field} value={field.value ?? ""} placeholder="Konsultasi" />
+                  )}
+                </FormField>
+                <FormField control={form.control} name="qty" label="Jumlah">
+                  {(field) => <Input id="qty" type="number" {...field} />}
+                </FormField>
+                <FormField control={form.control} name="price" label="Harga satuan">
+                  {(field) => <Input id="price" type="number" {...field} />}
+                </FormField>
+              </FormSection>
+              <div className="mt-6">
+                <FormActions>
+                  <Button disabled={create.isPending} type="submit">
+                    {create.isPending ? "Menyimpan…" : "Buat tagihan"}
+                  </Button>
+                </FormActions>
               </div>
             </form>
           </Form>
@@ -193,58 +224,47 @@ export default function BillingPage() {
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search invoice number/patient..." />
-            <Button variant="secondary" onClick={() => invoices.refetch()} disabled={invoices.isFetching}>Search</Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-1.5">
+              <Label htmlFor="billing-search">Cari tagihan</Label>
+              <Input
+                id="billing-search"
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Cari nomor tagihan atau pasien…"
+                value={q}
+              />
+            </div>
+            <Button
+              disabled={invoices.isFetching}
+              onClick={() => invoices.refetch()}
+              variant="secondary"
+            >
+              Cari
+            </Button>
           </div>
 
-          {invoices.isLoading ? <LoadingBlock label="Loading invoices..." /> : null}
-          {invoices.isError ? <ErrorBlock message="Failed to load invoices" onRetry={() => invoices.refetch()} /> : null}
-
-          {invoices.data ? (
-            <div className="space-y-3">
-              {(invoices.data.data ?? []).map((invoice) => (
-                <div key={invoice.id} className="rounded-md border p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="font-semibold">{invoice.number}</div>
-                      <div className="text-xs text-muted-foreground">
-                        Visit: {invoice.visit?.id ?? invoice.visitId} · {invoice.visit?.patient?.name ?? "-"}
-                      </div>
-                      {/* [F2 / AC-3] Penjamin invoice = penjamin visit; NULL = UMUM/MANDIRI. */}
-                      <div className="text-xs text-muted-foreground">
-                        Penjamin: {guarantorLabel(invoice.guarantor)}
-                      </div>
-                      {/* [F5/F6] Status yang dipakai PUT /visits/:id/end. */}
-                      <div className="text-xs text-muted-foreground">
-                        Status lunas: {invoice.status === "PAID" ? "LUNAS — dipakai saat menutup kunjungan" : "BELUM LUNAS — penutupan kunjungan ditolak"}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={invoice.status === "PAID" ? "success" : "warning"}>{invoice.status}</Badge>
-                      <span className="font-semibold">Rp {invoice.total.toLocaleString("id-ID")}</span>
-                    </div>
-                  </div>
-                  <div className="mt-2 text-xs text-muted-foreground">
-                    Items: {invoice.items.length}
-                  </div>
-                  <div className="mt-3">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={invoice.status === "PAID" || setPaid.isPending}
-                      onClick={() => setPaid.mutate(invoice.id)}
-                    >
-                      Mark paid
-                    </Button>
-                  </div>
-                </div>
-              ))}
-              {invoices.data.data.length === 0 ? <EmptyBlock message="No invoices found" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={invoices.data?.data ?? []}
+            emptyMessage="Belum ada tagihan."
+            error={invoices.isError ? getApiErrorMessage(invoices.error) : null}
+            getRowId={(row) => row.id}
+            loading={invoices.isLoading}
+            onRetry={() => { void invoices.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                disabled={row.status === "PAID" || setPaid.isPending}
+                onClick={() => setPaid.mutate(row.id)}
+                size="sm"
+                variant="outline"
+              >
+                Tandai lunas
+              </Button>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

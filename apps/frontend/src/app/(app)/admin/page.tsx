@@ -1,27 +1,31 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/admin/page.tsx
- * @description Legacy: admin users & roles.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Pengguna & peran — design system Nathara SIMRS (FASE 6).
+ * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
+ *
+ * Schema, role key, dan payload API TIDAK diubah. Autentikasi tetap SSO.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { z } from "zod";
 
-import { PageHeader } from "@/components/page-header";
+import { PageContainer, PageHeader } from "@/components/shared";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { ErrorState, LoadingState, StatusBadge, toast } from "@/components/shared/feedback";
+import { FormActions, FormField, FormSection } from "@/components/shared/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
 import {
   createRole,
   createUser,
@@ -31,6 +35,7 @@ import {
   listUsers,
   setRolePermissions
 } from "@/lib/simrs-api";
+import type { Role, User } from "@/lib/types";
 
 const createUserSchema = z.object({
   email: z.string().email(),
@@ -90,7 +95,7 @@ export default function AdminPage() {
         roleKeys: values.roleKeys ? splitCsv(values.roleKeys) : undefined
       }),
     onSuccess: async () => {
-      toast.success("User created");
+      toast.success("Pengguna berhasil ditambahkan");
       userForm.reset({ email: "", name: "", roleKeys: "staff" });
       await qc.invalidateQueries({ queryKey: ["admin", "users"] });
     },
@@ -100,7 +105,7 @@ export default function AdminPage() {
   const createRoleMutation = useMutation({
     mutationFn: createRole,
     onSuccess: async () => {
-      toast.success("Role created");
+      toast.success("Peran berhasil ditambahkan");
       roleForm.reset({ key: "", name: "", description: "" });
       await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
     },
@@ -111,64 +116,83 @@ export default function AdminPage() {
     mutationFn: (values: SetPermissionFormValues) =>
       setRolePermissions(values.roleId, splitCsv(values.permissionKeys)),
     onSuccess: async () => {
-      toast.success("Role permissions updated");
+      toast.success("Izin peran berhasil diperbarui");
       await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const userColumns = useMemo<DataTableColumn<User>[]>(
+    () => [
+      { id: "name", header: "Nama", sortable: true, cell: (row) => <span className="font-medium">{row.name}</span> },
+      { id: "email", header: "Email", sortable: true },
+      {
+        id: "roles",
+        header: "Peran",
+        value: (row) => row.roles.map((role) => role.key).join(", "),
+        cell: (row) => (
+          <div className="flex flex-wrap gap-1">
+            {row.roles.map((role) => (
+              <Badge key={role.key} variant="outline">{role.key}</Badge>
+            ))}
+          </div>
+        )
+      },
+      { id: "status", header: "Status", sortable: true, value: (row) => row.status, cell: (row) => <StatusBadge status={row.status} /> }
+    ],
+    []
+  );
+
+  const roleColumns = useMemo<DataTableColumn<Role>[]>(
+    () => [
+      { id: "name", header: "Peran", sortable: true, cell: (row) => <span className="font-medium">{row.name}</span> },
+      { id: "key", header: "Kunci", cell: (row) => <span className="font-mono text-xs">{row.key}</span> },
+      {
+        id: "permissions",
+        header: "Izin",
+        align: "right",
+        value: (row) => row.permissions?.length ?? 0,
+        cell: (row) => `${row.permissions?.length ?? 0} izin`
+      }
+    ],
+    []
+  );
+
+  const adminError =
+    users.isError || roles.isError || permissions.isError
+      ? [users, roles, permissions].find((query) => query.isError)
+      : undefined;
+
   return (
-    <div className="space-y-6 p-6">
-      <PageHeader title="Users and Roles" description="Manajemen akun, role, dan permission" />
+    <PageContainer>
+      <PageHeader title="Pengguna & Peran" description="Kelola akun, peran, dan izin akses SIMRS." />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Create user</CardTitle>
+            <CardTitle className="text-base">Tambah pengguna</CardTitle>
           </CardHeader>
           <CardContent>
             <Form {...userForm}>
-              <form className="space-y-4" onSubmit={userForm.handleSubmit((values) => createUserMutation.mutate(values))}>
-                <FormField
-                  control={userForm.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email</FormLabel>
-                      <FormControl>
-                        <Input {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={userForm.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Name</FormLabel>
-                      <FormControl>
-                        <Input {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={userForm.control}
-                  name="roleKeys"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Role keys (comma separated)</FormLabel>
-                      <FormControl>
-                        <Input {...field} value={field.value ?? ""} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <Button type="submit" disabled={createUserMutation.isPending}>{createUserMutation.isPending ? "Saving..." : "Create user"}</Button>
+              <form onSubmit={userForm.handleSubmit((values) => createUserMutation.mutate(values))}>
+                <FormSection title="Data akun" columns={1}>
+                  <FormField control={userForm.control} name="email" label="Email" required>
+                    {(field) => <Input {...field} type="email" />}
+                  </FormField>
+                  <FormField control={userForm.control} name="name" label="Nama" required>
+                    {(field) => <Input {...field} />}
+                  </FormField>
+                  <FormField control={userForm.control} name="roleKeys" label="Kunci peran (dipisah koma)">
+                    {(field) => <Input {...field} value={field.value ?? ""} placeholder="staff, nurse" />}
+                  </FormField>
+                </FormSection>
+                <div className="mt-6">
+                  <FormActions>
+                    <Button disabled={createUserMutation.isPending} type="submit">
+                      {createUserMutation.isPending ? "Menyimpan…" : "Tambah pengguna"}
+                    </Button>
+                  </FormActions>
+                </div>
               </form>
             </Form>
           </CardContent>
@@ -176,51 +200,29 @@ export default function AdminPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Create role</CardTitle>
+            <CardTitle className="text-base">Tambah peran</CardTitle>
           </CardHeader>
           <CardContent>
             <Form {...roleForm}>
-              <form className="space-y-4" onSubmit={roleForm.handleSubmit((values) => createRoleMutation.mutate(values))}>
-                <FormField
-                  control={roleForm.control}
-                  name="key"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Key</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="nurse" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={roleForm.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Name</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="Nurse" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={roleForm.control}
-                  name="description"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Description</FormLabel>
-                      <FormControl>
-                        <Input {...field} value={field.value ?? ""} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <Button type="submit" disabled={createRoleMutation.isPending}>{createRoleMutation.isPending ? "Saving..." : "Create role"}</Button>
+              <form onSubmit={roleForm.handleSubmit((values) => createRoleMutation.mutate(values))}>
+                <FormSection title="Data peran" columns={1}>
+                  <FormField control={roleForm.control} name="key" label="Kunci peran" required>
+                    {(field) => <Input {...field} placeholder="nurse" />}
+                  </FormField>
+                  <FormField control={roleForm.control} name="name" label="Nama peran" required>
+                    {(field) => <Input {...field} placeholder="Perawat" />}
+                  </FormField>
+                  <FormField control={roleForm.control} name="description" label="Deskripsi">
+                    {(field) => <Input {...field} value={field.value ?? ""} />}
+                  </FormField>
+                </FormSection>
+                <div className="mt-6">
+                  <FormActions>
+                    <Button disabled={createRoleMutation.isPending} type="submit">
+                      {createRoleMutation.isPending ? "Menyimpan…" : "Tambah peran"}
+                    </Button>
+                  </FormActions>
+                </div>
               </form>
             </Form>
           </CardContent>
@@ -229,96 +231,89 @@ export default function AdminPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Set role permissions</CardTitle>
+          <CardTitle className="text-base">Berikan izin peran</CardTitle>
         </CardHeader>
         <CardContent>
           <Form {...rolePermForm}>
-            <form className="grid gap-4 md:grid-cols-[220px_1fr_auto]" onSubmit={rolePermForm.handleSubmit((values) => setRolePermMutation.mutate(values))}>
-              <FormField
-                control={rolePermForm.control}
-                name="roleId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Role</FormLabel>
+            <form onSubmit={rolePermForm.handleSubmit((values) => setRolePermMutation.mutate(values))}>
+              <FormSection title="Izin akses" columns={3}>
+                <FormField control={rolePermForm.control} name="roleId" label="Peran" required>
+                  {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger id="roleId">
-                          <SelectValue placeholder="Select role" />
-                        </SelectTrigger>
-                      </FormControl>
+                      <SelectTrigger id="roleId">
+                        <SelectValue placeholder="Pilih peran" />
+                      </SelectTrigger>
                       <SelectContent>
                         {(roles.data ?? []).map((role) => (
                           <SelectItem key={role.id} value={role.id}>{role.key}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={rolePermForm.control}
-                name="permissionKeys"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Permission keys (comma separated)</FormLabel>
-                    <FormControl>
-                      <Input id="permissionKeys" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <div className="flex items-end">
-                <Button type="submit" disabled={setRolePermMutation.isPending}>{setRolePermMutation.isPending ? "Saving..." : "Apply"}</Button>
-              </div>
+                  )}
+                </FormField>
+                <FormField control={rolePermForm.control} name="permissionKeys" label="Kunci izin (dipisah koma)" required>
+                  {(field) => <Input id="permissionKeys" {...field} />}
+                </FormField>
+                <div className="flex items-end">
+                  <Button disabled={setRolePermMutation.isPending} type="submit">
+                    {setRolePermMutation.isPending ? "Menyimpan…" : "Terapkan"}
+                  </Button>
+                </div>
+              </FormSection>
             </form>
           </Form>
         </CardContent>
       </Card>
 
-      {(users.isLoading || roles.isLoading || permissions.isLoading) ? <LoadingBlock label="Loading admin data..." /> : null}
-      {(users.isError || roles.isError || permissions.isError) ? <ErrorBlock message="Failed to load admin data" /> : null}
+      {users.isLoading || roles.isLoading || permissions.isLoading ? (
+        <LoadingState label="Memuat data administrasi…" />
+      ) : null}
+      {adminError ? (
+        <ErrorState
+          message={getApiErrorMessage(adminError.error)}
+          onRetry={() => {
+            void users.refetch();
+            void roles.refetch();
+            void permissions.refetch();
+          }}
+        />
+      ) : null}
 
       {users.data && roles.data && permissions.data ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Users</CardTitle>
+              <CardTitle className="text-base">Pengguna</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {(users.data ?? []).map((user) => (
-                <div key={user.id} className="rounded-md border p-3">
-                  <div className="font-medium">{user.name} · {user.email}</div>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {(user.roles ?? []).map((role) => (
-                      <Badge key={role.key} variant="outline">{role.key}</Badge>
-                    ))}
-                  </div>
-                </div>
-              ))}
+            <CardContent>
+              <DataTable
+                columns={userColumns}
+                data={users.data ?? []}
+                emptyMessage="Belum ada pengguna."
+                getRowId={(row) => row.id}
+                searchPlaceholder="Cari pengguna…"
+              />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Roles</CardTitle>
+              <CardTitle className="text-base">Peran</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {(roles.data ?? []).map((role) => (
-                <div key={role.id} className="rounded-md border p-3">
-                  <div className="font-medium">{role.name} ({role.key})</div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    {(role.permissions ?? []).length} permission(s)
-                  </div>
-                </div>
-              ))}
+            <CardContent>
+              <DataTable
+                columns={roleColumns}
+                data={roles.data ?? []}
+                emptyMessage="Belum ada peran."
+                getRowId={(row) => row.id}
+                searchPlaceholder="Cari peran…"
+              />
             </CardContent>
           </Card>
 
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle className="text-base">Permission catalog</CardTitle>
+              <CardTitle className="text-base">Katalog izin</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-2">
@@ -330,6 +325,6 @@ export default function AdminPage() {
           </Card>
         </div>
       ) : null}
-    </div>
+    </PageContainer>
   );
 }
