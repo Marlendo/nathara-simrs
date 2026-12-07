@@ -14,6 +14,8 @@ import { toSkipTake } from "../../common/pagination/pagination";
 import { HospitalContextService } from "../../shared/context/hospital-context.service";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+// [F5] Penutupan eksplisit didelegasikan — service ini TIDAK mengandung cek lunas/RME lagi.
+import { VisitClosureService } from "../visit-closure/visit-closure.service";
 
 import { CreateVisitDto } from "./dto/create-visit.dto";
 import { ListVisitsDto } from "./dto/list-visits.dto";
@@ -24,7 +26,8 @@ export class VisitsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogsService,
-    private readonly hospitalContext: HospitalContextService
+    private readonly hospitalContext: HospitalContextService,
+    private readonly closure: VisitClosureService
   ) {}
 
   private async ensureRelations(input: CreateVisitDto) {
@@ -144,7 +147,9 @@ export class VisitsService {
         occupancies: {
           orderBy: { startedAt: "desc" },
           include: { bed: { include: { room: { select: { id: true, code: true, name: true } } } } }
-        }
+        },
+        // [F5 / AC-2] Penanda + rekam penutupan ikut terlihat di detail kunjungan.
+        closure: true
       }
     });
     if (!visit) throw new NotFoundException("Visit not found");
@@ -220,6 +225,15 @@ export class VisitsService {
   async update(actorId: string | undefined, id: string, input: UpdateVisitDto) {
     const visit = await this.get(id);
 
+    // [F5 / AC-4] Visit tertutup = read-only; detail pengecualian koreksi DITAHAN.
+    if (visit.endedAt) {
+      throw new BadRequestException("Kunjungan sudah ditutup — perubahan tidak diizinkan (Fase 5 read-only)");
+    }
+    // [F5] `endedAt` TIDAK boleh ditulis lewat update (jalur pintas cek AC-1..3).
+    if (input.endedAt !== undefined) {
+      throw new BadRequestException("Gunakan PUT /visits/:id/end untuk menutup kunjungan (Fase 5)");
+    }
+
     // [F1] Pindah-jalur Rajal↔IGD↔Ranap DITAHAN — tidak diizinkan di Fase 1.
     if (input.jalur !== undefined) {
       throw new BadRequestException("Pindah jalur belum didukung di Fase 1 — jalur bersifat tetap sejak pendaftaran");
@@ -248,7 +262,6 @@ export class VisitsService {
         appointmentId: input.appointmentId,
         complaint: input.complaint,
         diagnosis: input.diagnosis,
-        endedAt: input.endedAt ? new Date(input.endedAt) : undefined,
         guarantorId: input.guarantorId
       }
     });
@@ -262,19 +275,13 @@ export class VisitsService {
     return this.get(id);
   }
 
+  /**
+   * [F5] Tutup kunjungan. Semua cek (penanda Pulang/Discharge/Rujukan, tagihan
+   * lunas/tertanggung, RME ADA) + audit berada di VisitClosureService — endpoint
+   * `PUT /visits/:id/end` tidak berubah demi kompatibilitas klien.
+   */
   async end(actorId: string | undefined, id: string) {
-    const visit = await this.get(id);
-    await this.prisma.visit.update({ where: { id }, data: { endedAt: new Date() } });
-
-    if (visit.appointmentId) {
-      await this.prisma.appointment.update({
-        where: { id: visit.appointmentId },
-        data: { status: AppointmentStatus.COMPLETED }
-      });
-    }
-
-    await this.audit.create({ actorId, action: "end", entity: "Visit", entityId: id });
-    return this.get(id);
+    return this.closure.end(actorId, id);
   }
 
   // ── [F1] Asesmen / Triage / Admisi minimum (isi klinis final DITAHAN) ──

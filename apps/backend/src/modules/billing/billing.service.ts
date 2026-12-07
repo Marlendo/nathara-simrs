@@ -13,6 +13,7 @@ import { Prisma, AuditAction } from "@prisma/client";
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { assertVisitOpen } from "../visit-closure/visit-open.util";
 
 import { BillingListQueryDto } from "./dto/billing-list-query.dto";
 import { InvoiceItemDto } from "./dto/create-invoice.dto";
@@ -156,6 +157,8 @@ export class BillingService {
   async create(actorId: string | undefined, visitId: string, items?: InvoiceItemDto[], requestedGuarantorId?: string) {
     const visit = await this.prisma.visit.findUnique({ where: { id: visitId } });
     if (!visit) throw new NotFoundException("Visit not found");
+    // [F5 / AC-4] Kunjungan tertutup menolak tagihan baru.
+    await assertVisitOpen(this.prisma, visitId);
 
     const existing = await this.prisma.billingInvoice.findUnique({ where: { visitId } });
     if (existing) throw new BadRequestException("Invoice already exists for this visit");

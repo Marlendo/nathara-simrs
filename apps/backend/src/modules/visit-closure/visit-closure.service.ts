@@ -1,0 +1,199 @@
+/**
+ * @file visit-closure.service.ts
+ * @path apps/backend/src/modules/visit-closure/visit-closure.service.ts
+ * @description [F5 / AC-1..4] Penutupan kunjungan eksplisit (tahap 9:
+ * Tagihan • Penjamin • Pembayaran • Pulang • Discharge • Rujukan).
+ * - `record`: tulis 3 bentuk keluaran (PULANG/DISCHARGE/RUJUKAN) + penanda Visit + audit.
+ * - `end`: cek lunas/tertanggung-penjamin + cek keberadaan RME + penanda, baru tutup.
+ * - Visit tertutup = read-only (dipakai hook di order/hasil/billing F2–F4).
+ * DITAHAN (roadmap Fase 5): kriteria tutup final, kasir↔RME urutan (§9.5), beda
+ * Pulang vs Discharge, rujukan internal/eksternal + format surat, pengecualian koreksi.
+ * NOL perubahan auth/guard/sesi, NOL seed demo, NOL data historis diubah.
+ * @see plan/sa_simrs_0006_roadmap_fase.md Fase 5 · plan/pm_simrs_0009_master_workflow.md tahap 9
+ */
+
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  AppointmentStatus,
+  AuditAction,
+  AuditModule,
+  VisitStatus
+} from "@prisma/client";
+
+import { PrismaService } from "../../shared/prisma/prisma.service";
+import { AuditLogsService } from "../audit-logs/audit-logs.service";
+
+import { RecordClosureDto } from "./dto/visit-closure.dto";
+
+/** Identitas dari SupabaseSsoGuard kanonis — TANPA klaim peran klinis baru. */
+export type F5Actor = { sub: string; localUserId?: string };
+
+@Injectable()
+export class VisitClosureService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditLogsService
+  ) {}
+
+  /** Aktor audit = User lokal bila `sub` SSO dipetakan; selain itu NULL + `actorSub` di metadata. */
+  private async resolveActor(actorSub?: string) {
+    if (!actorSub) return { actorId: null as string | null, actorSub: null as string | null };
+    const user = await this.prisma.user.findUnique({
+      where: { supabaseSub: actorSub },
+      select: { id: true }
+    });
+    return { actorId: user?.id ?? null, actorSub };
+  }
+
+  /** Kontrak baca penutupan untuk FE (detail kunjungan). */
+  async get(visitId: string) {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      select: { id: true, endedAt: true, closureType: true }
+    });
+    if (!visit) throw new NotFoundException("Visit tidak ditemukan");
+    const closure = await this.prisma.visitClosure.findUnique({ where: { visitId } });
+    return {
+      visitId: visit.id,
+      closureType: visit.closureType,
+      endedAt: visit.endedAt,
+      closure
+    };
+  }
+
+  /** [F5 / AC-2] Catat Pulang/Discharge/Rujukan. Boleh dikoreksi SEBELUM `end`. */
+  async record(actor: F5Actor, visitId: string, dto: RecordClosureDto) {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      select: { id: true, endedAt: true }
+    });
+    if (!visit) throw new NotFoundException("Visit tidak ditemukan");
+    if (visit.endedAt) {
+      throw new BadRequestException("Kunjungan sudah ditutup — penutupan tidak bisa diubah (Fase 5 read-only)");
+    }
+
+    const resolved = await this.resolveActor(actor.sub);
+    const now = new Date();
+    const data = {
+      type: dto.type,
+      closedAt: now,
+      destination: dto.destination ?? null,
+      notes: dto.notes ?? null,
+      actorSub: resolved.actorSub,
+      actorLocalId: resolved.actorId
+    };
+
+    const closure = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.visitClosure.upsert({
+        where: { visitId },
+        create: { visitId, ...data },
+        update: data
+      });
+      await tx.visit.update({ where: { id: visitId }, data: { closureType: dto.type } });
+      return saved;
+    });
+
+    await this.audit.create({
+      actorId: resolved.actorId,
+      action: AuditAction.VISIT_CLOSURE,
+      module: AuditModule.MEDICAL_RECORD,
+      entity: "VisitClosure",
+      entityId: closure.id,
+      description: `Penutupan kunjungan dicatat: ${dto.type}`,
+      metadata: {
+        visitId,
+        type: dto.type,
+        actorSub: resolved.actorSub,
+        ...(dto.destination ? { destination: dto.destination } : {})
+      }
+    });
+
+    return { ...closure, endedAt: visit.endedAt };
+  }
+
+  /**
+   * [F5 / AC-1..4] Tutup kunjungan hanya bila: penanda eksplisit ADA, tagihan
+   * lunas/tertanggung penjamin, dan RME ADA. Semua penolakan = 400 dengan pesan jelas.
+   */
+  async end(actorSub: string | undefined, visitId: string) {
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      select: {
+        id: true,
+        appointmentId: true,
+        endedAt: true,
+        closureType: true,
+        guarantorId: true,
+        invoice: { select: { id: true, status: true, guarantorId: true } },
+        medicalRecord: { select: { id: true, status: true } }
+      }
+    });
+    if (!visit) throw new NotFoundException("Visit tidak ditemukan");
+    if (visit.endedAt) {
+      throw new BadRequestException("Kunjungan sudah ditutup — aksi end tidak bisa diulang (Fase 5 read-only)");
+    }
+
+    // [AC-2] Pulang/Discharge/Rujukan wajib eksplisit sebelum end.
+    if (!visit.closureType) {
+      throw new BadRequestException(
+        "Penutupan belum dicatat — pilih PULANG, DISCHARGE, atau RUJUKAN terlebih dahulu (Fase 5 AC-2)"
+      );
+    }
+
+    // [AC-1] Lunas ATAU tertanggung penjamin (penjamin invoice = penjamin visit, F2 AC-3).
+    // Sumber tagihan = BillingInvoice (jalur yang dipakai FE); Billing warisan dibekukan
+    // dan disatukan di Fase 6 — sengaja tidak dijadikan dasar di sini.
+    const invoicePaid = visit.invoice?.status === "PAID";
+    const guarantorCovered =
+      Boolean(visit.guarantorId) &&
+      Boolean(visit.invoice) &&
+      visit.invoice?.guarantorId === visit.guarantorId;
+    if (!invoicePaid && !guarantorCovered) {
+      throw new BadRequestException(
+        "Tagihan kunjungan belum lunas/tertanggung penjamin — selesaikan pembayaran sebelum menutup kunjungan (Fase 5 AC-1)"
+      );
+    }
+
+    // [AC-3] Minimal RME ADA. Final-vs-resume mengikuti Fase 6 — status belum diputus di sini.
+    if (!visit.medicalRecord) {
+      throw new BadRequestException(
+        "Rekam medis (RME) kunjungan belum ada — buat RME sebelum menutup kunjungan (Fase 5 AC-3)"
+      );
+    }
+
+    const resolved = await this.resolveActor(actorSub);
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.visit.update({
+        where: { id: visitId },
+        data: { endedAt: now, status: VisitStatus.DONE }
+      });
+      if (visit.appointmentId) {
+        await tx.appointment.update({
+          where: { id: visit.appointmentId },
+          data: { status: AppointmentStatus.COMPLETED }
+        });
+      }
+    });
+
+    await this.audit.create({
+      actorId: resolved.actorId,
+      action: AuditAction.VISIT_END,
+      module: AuditModule.MEDICAL_RECORD,
+      entity: "Visit",
+      entityId: visitId,
+      description: `Kunjungan ditutup via ${visit.closureType}`,
+      metadata: {
+        actorSub: resolved.actorSub,
+        closureType: visit.closureType,
+        invoiceStatus: visit.invoice?.status ?? null,
+        guarantorCovered,
+        rmeId: visit.medicalRecord.id,
+        rmeStatus: visit.medicalRecord.status,
+        endedAt: now.toISOString()
+      }
+    });
+
+    return this.get(visitId);
+  }
+}

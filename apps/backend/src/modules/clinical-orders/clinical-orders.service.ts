@@ -35,6 +35,7 @@ import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { LaboratoryService } from "../laboratory/laboratory.service";
 import { RadiologyService } from "../radiology/radiology.service";
+import { assertVisitOpen } from "../visit-closure/visit-open.util";
 
 import {
   CreateClinicalOrderDto,
@@ -142,6 +143,8 @@ export class ClinicalOrdersService {
       select: { id: true, jalur: true, hospitalId: true }
     });
     if (!visit) throw new NotFoundException("Visit tidak ditemukan");
+    // [F5 / AC-4] Kunjungan tertutup menolak order baru (hook read-only, tanpa ubah logika klinis).
+    await assertVisitOpen(this.prisma, visit.id);
     const doctor = await this.prisma.doctor.findUnique({
       where: { id: input.doctorId },
       select: { id: true }

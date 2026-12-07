@@ -97,6 +97,15 @@ enum VisitJalur {
   RANAP
 }
 
+// [F5] Tiga bentuk keluaran penutupan kunjungan (tahap 9: Pulang • Discharge • Rujukan).
+// Beda Pulang vs Discharge dan rujukan internal/eksternal = DITAHAN pemilik dokumen
+// (roadmap Fase 5 DITAHAN #2/#3) — enum hanya membedakan bentuk, bukan aturan klinis.
+enum VisitClosureType {
+  PULANG
+  DISCHARGE
+  RUJUKAN
+}
+
 enum MedicalRecordStatus {
   DRAFT
   IN_PROGRESS
@@ -270,6 +279,9 @@ enum AuditAction {
   MEDICAL_ACTION_EXECUTE
   // [F4 / AC-2] Jejak verifikasi hasil radiologi (pola sama dengan LAB_RESULT_VERIFY).
   RADIOLOGY_RESULT_VERIFY
+  // [F5 / AC-1..4] Jejak penutupan eksplisit + end visit yang terjaga.
+  VISIT_CLOSURE
+  VISIT_END
   OTHER
 }
 
@@ -647,6 +659,9 @@ model Visit {
   departmentId  String?
   // [F2 / AC-2] Penjamin saat pendaftaran (tahap 2). NULL = UMUM/MANDIRI (default sementara, DITAHAN).
   guarantorId   String?
+  // [F5 / AC-2] Penanda keluaran penutupan (Pulang/Discharge/Rujukan). NULL = belum ditutup.
+  // Diisi HANYA lewat endpoint closure F5 — bukan lewat update Visit biasa.
+  closureType   VisitClosureType?
 
   patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   doctor      Doctor       @relation(fields: [doctorId], references: [id], onDelete: Restrict)
@@ -654,6 +669,8 @@ model Visit {
   hospital    Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
   department  Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   guarantor   Guarantor?   @relation(fields: [guarantorId], references: [id], onDelete: SetNull)
+  // [F5] Rekam penutupan eksplisit (satu per Visit; detail + aktor SSO).
+  closure     VisitClosure?
 
   medicalRecord   MedicalRecord?
   billing         Billing?
@@ -677,6 +694,32 @@ model Visit {
   @@index([departmentId])
   @@index([jalur])
   @@index([guarantorId])
+  @@index([closureType])
+}
+
+// ─────────────────────────────────────────────────────────
+// [F5] PENUTUPAN KUNJUNGAN — Pulang / Discharge / Rujukan (tahap 9)
+// ─────────────────────────────────────────────────────────
+
+/// [F5 / AC-2] Satu rekam penutupan eksplisit per Visit.
+/// `destination` = tujuan rujukan teks bebas; internal vs eksternal + format surat = DITAHAN.
+/// `actorSub` = identitas SSO kanonis (BUKAN akun lokal). Riwayat lengkap ada di AuditLog.
+model VisitClosure {
+  id          String            @id @default(cuid())
+  visitId     String            @unique
+  type        VisitClosureType
+  closedAt    DateTime          @default(now())
+  destination String?
+  notes       String?
+  actorSub    String?
+  actorLocalId String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([type])
+  @@index([closedAt])
 }
 
 // ─────────────────────────────────────────────────────────

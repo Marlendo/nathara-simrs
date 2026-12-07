@@ -8,12 +8,14 @@
 import { Module } from "@nestjs/common";
 
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
+// [F5] `end` didelegasikan ke layanan penutupan (cek lunas/RME/penanda + audit).
+import { VisitClosureModule } from "../visit-closure/visit-closure.module";
 
 import { VisitsController } from "./visits.controller";
 import { VisitsService } from "./visits.service";
 
 @Module({
-  imports: [AuditLogsModule],
+  imports: [AuditLogsModule, VisitClosureModule],
   controllers: [VisitsController],
   providers: [VisitsService],
   exports: [VisitsService]

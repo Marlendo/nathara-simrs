@@ -11,6 +11,7 @@ import { Prisma, AuditAction, LabOrderStatus } from "@prisma/client";
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { assertVisitOpen } from "../visit-closure/visit-open.util";
 
 import { CreateLaboratoryOrderDto } from "./dto/create-laboratory-order.dto";
 import { CreateLaboratoryResultDto } from "./dto/create-laboratory-result.dto";
@@ -176,6 +177,8 @@ export class LaboratoryService {
 
   async create(actorId: string | undefined, input: CreateLaboratoryOrderDto) {
     await this.ensureVisitAndDoctor(input.visitId, input.doctorId);
+    // [F5 / AC-4] Kunjungan tertutup menolak order baru.
+    await assertVisitOpen(this.prisma, input.visitId);
 
     const order = await this.prisma.laboratoryOrder.create({
       data: {
@@ -215,6 +218,8 @@ export class LaboratoryService {
 
   async addResult(actorId: string | undefined, orderId: string, input: CreateLaboratoryResultDto) {
     const order = await this.get(orderId);
+    // [F5 / AC-4] Kunjungan tertutup menolak hasil baru.
+    await assertVisitOpen(this.prisma, order.visitId);
 
     const result = await this.prisma.laboratoryResult.create({
       data: {

@@ -51,6 +51,7 @@ import { SystemLoggingInterceptor } from "./modules/system-logs/system-logging.i
 import { SystemLogsModule } from "./modules/system-logs/system-logs.module";
 import { SystemSettingsModule } from "./modules/system-settings/system-settings.module";
 import { UsersModule } from "./modules/users/users.module";
+import { VisitClosureModule } from "./modules/visit-closure/visit-closure.module";
 import { VisitsModule } from "./modules/visits/visits.module";
 import { ContextModule } from "./shared/context/context.module";
 import { PrismaModule } from "./shared/prisma/prisma.module";
@@ -124,6 +125,8 @@ import { StorageModule } from "./shared/storage/storage.module";
     ClinicalOrdersModule,
     // [F4] Validasi hasil (M10) — endpoint baru pakai SupabaseSsoGuard kanonis.
     ResultValidationModule,
+    // [F5] Penutupan kunjungan — endpoint baru pakai SupabaseSsoGuard kanonis.
+    VisitClosureModule,
     NotificationsModule
   ],
   providers: [

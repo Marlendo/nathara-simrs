@@ -103,7 +103,15 @@ export default function F1VisitDetailPage() {
       <PageHeader
         title={`Kunjungan ${v.patient?.name ?? ""}`}
         description={`${v.patient?.mrn ?? "-"} · ${new Date(v.startedAt).toLocaleString("id-ID")}`}
-        action={<Badge variant="default">{jalur}</Badge>}
+        action={
+          <div className="flex items-center gap-2">
+            <Badge variant="default">{jalur}</Badge>
+            {/* [F5] Aksi penutupan eksplisit (Pulang/Discharge/Rujukan + end). */}
+            <Button asChild variant="outline">
+              <Link href={`/hospital-admin/visits/${id}/closure`}>Tutup kunjungan</Link>
+            </Button>
+          </div>
+        }
       />
 
       <Chain visit={v} />

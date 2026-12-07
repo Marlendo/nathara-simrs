@@ -415,6 +415,9 @@ export class AuditService {
       [AuditAction.MEDICAL_ACTION_EXECUTE]: 'Tindakan Medis',
       // [F4] Label audit validasi hasil radiologi.
       [AuditAction.RADIOLOGY_RESULT_VERIFY]: 'Verifikasi Hasil Radiologi',
+      // [F5] Label audit penutupan kunjungan.
+      [AuditAction.VISIT_CLOSURE]: 'Penutupan Kunjungan',
+      [AuditAction.VISIT_END]: 'Akhir Kunjungan',
       [AuditAction.OTHER]: 'Lainnya',
     };
 
