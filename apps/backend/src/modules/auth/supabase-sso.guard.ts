@@ -8,7 +8,7 @@
  * TODO VERIFIKASI_PM_PROD: iss/JWKS URL/claim role/scope/nama/callback BELUM dijawab PM Production (§4 SA).
  * Implementasi WAJIB env-driven + fail-closed bila env hilang. JANGAN hardcode nilai prod.
  */
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createLocalJWKSet, jwtVerify, type JWTPayload } from "jose";
 
@@ -34,6 +34,46 @@ let jwksFailures = 0;
 let jwksBlockedUntil = 0;
 const KID_UNKNOWN_RE = /kid|JWKS|no applicable key|no matching key|key.*not found|unknown key/i;
 const FETCH_FAIL_RE = /fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|timeout|network/i;
+
+/**
+ * Label diagnostik kegagalan verifikasi JWT — HANYA kata kunci tetap, TANPA nilai
+ * token/code/verifier/key/email. Dipakai exchange service untuk membedakan
+ * `jwt-invalid` vs `idp-reject` vs `sub-mismatch` pada 401.
+ */
+export type SsoJwtFailureReason =
+  | "issuer"
+  | "kid"
+  | "expired"
+  | "sub-missing"
+  | "jwks-fetch-fail"
+  | "verification-failed";
+
+type SsoAuthError = UnauthorizedException & { ssoReason?: SsoJwtFailureReason };
+
+/** Stamp label ke exception tanpa mengubah pesan yang dikembalikan ke klien. */
+function withReason(error: UnauthorizedException, reason: SsoJwtFailureReason): UnauthorizedException {
+  (error as SsoAuthError).ssoReason = reason;
+  return error;
+}
+
+/** Klasifikasi error jose/guard menjadi label tetap. Pesan error TIDAK pernah ikut dilog. */
+export function ssoJwtFailureReason(error: unknown): SsoJwtFailureReason {
+  const stamped = (error as SsoAuthError | null | undefined)?.ssoReason;
+  if (stamped) return stamped;
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  const msg = error instanceof Error ? error.message : "";
+  if (code === "ERR_JWT_EXPIRED") return "expired";
+  if (code === "ERR_JWT_CLAIM_VALIDATION_FAILED" && /\biss\b/i.test(msg)) return "issuer";
+  if (code === "ERR_JWKS_NO_MATCHING_KEY" || code === "ERR_JWKS_MULTIPLE_MATCHING_KEYS") return "kid";
+  if (code === "ERR_JWS_INVALID" || code === "ERR_JWS_SIGNATURE_VERIFICATION_FAILED" || code === "ERR_JWKS_INVALID") return "kid";
+  // Fetch/circuit dicek SEBELUM regex kid: pesan "JWKS prod HTTP …" mengandung kata JWKS.
+  if (FETCH_FAIL_RE.test(msg) || /JWKS prod|JWKS circuit/i.test(msg)) return "jwks-fetch-fail";
+  if (KID_UNKNOWN_RE.test(msg)) return "kid";
+  if (/\bissuer\b|\biss\b/i.test(msg)) return "issuer";
+  if (/\bexp\b|expired/i.test(msg)) return "expired";
+  if (/Klaim sub hilang/i.test(msg)) return "sub-missing";
+  return "verification-failed";
+}
 
 async function fetchJwks(jwksUrl: string) {
   const res = await fetch(jwksUrl, { headers: { accept: "application/json" } });
@@ -76,6 +116,8 @@ function extractRoleScope(payload: JWTPayload): { role: string; scope: string } 
 
 @Injectable()
 export class SupabaseSsoGuard implements CanActivate {
+  private readonly logger = new Logger(SupabaseSsoGuard.name);
+
   constructor(private readonly config: ConfigService) {}
 
   /** Baca cookie sesi signed `simrs_sso` dari header mentah (tanpa cookie-parser). */
@@ -125,8 +167,21 @@ export class SupabaseSsoGuard implements CanActivate {
    * Verifikasi access_token JWT prod (dipakai jalur Bearer DAN penukar-code BFF).
    * Publik untuk dipanggil SsoExchangeService — SATU lokasi kanonis validasi
    * RS256/JWKS + iss + exp/skew + role/scope exact. TANPA `aud` (dikunci 2026-12-07).
+   * Audit 401: satu baris `sso-auth-reject label=jwt-invalid reason=<label>` —
+   * TANPA token/code/verifier/key/email di log; 403 (role/scope) sengaja tidak dilog di sini.
    */
   async verifyAccessToken(token: string): Promise<SsoUser> {
+    try {
+      return await this.verifyToken(token);
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) {
+        this.logger.warn(`sso-auth-reject label=jwt-invalid reason=${ssoJwtFailureReason(error)}`);
+      }
+      throw error;
+    }
+  }
+
+  private async verifyToken(token: string): Promise<SsoUser> {
     const env = getEnv(this.config);
     const verifyOnce = async (force: boolean) => {
       const fresh = jwksCache && jwksUrlCached === env.jwksUrl && Date.now() - jwksCache.fetchedAt < env.ttlMs;
@@ -159,9 +214,11 @@ export class SupabaseSsoGuard implements CanActivate {
       const msg = e instanceof Error ? e.message : "";
       if (KID_UNKNOWN_RE.test(msg)) {
         try { payload = await verifyOnce(true); }
-        catch { throw new UnauthorizedException("Token SSO tidak valid"); }
-      } else if (e instanceof UnauthorizedException) throw e;
-      else throw new UnauthorizedException("Token SSO tidak valid/expired");
+        catch (refreshError) {
+          throw withReason(new UnauthorizedException("Token SSO tidak valid"), ssoJwtFailureReason(refreshError));
+        }
+      } else if (e instanceof UnauthorizedException) throw withReason(e, ssoJwtFailureReason(e));
+      else throw withReason(new UnauthorizedException("Token SSO tidak valid/expired"), ssoJwtFailureReason(e));
     }
     const sub: unknown = payload.sub;
     if (typeof sub !== "string" || !sub) throw new UnauthorizedException("Klaim sub hilang");

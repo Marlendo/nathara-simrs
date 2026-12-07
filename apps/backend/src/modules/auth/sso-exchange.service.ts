@@ -12,6 +12,7 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
   UnauthorizedException
 } from "@nestjs/common";
@@ -27,8 +28,26 @@ type TokenResponse = {
   user?: { id?: unknown };
 };
 
+/**
+ * Ambil HANYA kode error upstream (mis. `invalid_grant`) untuk label log.
+ * Body respons TIDAK pernah dicatat — `error_description`/token/verifier dibuang.
+ */
+async function upstreamErrorCode(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object") return "unknown";
+    const raw = body.error_code ?? body.error ?? body.code;
+    const code = typeof raw === "string" ? raw.trim() : "";
+    return /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 @Injectable()
 export class SsoExchangeService {
+  private readonly logger = new Logger(SsoExchangeService.name);
+
   constructor(
     private readonly config: ConfigService,
     private readonly guard: SupabaseSsoGuard,
@@ -54,7 +73,12 @@ export class SsoExchangeService {
     } catch {
       throw new ServiceUnavailableException("Penukar kode SSO tidak terjangkau — fail-closed");
     }
-    if (!response.ok) throw new UnauthorizedException("Penukaran kode SSO ditolak IdP");
+    if (!response.ok) {
+      const errorCode = await upstreamErrorCode(response);
+      // Label tanpa nilai: status + kode error upstream SAJA (bukan body/token/code/verifier).
+      this.logger.warn(`sso-auth-reject label=idp-reject status=${response.status} error=${errorCode}`);
+      throw new UnauthorizedException("Penukaran kode SSO ditolak IdP");
+    }
 
     let payload: TokenResponse;
     try {
@@ -82,11 +106,14 @@ export class SsoExchangeService {
         }).catch(() => undefined);
         throw error;
       }
+      // Guard sudah mencatat `label=jwt-invalid reason=<label>` — TANPA nilai token/email.
       throw new UnauthorizedException("Token SSO tidak valid/expired");
     }
 
     const exchangedSub = (payload.user as { id?: unknown } | undefined)?.id;
     if (typeof exchangedSub === "string" && exchangedSub && exchangedSub !== sso.sub) {
+      // Label tanpa nilai: sub hasil tukar vs klaim JWT tidak dicatat (hanya kategori).
+      this.logger.warn("sso-auth-reject label=sub-mismatch");
       throw new UnauthorizedException("Subjek penukaran tidak cocok dengan klaim JWT");
     }
     return sso;
