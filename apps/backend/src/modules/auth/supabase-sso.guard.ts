@@ -107,7 +107,7 @@ export class SupabaseSsoGuard implements CanActivate {
     if (auth?.startsWith("Bearer ")) {
       const token = auth.slice(7).trim();
       if (!token) throw new UnauthorizedException("Token SSO hilang");
-      const { sub, email, name, role, scope } = await this.verifyBearer(token);
+      const { sub, email, name, role, scope } = await this.verifyAccessToken(token);
       req.user = { sub, email, name, role, scope };
       return true;
     }
@@ -121,7 +121,12 @@ export class SupabaseSsoGuard implements CanActivate {
     return true;
   }
 
-  private async verifyBearer(token: string): Promise<SsoUser> {
+  /**
+   * Verifikasi access_token JWT prod (dipakai jalur Bearer DAN penukar-code BFF).
+   * Publik untuk dipanggil SsoExchangeService — SATU lokasi kanonis validasi
+   * RS256/JWKS + iss + exp/skew + role/scope exact. TANPA `aud` (dikunci 2026-12-07).
+   */
+  async verifyAccessToken(token: string): Promise<SsoUser> {
     const env = getEnv(this.config);
     const verifyOnce = async (force: boolean) => {
       const fresh = jwksCache && jwksUrlCached === env.jwksUrl && Date.now() - jwksCache.fetchedAt < env.ttlMs;

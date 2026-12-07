@@ -2,18 +2,21 @@
  * @file auth.controller.ts — SATU pintu SSO (K7-K10 migrasi).
  * Route lokal DIMATIKAN: /login, /login/staff, /login/patient, /refresh, /logout blacklist,
  * /register-patient, /enable-mfa, /verify-mfa, /sessions*, /users/:id/force-logout lokal.
- * Aktif: POST /v1/auth/sso/login (Bearer Supabase access_token → upsert + set cookie sesi
- * SIGNED server-validated `simrs_sso = v1.<body>.<sig>`),
+ * Aktif: POST /v1/auth/sso/login (Bearer Supabase access_token — kompat transisi),
+ * POST /v1/auth/sso/exchange (BFF PKCE: code+verifier+state → tukar anon key → guard → upsert),
+ * keduanya set cookie sesi SIGNED server-validated `simrs_sso = v1.<body>.<sig>`,
  * GET /v1/auth/me (profil read-only, 401-sebelum-tenant-check tanpa kredensial),
  * POST /v1/auth/sso/logout (hapus cookie sesi app).
  */
-import { Controller, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
 import { AuthService } from "./auth.service";
+import { SsoExchangeDto } from "./dto/sso-exchange.dto";
+import { SsoExchangeService } from "./sso-exchange.service";
 import {
   createSsoSessionCookie,
   getSsoSessionSecret,
@@ -27,8 +30,19 @@ import { SupabaseSsoGuard, type SsoUser } from "./supabase-sso.guard";
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    private readonly exchange: SsoExchangeService
   ) {}
+
+  /** Satu-satunya jalur terbit cookie sesi H2 (signed, secret hilang = fail-closed). */
+  private issueSessionCookie(res: Response, sso: SsoUser, userId: string): void {
+    const secret = getSsoSessionSecret(this.config);
+    const signed = createSsoSessionCookie(
+      { sub: sso.sub, uid: userId, role: sso.role, scope: sso.scope },
+      secret
+    );
+    res.setHeader("Set-Cookie", `${SSO_COOKIE_NAME}=${encodeURIComponent(signed)}; ${ssoCookieFlags()}`);
+  }
 
   @Post("sso/login")
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -36,13 +50,25 @@ export class AuthController {
   @ApiBearerAuth()
   async ssoLogin(@Req() req: Request & { user: SsoUser }, @Res({ passthrough: true }) res: Response) {
     const result = await this.auth.ssoLogin(req.user);
-    // H2 OPSI A: cookie sesi SIGNED server-validated — secret hilang = fail-closed (503 jujur).
-    const secret = getSsoSessionSecret(this.config);
-    const signed = createSsoSessionCookie(
-      { sub: req.user.sub, uid: result.user.id, role: req.user.role, scope: req.user.scope },
-      secret
-    );
-    res.setHeader("Set-Cookie", `${SSO_COOKIE_NAME}=${encodeURIComponent(signed)}; ${ssoCookieFlags()}`);
+    this.issueSessionCookie(res, req.user, result.user.id);
+    return result;
+  }
+
+  /**
+   * BFF penukar sso-code (§5.2/§8): FE callback mengirim `code` + PKCE `verifier`
+   * + `state` sekali pakai. Token hasil exchange TIDAK dikembalikan ke browser —
+   * hanya cookie sesi H2 httpOnly. service_role DILARANG; anon key via env file VPS.
+   */
+  @Post("sso/exchange")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async ssoExchange(@Body() dto: SsoExchangeDto, @Res({ passthrough: true }) res: Response) {
+    const sso = await this.exchange.exchange({
+      code: dto.code,
+      codeVerifier: dto.codeVerifier,
+      state: dto.state
+    });
+    const result = await this.auth.ssoLogin(sso);
+    this.issueSessionCookie(res, sso, result.user.id);
     return result;
   }
 

@@ -25,6 +25,9 @@ export const envSchema = z.object({
   SUPABASE_URL: z.string().trim().default("https://api.nathara.ac.id"),
   SUPABASE_JWKS_URL: z.string().trim().min(1),
   SUPABASE_ISSUER: z.string().trim().min(1),
+  // anon/publishable key (file VPS via env) untuk tukar-code BFF PKCE.
+  // service_role DILARANG TOTAL; kosong = fail-closed di SsoExchangeService.
+  SUPABASE_ANON_KEY: emptyToUndefined(z.string().trim().min(1).optional()),
   SSO_JWKS_TTL_MS: z.coerce.number().int().positive().default(600000),
   SSO_CLOCK_SKEW_S: z.coerce.number().int().nonnegative().default(60),
   // H2 OPSI A: secret HMAC cookie sesi `simrs_sso` (file VPS via env, ≥32 char).

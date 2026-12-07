@@ -1,13 +1,14 @@
 /**
  * @file middleware.ts — ditulis ulang SSO (K13/H3).
- * Publik hanya: /, /login, /auth/callback, /403, /maintenance.
+ * Publik hanya: /, /login, /auth/callback, /403, /maintenance, /api/auth/*
+ * (initiate PKCE `/api/auth/login` WAJIB publik agar tidak loop redirect).
  * Selain itu butuh cookie sesi SSO (simrs_sso); role-routing lama (simrs_roles) DIHAPUS,
  * diganti cek klaim server-side. Portal pasien/signup NON-AKTIF -> redirect /login.
  */
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/", "/login", "/auth/callback", "/403", "/maintenance"];
+const PUBLIC_PATHS = ["/", "/login", "/auth/callback", "/403", "/maintenance", "/api/auth"];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));

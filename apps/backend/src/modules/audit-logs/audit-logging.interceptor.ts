@@ -11,11 +11,12 @@ import {
   ExecutionContext,
   CallHandler,
 } from '@nestjs/common';
+import { AuditAction, AuditModule, AuditStatus } from '@prisma/client';
+import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { Request, Response } from 'express';
+
 import { AuditService } from './audit.service';
-import { AuditModule, AuditAction, AuditStatus } from '@prisma/client';
 
 type RequestWithUser = Request & {
   user?: {
@@ -33,7 +34,7 @@ export class AuditLoggingInterceptor implements NestInterceptor {
     const req = context.switchToHttp().getRequest<RequestWithUser>();
     const res = context.switchToHttp().getResponse<Response>();
 
-    const { method, path, user, body } = req;
+    const { method, path } = req;
 
     console.log(`[AUDIT INTERCEPTOR] Request: ${method} ${path}`);
 
@@ -321,7 +322,12 @@ export class AuditLoggingInterceptor implements NestInterceptor {
   private sanitizeBody(body: any): any {
     if (!body) return undefined;
     const sanitized = { ...body };
-    const sensitiveFields = ['password', 'token', 'secret', 'apiKey'];
+    // [migrasi SSO] code/verifier sekali pakai = kredensial sementara: JANGAN masuk log/audit.
+    const sensitiveFields = [
+      'password', 'token', 'secret', 'apiKey',
+      'code', 'auth_code', 'codeVerifier', 'code_verifier',
+      'access_token', 'refresh_token', 'apikey'
+    ];
     sensitiveFields.forEach((field) => {
       if (field in sanitized) {
         sanitized[field] = '***REDACTED***';
