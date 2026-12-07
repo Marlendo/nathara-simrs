@@ -16,6 +16,7 @@ import { AbacGuard } from "./common/auth/abac.guard";
 import { AccessControlModule } from "./common/auth/access-control.module";
 import { MacGuard } from "./common/auth/mac.guard";
 import { validateEnv } from "./config/env.schema";
+import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AppointmentsModule } from "./modules/appointments/appointments.module";
 import { AuditLoggingInterceptor } from "./modules/audit-logs/audit-logging.interceptor";
 import { AuditLogsModule } from "./modules/audit-logs/audit-logs.module";
@@ -29,6 +30,7 @@ import { ClinicalOrdersModule } from "./modules/clinical-orders/clinical-orders.
 import { DepartmentsModule } from "./modules/departments/departments.module";
 import { DoctorsModule } from "./modules/doctors/doctors.module";
 import { EncryptionModule } from "./modules/encryption/encryption.module";
+import { EtlModule } from "./modules/etl/etl.module";
 import { FilesModule } from "./modules/files/files.module";
 import { GuarantorsModule } from "./modules/guarantors/guarantors.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -134,7 +136,10 @@ import { StorageModule } from "./shared/storage/storage.module";
     SupportExamsModule,
     QualityDashboardModule,
     ClinicalAccessModule,
-    NotificationsModule
+    NotificationsModule,
+    // [F8] ETL/data mart + dashboard 4 kelompok/analitik/status PACS (aditif).
+    EtlModule,
+    AnalyticsModule
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

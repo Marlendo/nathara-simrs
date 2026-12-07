@@ -1450,3 +1450,61 @@ model QualityIndicator {
 
   @@index([isActive])
 }
+
+// ─────────────────────────────────────────────────────────
+// [F8] ETL / DATA MART / ANALITIK KEPUTUSAN (tahap 12–14)
+// Aditif: tabel BARU, NOL edit tabel/migrasi applied, NOL backfill, NOL seed demo.
+// Mart = snapshot agregat yang DITULIS ETL dan DIBACA dashboard. Dashboard tidak
+// pernah query tabel operasional (bukti AC-2: mart kosong/gagal → 503 eksplisit).
+// ─────────────────────────────────────────────────────────
+
+/// [F8 / AC-1] Jejak satu eksekusi ETL: sumber, baris, gagal, durasi, status.
+/// `runKey` unik per (hari bisnis, pemicu) → retry idempoten, bukan duplikasi baris.
+model MartEtlRun {
+  id         String    @id @default(cuid())
+  runKey     String    @unique
+  trigger    String
+  status     String
+  attempt    Int       @default(1)
+  // Daftar tabel sumber (teks tetap, TANPA nilai data/rahasia).
+  sources    String
+  sourceRows Int       @default(0)
+  writtenRows Int      @default(0)
+  failedRows Int       @default(0)
+  durationMs Int       @default(0)
+  errorCode  String?
+  actorSub   String?
+  windowStart DateTime
+  windowEnd   DateTime
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  facts      MartDailyFact[]
+
+  @@index([status, finishedAt])
+  @@index([windowStart, windowEnd])
+}
+
+/// [F8 / AC-1, AC-2] Satu fakta agregat harian perRS/hari/kelompok/metrik/dimensi.
+/// `value` = angka NYATA hasil agregasi ETL; `unit` = COUNT | IDR | DEFINITION_COUNT.
+/// TIDAK ada kolom "indikator final" — indikator manajemen DITAHAN pemilik (AC-3).
+model MartDailyFact {
+  id           String   @id @default(cuid())
+  hospitalId   String
+  businessDate DateTime @db.Date
+  groupCode    String
+  metricCode   String
+  // "ALL" untuk agregat tanpa dimensi (NOL NULL → unique constraint tetap idempoten).
+  dimension    String   @default("ALL")
+  value        Decimal  @db.Decimal(18, 2)
+  unit         String
+  runId        String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  run MartEtlRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([hospitalId, businessDate, groupCode, metricCode, dimension])
+  @@index([groupCode, businessDate])
+  @@index([runId])
+  @@index([businessDate])
+}

@@ -11,10 +11,12 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BarChart3,
   BedDouble,
   Building2,
   Calendar,
   ClipboardList,
+  Database,
   FlaskConical,
   HeartPulse,
   LayoutDashboard,
@@ -92,6 +94,9 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
       { href: `${base}/reports/daily`, label: "Laporan", icon: ClipboardList },
       // [F7 / AC-2, AC-3] Dashboard Mutu + matriks peran klinis.
       { href: `${base}/quality`, label: "Dashboard Mutu", icon: Activity },
+      // [F8] Analitik keputusan (dari data mart) + observabilitas ETL.
+      { href: `${base}/analytics`, label: "Analitik & Keputusan", icon: BarChart3 },
+      { href: `${base}/etl`, label: "ETL / Data Mart", icon: Database },
       { href: `${base}/role-matrix`, label: "Matriks Peran", icon: Shield },
       { href: `${base}/settings`, label: "Profil Saya", icon: ICONS.settings }
     ];
