@@ -89,6 +89,14 @@ enum VisitStatus {
   CANCELLED
 }
 
+// [F1] Diskriminator 3 jalur layanan (tahap 3 workflow). SATU Visit = SATU jalur.
+// Nilai DITAHAN: pindah-jalur Rajal↔IGD↔Ranap tidak diimplementasikan di Fase 1.
+enum VisitJalur {
+  RAJAL
+  IGD
+  RANAP
+}
+
 enum MedicalRecordStatus {
   DRAFT
   IN_PROGRESS
@@ -221,6 +229,10 @@ enum AuditAction {
   MFA_DISABLE
   SESSION_REVOKE
   FORCE_LOGOUT
+  // [F1 / AC-R4] Audit hunian bed: masuk / pindah / keluar (actor + waktu + bed lama→baru).
+  BED_ASSIGN
+  BED_TRANSFER
+  BED_RELEASE
   OTHER
 }
 
@@ -269,6 +281,7 @@ model Hospital {
   users         User[]
   patients      Patient[]
   departments   Department[]
+  rooms         Room[]
   auditLogs     AuditLog[]
   backupRecords BackupRecord[]
   appointments  Appointment[]
@@ -553,6 +566,8 @@ model Visit {
   queueNumber   String?
   status        VisitStatus   @default(REGISTERED)
   priority      QueuePriority @default(NORMAL)
+  // [F1] Diskriminator jalur: WAJIB diisi untuk Visit baru oleh API (DTO → 400 bila hilang).
+  jalur         VisitJalur
   complaint     String?
   diagnosis     String?
   createdAt     DateTime      @default(now())
@@ -575,11 +590,130 @@ model Visit {
   invoice         BillingInvoice?
   laboratoryOrders LaboratoryOrder[]
   radiologyOrders  RadiologyOrder[]
+  // [F1] Relasi asesmen/triage/admisi + hunian (Opsi B: Master Bed penuh).
+  assessments     VisitAssessment[]
+  triages         EmergencyTriage[]
+  admission       InpatientAdmission?
+  occupancies     BedOccupancy[]
+  currentBeds     Bed[]             @relation("BedCurrentVisit")
 
   @@index([patientId])
   @@index([doctorId])
   @@index([hospitalId])
   @@index([departmentId])
+  @@index([jalur])
+}
+
+// ─────────────────────────────────────────────────────────
+// [F1] TIGA JALUR — asesmen/triage/admisi relasional (field klinis final DITAHAN)
+// ─────────────────────────────────────────────────────────
+
+/// [F1] Asesmen minimal per Visit (Rajal; IGD reuse struktur ini). Satu record per Visit.
+/// Isi klinis wajib / pemeriksa = DITAHAN (pemilik dokumen §8 celah 2) — hanya catatan umum.
+model VisitAssessment {
+  id         String   @id @default(cuid())
+  visitId    String   @unique
+  notes      String?
+  assessedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId])
+}
+
+/// [F1] Triage minimal per Visit IGD. Satu record per Visit IGD.
+/// Skala/isi triage final = DITAHAN; actionReferred = penanda "Tindakan IGD" rujukan ke Fase 3.
+model EmergencyTriage {
+  id             String   @id @default(cuid())
+  visitId        String   @unique
+  notes          String?
+  triagedAt      DateTime @default(now())
+  actionReferred Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId])
+}
+
+/// [F1] Admisi Ranap — terpisah dari tahap 2 (Pendaftaran). Satu record per Visit RANAP.
+/// careReferred = penanda "Perawatan" rujukan ke Fase 3; discharge/pulang = Fase 5 (DILARANG di sini).
+model InpatientAdmission {
+  id           String   @id @default(cuid())
+  visitId      String   @unique
+  admittedAt   DateTime @default(now())
+  reason       String?
+  careReferred Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId])
+}
+
+// ─────────────────────────────────────────────────────────
+// [F1 / AMANDEMEN OPSI B] Master Ruang/Bed PENUH + hunian atomik
+// ─────────────────────────────────────────────────────────
+
+/// [F1] Master Ruang/unit rawat inap. Kapasitas = TURUNAN (jumlah bed aktif), bukan field tersimpan.
+model Room {
+  id          String   @id @default(cuid())
+  code        String
+  name        String
+  description String?
+  hospitalId  String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  beds     Bed[]
+
+  @@unique([code, hospitalId])
+  @@index([hospitalId])
+}
+
+/// [F1] Master Bed. currentVisitId (unique) = hunian aktif: 1 bed ⇒ ≤1 pasien, 1 pasien ⇒ ≤1 bed.
+/// isActive=false = bed non-aktif (RUSAK/DIBERSIHKAN tidak diinventarisasi — DITAHAN fase-detail).
+model Bed {
+  id             String   @id @default(cuid())
+  code           String
+  roomId         String
+  isActive       Boolean  @default(true)
+  currentVisitId String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  room         Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  currentVisit Visit?         @relation("BedCurrentVisit", fields: [currentVisitId], references: [id], onDelete: SetNull)
+  occupancies  BedOccupancy[]
+
+  @@unique([code, roomId])
+  @@index([roomId])
+}
+
+/// [F1] Riwayat hunian: visit Ranap ↔ bed + rentang waktu. endedAt NULL = masih aktif.
+/// fromBedId = bed lama saat pindah (penanda audit bed lama→baru, bukan FK — catatan historis).
+model BedOccupancy {
+  id        String    @id @default(cuid())
+  bedId     String
+  visitId   String
+  fromBedId String?
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  bed   Bed   @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+
+  @@index([bedId])
+  @@index([visitId])
+  @@index([endedAt])
 }
 
 model MedicalRecord {

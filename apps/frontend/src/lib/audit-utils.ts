@@ -46,6 +46,9 @@ export const getActionLabel = (action: AuditAction): string => {
     [AuditAction.MFA_DISABLE]: 'Nonaktifkan MFA',
     [AuditAction.SESSION_REVOKE]: 'Cabut Sesi',
     [AuditAction.FORCE_LOGOUT]: 'Logout Paksa',
+    [AuditAction.BED_ASSIGN]: 'Masuk Hunian Bed',
+    [AuditAction.BED_TRANSFER]: 'Pindah Hunian Bed',
+    [AuditAction.BED_RELEASE]: 'Keluar Hunian Bed',
     [AuditAction.OTHER]: 'Lainnya',
   };
   return labels[action] || action;

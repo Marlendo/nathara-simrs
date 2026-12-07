@@ -12,8 +12,8 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 
 import { AppController } from "./app.controller";
-import { AccessControlModule } from "./common/auth/access-control.module";
 import { AbacGuard } from "./common/auth/abac.guard";
+import { AccessControlModule } from "./common/auth/access-control.module";
 import { MacGuard } from "./common/auth/mac.guard";
 import { validateEnv } from "./config/env.schema";
 import { AppointmentsModule } from "./modules/appointments/appointments.module";
@@ -21,6 +21,7 @@ import { AuditLoggingInterceptor } from "./modules/audit-logs/audit-logging.inte
 import { AuditLogsModule } from "./modules/audit-logs/audit-logs.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BackupModule } from "./modules/backup/backup.module";
+import { BedsModule } from "./modules/beds/beds.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { CaptchaModule } from "./modules/captcha/captcha.module";
 import { DepartmentsModule } from "./modules/departments/departments.module";
@@ -33,13 +34,16 @@ import { LaboratoryModule } from "./modules/laboratory/laboratory.module";
 import { MedicalRecordsModule } from "./modules/medical-records/medical-records.module";
 import { MedicinesModule } from "./modules/medicines/medicines.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
+import { OccupanciesModule } from "./modules/occupancies/occupancies.module";
+import { PathwaysModule } from "./modules/pathways/pathways.module";
 import { PatientsModule } from "./modules/patients/patients.module";
 import { PermissionsModule } from "./modules/permissions/permissions.module";
 import { PrescriptionsModule } from "./modules/prescriptions/prescriptions.module";
 import { QueuesModule } from "./modules/queues/queues.module";
-import { ReportsModule } from "./modules/reports/reports.module";
 import { RadiologyModule } from "./modules/radiology/radiology.module";
+import { ReportsModule } from "./modules/reports/reports.module";
 import { RolesModule } from "./modules/roles/roles.module";
+import { RoomsModule } from "./modules/rooms/rooms.module";
 import { SystemLoggingInterceptor } from "./modules/system-logs/system-logging.interceptor";
 import { SystemLogsModule } from "./modules/system-logs/system-logs.module";
 import { SystemSettingsModule } from "./modules/system-settings/system-settings.module";
@@ -99,6 +103,11 @@ import { StorageModule } from "./shared/storage/storage.module";
     AppointmentsModule,
     QueuesModule,
     VisitsModule,
+    // [F1 / Opsi B] 3 jalur + Master Ruang/Bed + hunian atomik (aditif).
+    PathwaysModule,
+    RoomsModule,
+    BedsModule,
+    OccupanciesModule,
     MedicalRecordsModule,
     PrescriptionsModule,
     MedicinesModule,

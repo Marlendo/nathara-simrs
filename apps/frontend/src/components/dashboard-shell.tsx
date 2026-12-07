@@ -8,12 +8,10 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BedDouble,
   Building2,
   Calendar,
   ClipboardList,
@@ -30,13 +28,16 @@ import {
   Wallet,
   type LucideIcon
 } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 
+import { AppSidebar } from "@/components/app-sidebar";
+import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { AppSidebar } from "@/components/app-sidebar";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { clearAuthSession } from "@/lib/auth-session";
 import { authStore } from "@/lib/auth-store";
 import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
@@ -82,6 +83,9 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
   if (prefix === "/hospital-admin") {
     return [
       ...items,
+      { href: `${base}/visits`, label: "Kunjungan (3 Jalur)", icon: ICONS.patients },
+      { href: `${base}/rooms`, label: "Ruang & Bed", icon: BedDouble },
+      { href: `${base}/occupancy`, label: "Penempatan", icon: ClipboardList },
       { href: `${base}/staff`, label: "Pengguna", icon: ICONS.users },
       { href: `${base}/departments`, label: "Departemen", icon: ICONS.departments },
       { href: `${base}/reports/daily`, label: "Laporan", icon: ClipboardList },
