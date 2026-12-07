@@ -268,6 +268,8 @@ enum AuditAction {
   CONSULTATION_REQUEST
   CONSULTATION_RESPOND
   MEDICAL_ACTION_EXECUTE
+  // [F4 / AC-2] Jejak verifikasi hasil radiologi (pola sama dengan LAB_RESULT_VERIFY).
+  RADIOLOGY_RESULT_VERIFY
   OTHER
 }
 
@@ -937,21 +939,27 @@ model RadiologyOrder {
 }
 
 model RadiologyResult {
-  id          String   @id @default(cuid())
+  id          String          @id @default(cuid())
   description String?
   impression  String?
   expertise   String?
-  imageUrls   String[] @default([])
+  imageUrls   String[]        @default([])
   filePath    String?
-  resultedAt  DateTime @default(now())
+  // [F4 / AC-2] Rantai Input→Validasi→Tersedia. Reuse enum LabResultStatus
+  // (roadmap Fase 4 IN-2 memperbolehkan reuse enum Lab untuk radio).
+  status      LabResultStatus @default(PENDING)
+  resultedAt  DateTime        @default(now())
   verifiedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  // [F4 / AC-1] Siapa yang memvalidasi — identitas SSO (localUserId bila ada).
+  verifiedById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   orderId String
   order   RadiologyOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
+  @@index([status])
 }
 
 // ─────────────────────────────────────────────────────────

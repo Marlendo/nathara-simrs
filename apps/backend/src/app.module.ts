@@ -44,6 +44,7 @@ import { PrescriptionsModule } from "./modules/prescriptions/prescriptions.modul
 import { QueuesModule } from "./modules/queues/queues.module";
 import { RadiologyModule } from "./modules/radiology/radiology.module";
 import { ReportsModule } from "./modules/reports/reports.module";
+import { ResultValidationModule } from "./modules/result-validation/result-validation.module";
 import { RolesModule } from "./modules/roles/roles.module";
 import { RoomsModule } from "./modules/rooms/rooms.module";
 import { SystemLoggingInterceptor } from "./modules/system-logs/system-logging.interceptor";
@@ -121,6 +122,8 @@ import { StorageModule } from "./shared/storage/storage.module";
     GuarantorsModule,
     // [F3] Order bersama + Konsultasi/Tindakan (M6) — wiring aditif, guard tidak diubah.
     ClinicalOrdersModule,
+    // [F4] Validasi hasil (M10) — endpoint baru pakai SupabaseSsoGuard kanonis.
+    ResultValidationModule,
     NotificationsModule
   ],
   providers: [

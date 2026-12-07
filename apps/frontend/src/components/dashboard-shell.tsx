@@ -108,6 +108,8 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
     const staffNav: NavItem[] = [...items];
     // [F3 / AC-1] Satu layar order bersama untuk Lab/Radio/Konsultasi/Tindakan.
     staffNav.push({ href: `${base}/orders`, label: "Order Bersama", icon: ClipboardList });
+    // [F4 / AC-1..4] Validasi hasil Lab/Radio — rantai Input→Validasi→Tersedia.
+    staffNav.push({ href: `${base}/results/validation`, label: "Validasi Hasil", icon: ClipboardList });
     if (roleKeys.some((r) => ["RECEPTIONIST", "staff"].includes(r))) {
       staffNav.push(
         { href: `${base}/registration`, label: "Registration", icon: ICONS.patients },

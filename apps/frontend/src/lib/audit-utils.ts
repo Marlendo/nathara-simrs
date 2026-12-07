@@ -54,6 +54,8 @@ export const getActionLabel = (action: AuditAction): string => {
     [AuditAction.CONSULTATION_REQUEST]: 'Permintaan Konsultasi',
     [AuditAction.CONSULTATION_RESPOND]: 'Jawaban Konsultasi',
     [AuditAction.MEDICAL_ACTION_EXECUTE]: 'Tindakan Medis',
+    // [F4] Label audit validasi hasil radiologi.
+    [AuditAction.RADIOLOGY_RESULT_VERIFY]: 'Verifikasi Hasil Radiologi',
     [AuditAction.OTHER]: 'Lainnya',
   };
   return labels[action] || action;
