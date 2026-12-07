@@ -7,6 +7,11 @@
  *   (TANPA aud) + upsert + cookie sesi H2 → 302 ke `safeNext()`.
  *   Cookie flow sekali pakai dihapus di semua cabang. Refresh token TIDAK ke browser.
  *   NOL `access_token` dari `window.location.hash`, NOL form kredensial.
+ *
+ *   DEV-SIMRS-0009: `clearFlowCookies()` memakai `ResponseCookies.replace()` yang
+ *   MENGHAPUS seluruh header Set-Cookie. Cookie sesi WAJIB ditaruh SESUDAH pembersihan.
+ *   State juga diklaim sekali pakai di proses ini agar callback replay tidak menukar
+ *   ulang `code` (code edge sekali pakai).
  */
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -22,6 +27,27 @@ import {
 } from "@/lib/sso/flow";
 
 export const dynamic = "force-dynamic";
+
+/** Nama cookie sesi — identik dengan `SSO_COOKIE_NAME` di backend (tanpa import lintas app). */
+const SSO_SESSION_COOKIE = "simrs_sso";
+
+/**
+ * Klaim `state` sekali pakai sebelum fetch. Double-submit/replay callback tidak
+ * boleh memakai `code` yang sama dua kali (edge menolak code sekali pakai).
+ * TTL pendek hanya untuk menutup race konkuren; cookie flow tetap otoritas utama.
+ */
+const claimedStates = new Map<string, number>();
+const CLAIM_TTL_MS = 60_000;
+
+function claimState(state: string): boolean {
+  const now = Date.now();
+  for (const [key, at] of claimedStates) {
+    if (now - at > CLAIM_TTL_MS) claimedStates.delete(key);
+  }
+  if (claimedStates.has(state)) return false;
+  claimedStates.set(state, now);
+  return true;
+}
 
 function failure(error: string): NextResponse {
   const response = NextResponse.redirect(loginFailureUrl(error), 302);
@@ -50,6 +76,15 @@ export async function GET(request: NextRequest) {
     next = "/dashboard";
   }
 
+  if (!claimState(returnedState)) {
+    // Replay: sesi sudah terbit → lanjutkan tanpa exchange kedua. Tanpa sesi,
+    // gagal tertutup sebagai state mismatch (harus initiate ulang dari /login).
+    if (request.cookies.get(SSO_SESSION_COOKIE)?.value?.startsWith("v1.")) {
+      return NextResponse.redirect(loginSuccessUrl(next), 302);
+    }
+    return failure("sso-state");
+  }
+
   try {
     const exchange = await fetch(exchangeEndpoint(), {
       method: "POST",
@@ -73,10 +108,12 @@ export async function GET(request: NextRequest) {
     }
 
     const response = NextResponse.redirect(loginSuccessUrl(next), 302);
-    // Cookie sesi H2 ditandatangani backend (httpOnly) — diteruskan apa adanya.
+    // PENTING (0009): Next.js ResponseCookies.replace() saat clearFlowCookies()
+    // MENGHAPUS semua header Set-Cookie — termasuk cookie sesi. Bersihkan DULU,
+    // baru sertakan cookie sesi signed backend (httpOnly) apa adanya.
+    clearFlowCookies(response);
     const sessionCookie = exchange.headers.get("set-cookie");
     if (sessionCookie) response.headers.append("set-cookie", sessionCookie);
-    clearFlowCookies(response);
     return response;
   } catch {
     return failure("sso-failed");
