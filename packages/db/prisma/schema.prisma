@@ -151,6 +151,9 @@ enum ClinicalOrderType {
   RADIOLOGY
   CONSULTATION
   MEDICAL_ACTION
+  // [F7 / M9] "Pemeriksaan Lainnya" ekstensibel: tipe BARU tanpa enum/kode per kategori.
+  // Kategori (fisioterapi/gizi/bank darah/dll.) = baris katalog, DITAHAN lingkup pemilik.
+  OTHER_SUPPORT
 }
 
 /// [F3] Status bersama — sengaja identik nilai dengan LabOrderStatus/RadiologyOrderStatus
@@ -342,6 +345,8 @@ model Hospital {
   queueEntries  QueueEntry[]
   // [F3] Katalog tindakan medis minimal per RS (tenansi teknis, bukan tarif).
   medicalActionCatalogs MedicalActionCatalog[]
+  // [F7 / M9] Katalog penunjang ekstensibel (kategori = data, bukan enum per tipe).
+  supportExamCatalogs   SupportExamCatalog[]
 }
 
 model Department {
@@ -685,6 +690,8 @@ model Visit {
   clinicalOrders          ClinicalOrder[]
   consultations           Consultation[]
   medicalActionExecutions MedicalActionExecution[]
+  // [F7 / M9] Order penunjang "Lainnya" — sama polanya, kategori ekstensibel.
+  supportExamOrders       SupportExamOrder[]
   // [F1] Relasi asesmen/triage/admisi + hunian (Opsi B: Master Bed penuh).
   assessments     VisitAssessment[]
   triages         EmergencyTriage[]
@@ -1065,6 +1072,8 @@ model ClinicalOrder {
   radiologyOrder         RadiologyOrder?         @relation(fields: [radiologyOrderId], references: [id], onDelete: SetNull)
   consultation           Consultation?
   medicalActionExecution MedicalActionExecution?
+  // [F7 / M9] Satu order "Lainnya" = satu ClinicalOrder + satu entitas hasil generik.
+  supportExamOrder       SupportExamOrder?
 
   @@index([visitId])
   @@index([doctorId])
@@ -1367,4 +1376,77 @@ model DatabaseBackup {
 
   @@index([createdAt])
   @@index([status])
+}
+
+// ─────────────────────────────────────────────────────────
+// [F7] M9 PENUNJANG LAINNYA + DASHBOARD MUTU (tahap 7 & 13) — aditif
+// ─────────────────────────────────────────────────────────
+
+/// [F7 / AC-1] Katalog penunjang "Lainnya" — EKSTENSIBEL: kategori adalah teks bebas
+/// (bukan enum), sehingga tipe baru = baris katalog baru, TANPA deploy kode baru.
+/// Lingkup awal (fisioterapi? gizi? bank darah?) = DITAHAN pemilik dokumen (§8 celah 16).
+/// Tarif DITAHAN — sengaja TIDAK ada field harga di sini.
+model SupportExamCatalog {
+  id          String   @id @default(cuid())
+  code        String
+  name        String
+  category    String
+  description String?
+  hospitalId  String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  hospital Hospital            @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  orders   SupportExamOrder[]
+
+  @@unique([code, hospitalId])
+  @@index([hospitalId])
+  @@index([category])
+}
+
+/// [F7 / AC-1] Order + hasil penunjang generik: memakai ClinicalOrder yang SAMA dengan
+/// Lab/Radio (F3), serta rantai status Input→Validasi→Tersedia yang SAMA dengan F4.
+/// `status` reuse LabResultStatus (seperti RadiologyResult di F4) — bukan enum klinis baru.
+/// `resultFileUrl` = objek R2 produksi generik, BUKAN PACS (PACS DITAHAN Fase 8).
+model SupportExamOrder {
+  id              String          @id @default(cuid())
+  clinicalOrderId String?         @unique
+  visitId         String
+  catalogId       String
+  status          LabResultStatus @default(PENDING)
+  resultText      String?
+  resultFileUrl   String?
+  resultedAt      DateTime?
+  verifiedAt      DateTime?
+  // [F4 pola] Identitas SSO kanonis yang memvalidasi — bukan akun lokal.
+  verifiedBySub   String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  clinicalOrder ClinicalOrder?     @relation(fields: [clinicalOrderId], references: [id], onDelete: SetNull)
+  visit         Visit              @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  catalog       SupportExamCatalog @relation(fields: [catalogId], references: [id], onDelete: Restrict)
+
+  @@index([visitId])
+  @@index([catalogId])
+  @@index([status])
+}
+
+/// [F7 / AC-2] Kerangka indikator mutu — DEFINISI SAJA, TANPA angka/nilai tersimpan.
+/// Daftar indikator = DITAHAN pemilik/komite mutu (§8 celah 15). Baris dengan
+/// `isActive=false` = belum disetujui pemilik → dashboard menampilkan pesan eksplisit,
+/// BUKAN angka karangan. Tidak ada seed demo.
+model QualityIndicator {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  name       String
+  category   String?
+  definition String?
+  source     String?
+  isActive   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isActive])
 }

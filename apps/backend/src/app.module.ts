@@ -24,6 +24,7 @@ import { BackupModule } from "./modules/backup/backup.module";
 import { BedsModule } from "./modules/beds/beds.module";
 import { BillingModule } from "./modules/billing/billing.module";
 import { CaptchaModule } from "./modules/captcha/captcha.module";
+import { ClinicalAccessModule } from "./modules/clinical-access/clinical-access.module";
 import { ClinicalOrdersModule } from "./modules/clinical-orders/clinical-orders.module";
 import { DepartmentsModule } from "./modules/departments/departments.module";
 import { DoctorsModule } from "./modules/doctors/doctors.module";
@@ -41,12 +42,14 @@ import { PathwaysModule } from "./modules/pathways/pathways.module";
 import { PatientsModule } from "./modules/patients/patients.module";
 import { PermissionsModule } from "./modules/permissions/permissions.module";
 import { PrescriptionsModule } from "./modules/prescriptions/prescriptions.module";
+import { QualityDashboardModule } from "./modules/quality-dashboard/quality-dashboard.module";
 import { QueuesModule } from "./modules/queues/queues.module";
 import { RadiologyModule } from "./modules/radiology/radiology.module";
 import { ReportsModule } from "./modules/reports/reports.module";
 import { ResultValidationModule } from "./modules/result-validation/result-validation.module";
 import { RolesModule } from "./modules/roles/roles.module";
 import { RoomsModule } from "./modules/rooms/rooms.module";
+import { SupportExamsModule } from "./modules/support-exams/support-exams.module";
 import { SystemLoggingInterceptor } from "./modules/system-logs/system-logging.interceptor";
 import { SystemLogsModule } from "./modules/system-logs/system-logs.module";
 import { SystemSettingsModule } from "./modules/system-settings/system-settings.module";
@@ -127,6 +130,10 @@ import { StorageModule } from "./shared/storage/storage.module";
     ResultValidationModule,
     // [F5] Penutupan kunjungan — endpoint baru pakai SupabaseSsoGuard kanonis.
     VisitClosureModule,
+    // [F7] M9 penunjang 'Lainnya' + dashboard Mutu + matriks peran (aditif).
+    SupportExamsModule,
+    QualityDashboardModule,
+    ClinicalAccessModule,
     NotificationsModule
   ],
   providers: [

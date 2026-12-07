@@ -90,6 +90,9 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
       // [F2 / AC-1] Master Penjamin (admin RS).
       { href: `${base}/guarantors`, label: "Penjamin", icon: Shield },
       { href: `${base}/reports/daily`, label: "Laporan", icon: ClipboardList },
+      // [F7 / AC-2, AC-3] Dashboard Mutu + matriks peran klinis.
+      { href: `${base}/quality`, label: "Dashboard Mutu", icon: Activity },
+      { href: `${base}/role-matrix`, label: "Matriks Peran", icon: Shield },
       { href: `${base}/settings`, label: "Profil Saya", icon: ICONS.settings }
     ];
   }
@@ -109,6 +112,8 @@ export function getNavItems(prefix: string, roleKeys: string[]): NavItem[] {
     staffNav.push({ href: `${base}/orders`, label: "Order Bersama", icon: ClipboardList });
     // [F4 / AC-1..4] Validasi hasil Lab/Radio — rantai Input→Validasi→Tersedia.
     staffNav.push({ href: `${base}/results/validation`, label: "Validasi Hasil", icon: ClipboardList });
+    // [F7 / AC-1] M9 penunjang "Lainnya" — kategori ekstensibel tanpa kode baru.
+    staffNav.push({ href: `${base}/other-support`, label: "Penunjang Lainnya", icon: FlaskConical });
     if (roleKeys.some((r) => ["RECEPTIONIST", "staff"].includes(r))) {
       staffNav.push(
         { href: `${base}/registration`, label: "Registration", icon: ICONS.patients },
