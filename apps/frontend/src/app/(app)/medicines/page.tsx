@@ -1,36 +1,40 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/medicines/page.tsx
- * @description Legacy: katalog obat.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Katalog obat — modul percontohan adopsi DataTable + FormField (FASE 5).
+ * @see plan/sa_simrs_0008_audit_ui.md §9 DoD: 2 modul percontohan tanpa ubah route/API/SSO.
+ *
+ * Perubahan hanya lapis presentasi: tabel manual → DataTable shared, FormField manual →
+ * shared FormField, label/toast Bahasa Indonesia. Query/mutasi tetap memanggil API existing.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { FormField } from "@/components/shared/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createMedicine, deleteMedicine, getApiErrorMessage, listMedicines } from "@/lib/simrs-api";
+import type { Medicine } from "@/lib/types";
 
 const medicineSchema = z.object({
   sku: z.string().min(2, "SKU wajib diisi"),
   name: z.string().min(2, "Nama wajib diisi"),
   unit: z.string().optional(),
-  stock: z.coerce.number().int().min(0),
-  price: z.coerce.number().int().min(0)
+  stock: z.coerce.number().int().min(0, "Stok tidak boleh negatif"),
+  price: z.coerce.number().int().min(0, "Harga tidak boleh negatif")
 });
 
 type MedicineFormValues = z.infer<typeof medicineSchema>;
@@ -52,7 +56,7 @@ export default function MedicinesPage() {
   const create = useMutation({
     mutationFn: createMedicine,
     onSuccess: async () => {
-      toast.success("Medicine added");
+      toast.success("Obat berhasil ditambahkan");
       form.reset({ sku: "", name: "", unit: "tablet", stock: 0, price: 0 });
       await qc.invalidateQueries({ queryKey: ["medicines"] });
     },
@@ -62,15 +66,38 @@ export default function MedicinesPage() {
   const remove = useMutation({
     mutationFn: deleteMedicine,
     onSuccess: async () => {
-      toast.success("Medicine deleted");
+      toast.success("Obat berhasil dihapus");
       await qc.invalidateQueries({ queryKey: ["medicines"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const columns = useMemo<DataTableColumn<Medicine>[]>(
+    () => [
+      { id: "sku", header: "SKU", cell: (row) => <span className="font-mono text-xs">{row.sku}</span> },
+      { id: "name", header: "Nama", cell: (row) => <span className="font-medium">{row.name}</span> },
+      { id: "unit", header: "Satuan", cell: (row) => row.unit },
+      {
+        id: "stock",
+        header: "Stok",
+        value: (row) => row.stock,
+        cell: (row) => (
+          <Badge variant={row.stock > 0 ? "success" : "danger"}>{row.stock}</Badge>
+        )
+      },
+      {
+        id: "price",
+        header: "Harga",
+        value: (row) => row.price,
+        cell: (row) => `Rp ${row.price.toLocaleString("id-ID")}`
+      }
+    ],
+    []
+  );
+
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Medicines / Pharmacy" description="Stok dan harga obat" />
+      <PageHeader title="Obat dan Farmasi" description="Stok dan harga obat" />
 
       <Card>
         <CardHeader>
@@ -78,74 +105,31 @@ export default function MedicinesPage() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form className="grid gap-4 md:grid-cols-5" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
-              <FormField
-                control={form.control}
-                name="sku"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>SKU</FormLabel>
-                    <FormControl>
-                      <Input id="sku" {...field} placeholder="MED003" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+            <form
+              className="grid gap-4 md:grid-cols-5"
+              onSubmit={form.handleSubmit((values) => create.mutate(values))}
+            >
+              <FormField control={form.control} label="SKU" name="sku" required>
+                {(field) => <Input {...field} id="sku" placeholder="MED003" />}
+              </FormField>
+              <FormField control={form.control} label="Nama obat" name="name" required>
+                {(field) => <Input {...field} id="name" placeholder="Nama obat" />}
+              </FormField>
+              <FormField control={form.control} label="Satuan" name="unit">
+                {(field) => (
+                  <Input {...field} value={field.value ?? ""} id="unit" placeholder="tablet" />
                 )}
-              />
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>Name</FormLabel>
-                    <FormControl>
-                      <Input id="name" {...field} placeholder="Nama obat" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="unit"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Unit</FormLabel>
-                    <FormControl>
-                      <Input id="unit" {...field} value={field.value ?? ""} placeholder="tablet" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="stock"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Stock</FormLabel>
-                    <FormControl>
-                      <Input id="stock" type="number" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="price"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Price</FormLabel>
-                    <FormControl>
-                      <Input id="price" type="number" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              </FormField>
+              <FormField control={form.control} label="Stok" name="stock" required>
+                {(field) => <Input {...field} id="stock" type="number" />}
+              </FormField>
+              <FormField control={form.control} label="Harga" name="price" required>
+                {(field) => <Input {...field} id="price" type="number" />}
+              </FormField>
               <div className="md:col-span-5">
-                <Button type="submit" disabled={create.isPending}>{create.isPending ? "Saving..." : "Save medicine"}</Button>
+                <Button disabled={create.isPending} type="submit">
+                  {create.isPending ? "Menyimpan…" : "Simpan obat"}
+                </Button>
               </div>
             </form>
           </Form>
@@ -155,44 +139,40 @@ export default function MedicinesPage() {
       <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search medicines..." />
-            <Button variant="secondary" onClick={() => medicines.refetch()} disabled={medicines.isFetching}>Search</Button>
+            <Input
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Cari obat…"
+              value={q}
+            />
+            <Button
+              disabled={medicines.isFetching}
+              onClick={() => medicines.refetch()}
+              variant="secondary"
+            >
+              Cari
+            </Button>
           </div>
 
-          {medicines.isLoading ? <LoadingBlock label="Loading medicines..." /> : null}
-          {medicines.isError ? <ErrorBlock message="Failed to load medicines" onRetry={() => medicines.refetch()} /> : null}
-
-          {medicines.data ? (
-            <div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead>Stock</TableHead>
-                    <TableHead>Price</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(medicines.data.data ?? []).map((medicine) => (
-                    <TableRow key={medicine.id}>
-                      <TableCell className="font-mono text-xs">{medicine.sku}</TableCell>
-                      <TableCell className="font-medium">{medicine.name}</TableCell>
-                      <TableCell>{medicine.unit}</TableCell>
-                      <TableCell><Badge variant={medicine.stock > 0 ? "success" : "danger"}>{medicine.stock}</Badge></TableCell>
-                      <TableCell>Rp {medicine.price.toLocaleString("id-ID")}</TableCell>
-                      <TableCell className="text-right">
-                        <Button size="sm" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(medicine.id)}>Delete</Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {medicines.data.data.length === 0 ? <EmptyBlock message="No medicines found" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={medicines.data?.data ?? []}
+            emptyMessage="Belum ada obat yang tercatat."
+            error={medicines.isError ? getApiErrorMessage(medicines.error) : null}
+            getRowId={(row) => row.id}
+            loading={medicines.isLoading}
+            onRetry={() => { void medicines.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(row.id)}
+                size="sm"
+                variant="destructive"
+              >
+                Hapus
+              </Button>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
     </div>

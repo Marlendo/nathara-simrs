@@ -1,32 +1,36 @@
 "use client";
 
-
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(app)/doctors/page.tsx
- * @description Legacy: daftar dokter.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description Master data dokter — modul percontohan adopsi DataTable + FormField (FASE 5).
+ * @see plan/sa_simrs_0008_audit_ui.md §9 DoD: 2 modul percontohan tanpa ubah route/API/SSO.
+ *
+ * Perubahan hanya lapis presentasi: tabel manual → DataTable shared, FormField manual →
+ * shared FormField, label/toast Bahasa Indonesia. Query/mutasi tetap memanggil API existing.
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { FormField } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/state-block";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { createDoctor, deleteDoctor, getApiErrorMessage, listDoctors } from "@/lib/simrs-api";
+import type { Doctor } from "@/lib/types";
 
 const doctorSchema = z.object({
-  code: z.string().min(2, "Code is required"),
-  name: z.string().min(2, "Name is required"),
+  code: z.string().min(2, "Kode wajib diisi"),
+  name: z.string().min(2, "Nama wajib diisi"),
   specialty: z.string().optional(),
   phone: z.string().optional()
 });
@@ -50,7 +54,7 @@ export default function DoctorsPage() {
   const create = useMutation({
     mutationFn: createDoctor,
     onSuccess: async () => {
-      toast.success("Doctor created");
+      toast.success("Dokter berhasil ditambahkan");
       form.reset();
       await qc.invalidateQueries({ queryKey: ["doctors"] });
     },
@@ -60,15 +64,25 @@ export default function DoctorsPage() {
   const remove = useMutation({
     mutationFn: deleteDoctor,
     onSuccess: async () => {
-      toast.success("Doctor deleted");
+      toast.success("Dokter berhasil dihapus");
       await qc.invalidateQueries({ queryKey: ["doctors"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const columns = useMemo<DataTableColumn<Doctor>[]>(
+    () => [
+      { id: "code", header: "Kode", cell: (row) => <span className="font-mono text-xs">{row.code}</span> },
+      { id: "name", header: "Nama", cell: (row) => <span className="font-medium">{row.name}</span> },
+      { id: "specialty", header: "Spesialisasi", cell: (row) => row.specialty || "-" },
+      { id: "phone", header: "Telepon", cell: (row) => row.phone || "-" }
+    ],
+    []
+  );
+
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Doctors" description="Master data daftar dokter" />
+      <PageHeader title="Dokter" description="Kelola master data dokter" />
 
       <Card>
         <CardHeader>
@@ -76,61 +90,40 @@ export default function DoctorsPage() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form className="grid gap-4 md:grid-cols-2" onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+            <form
+              className="grid gap-4 md:grid-cols-2"
+              onSubmit={form.handleSubmit((values) => create.mutate(values))}
+            >
               <FormField
                 control={form.control}
+                label="Kode dokter"
                 name="code"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Code</FormLabel>
-                    <FormControl>
-                      <Input id="code" {...field} placeholder="DR003" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                required
+              >
+                {(field) => <Input {...field} id="code" placeholder="DR003" />}
+              </FormField>
               <FormField
                 control={form.control}
+                label="Nama dokter"
                 name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Name</FormLabel>
-                    <FormControl>
-                      <Input id="name" {...field} placeholder="Dr. Nama" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+                required
+              >
+                {(field) => <Input {...field} id="name" placeholder="Dr. Nama" />}
+              </FormField>
+              <FormField control={form.control} label="Spesialisasi" name="specialty">
+                {(field) => (
+                  <Input {...field} value={field.value ?? ""} id="specialty" placeholder="Spesialis" />
                 )}
-              />
-              <FormField
-                control={form.control}
-                name="specialty"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Specialty</FormLabel>
-                    <FormControl>
-                      <Input id="specialty" {...field} value={field.value ?? ""} placeholder="Spesialis" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
+              </FormField>
+              <FormField control={form.control} label="Telepon" name="phone">
+                {(field) => (
+                  <Input {...field} value={field.value ?? ""} id="phone" placeholder="08xxxxxxxxxx" />
                 )}
-              />
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Phone</FormLabel>
-                    <FormControl>
-                      <Input id="phone" {...field} value={field.value ?? ""} placeholder="08xxxxxxxxxx" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              </FormField>
               <div className="md:col-span-2">
-                <Button type="submit" disabled={create.isPending}>{create.isPending ? "Saving..." : "Save doctor"}</Button>
+                <Button disabled={create.isPending} type="submit">
+                  {create.isPending ? "Menyimpan…" : "Simpan dokter"}
+                </Button>
               </div>
             </form>
           </Form>
@@ -140,45 +133,40 @@ export default function DoctorsPage() {
       <Card>
         <CardContent className="space-y-4 pt-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search doctor..." />
-            <Button variant="secondary" onClick={() => doctors.refetch()} disabled={doctors.isFetching}>Search</Button>
+            <Input
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Cari dokter…"
+              value={q}
+            />
+            <Button
+              disabled={doctors.isFetching}
+              onClick={() => doctors.refetch()}
+              variant="secondary"
+            >
+              Cari
+            </Button>
           </div>
 
-          {doctors.isLoading ? <LoadingBlock label="Loading doctors..." /> : null}
-          {doctors.isError ? <ErrorBlock message="Failed to load doctors" onRetry={() => doctors.refetch()} /> : null}
-
-          {doctors.data ? (
-            <div>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Code</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Specialty</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(doctors.data.data ?? []).map((doctor) => (
-                    <TableRow key={doctor.id}>
-                      <TableCell className="font-mono text-xs">{doctor.code}</TableCell>
-                      <TableCell className="font-medium">{doctor.name}</TableCell>
-                      <TableCell>{doctor.specialty || "-"}</TableCell>
-                      <TableCell>{doctor.phone || "-"}</TableCell>
-                      <TableCell className="text-right">
-                        <Button variant="destructive" size="sm" onClick={() => remove.mutate(doctor.id)} disabled={remove.isPending}>
-                          Delete
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {doctors.data.data.length === 0 ? <EmptyBlock message="No doctors found" /> : null}
-            </div>
-          ) : null}
+          <DataTable
+            columns={columns}
+            data={doctors.data?.data ?? []}
+            emptyMessage="Belum ada dokter yang tercatat."
+            error={doctors.isError ? getApiErrorMessage(doctors.error) : null}
+            getRowId={(row) => row.id}
+            loading={doctors.isLoading}
+            onRetry={() => { void doctors.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(row.id)}
+                size="sm"
+                variant="destructive"
+              >
+                Hapus
+              </Button>
+            )}
+            searchable={false}
+          />
         </CardContent>
       </Card>
     </div>
