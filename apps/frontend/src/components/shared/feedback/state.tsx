@@ -50,15 +50,16 @@ export function EmptyState({
 export function ErrorState({
   message = "Data gagal dimuat.",
   onRetry,
-  className
-}: StateProps & { message?: string; onRetry?: () => void }) {
+  className,
+  title = "Terjadi kesalahan"
+}: StateProps & { message?: string; onRetry?: () => void; title?: string }) {
   return (
     <div
       className={cn(frame, "bg-destructive/5", className)}
       role="alert"
     >
       <AlertTriangle className="size-5 text-destructive" aria-hidden="true" />
-      <p className="font-medium text-destructive">Terjadi kesalahan</p>
+      <p className="font-medium text-destructive">{title}</p>
       <p className="max-w-md text-xs">{message}</p>
       {onRetry ? (
         <Button className="mt-1" size="sm" variant="outline" onClick={onRetry}>

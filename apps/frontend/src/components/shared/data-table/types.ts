@@ -28,6 +28,8 @@ export type DataTableProps<T> = {
   getRowId: (row: T) => string;
   loading?: boolean;
   error?: string | null;
+  /** Judul error khusus (mis. pesan 429 jujur); default "Terjadi kesalahan". */
+  errorTitle?: string;
   onRetry?: () => void;
   emptyMessage?: string;
   searchable?: boolean;

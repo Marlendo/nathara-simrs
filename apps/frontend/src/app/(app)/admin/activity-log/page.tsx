@@ -24,10 +24,13 @@ import { AuditLogTable } from '@/components/audit/audit-table';
 import { AuditPagination } from '@/components/audit/audit-pagination';
 import { EmptyAuditState } from '@/components/audit/audit-skeleton';
 import { auditApi } from '@/lib/audit-api';
+import { queryRetryDelay, shouldRetryQuery } from '@/lib/query-retry';
 
 export default function ActivityLogPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  // Debounce ketikan sebelum masuk query key — cegah auto-fetch tiap karakter (429).
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [selectedAction, setSelectedAction] = useState<AuditAction>();
   const [selectedModule, setSelectedModule] = useState<AuditModule>();
@@ -59,13 +62,22 @@ export default function ActivityLogPage() {
         startDate,
         endDate,
       ),
+    retry: shouldRetryQuery,
+    retryDelay: queryRetryDelay,
   });
 
   const { data: statsData, isLoading: isLoadingStats } = useQuery({
     queryKey: ['audit-stats'],
     queryFn: () => auditApi.getStats(),
     refetchInterval: 30000,
+    retry: shouldRetryQuery,
+    retryDelay: queryRetryDelay,
   });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const handleRefresh = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['audit-logs'] });
@@ -131,7 +143,7 @@ export default function ActivityLogPage() {
             onExportExcel={handleExportExcel}
             onExportPDF={handleExportPDF}
             onModuleChange={setSelectedModule}
-            onSearchChange={setSearch}
+            onSearchChange={setSearchInput}
             onStatusChange={setSelectedStatus}
           />
         </CardContent>

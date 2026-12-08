@@ -28,6 +28,13 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getLegacyBillingStatus } from "@/lib/f6-api";
 import { guarantorLabel } from "@/lib/guarantors-api";
+import {
+  isRateLimitError,
+  queryRetryDelay,
+  RATE_LIMIT_HINT,
+  RATE_LIMIT_MESSAGE,
+  shouldRetryQuery
+} from "@/lib/query-retry";
 import { createInvoice, getApiErrorMessage, listBilling, listVisits, markInvoicePaid } from "@/lib/simrs-api";
 import type { BillingInvoice } from "@/lib/types";
 
@@ -41,24 +48,46 @@ const invoiceSchema = z.object({
 type InvoiceFormValues = z.infer<typeof invoiceSchema>;
 
 export default function BillingPage() {
+  // `searchInput` = nilai ketikan; `q` = nilai yang benar-benar dipakai query.
+  // Pemisahan ini menghentikan auto-fetch tiap karakter (penyebab 429).
+  const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
   const qc = useQueryClient();
 
   const invoices = useQuery({
     queryKey: ["billing", q],
-    queryFn: () => listBilling({ page: 1, limit: 100, q: q || undefined })
+    queryFn: () => listBilling({ page: 1, limit: 100, q: q || undefined }),
+    retry: shouldRetryQuery,
+    retryDelay: queryRetryDelay,
+    staleTime: 30_000
   });
 
   const visits = useQuery({
     queryKey: ["billing", "visit-options"],
-    queryFn: () => listVisits({ page: 1, limit: 200 })
+    queryFn: () => listVisits({ page: 1, limit: 200 }),
+    retry: shouldRetryQuery,
+    retryDelay: queryRetryDelay
   });
 
   // [F6 / AC-1] Status arsip jalur warisan (bukan data rahasia, tanpa secret).
   const legacy = useQuery({
     queryKey: ["f6-legacy-billing"],
-    queryFn: getLegacyBillingStatus
+    queryFn: getLegacyBillingStatus,
+    retry: shouldRetryQuery,
+    retryDelay: queryRetryDelay
   });
+
+  /** Cari hanya dikirim lewat tombol/Enter — bukan saat pengguna mengetik. */
+  const submitSearch = () => {
+    const next = searchInput.trim();
+    if (next === q) {
+      void invoices.refetch();
+      return;
+    }
+    setQ(next);
+  };
+
+  const rateLimited = invoices.isError && isRateLimitError(invoices.error);
 
   const form = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceSchema),
@@ -229,16 +258,15 @@ export default function BillingPage() {
               <Label htmlFor="billing-search">Cari tagihan</Label>
               <Input
                 id="billing-search"
-                onChange={(event) => setQ(event.target.value)}
+                onChange={(event) => setSearchInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submitSearch();
+                }}
                 placeholder="Cari nomor tagihan atau pasien…"
-                value={q}
+                value={searchInput}
               />
             </div>
-            <Button
-              disabled={invoices.isFetching}
-              onClick={() => invoices.refetch()}
-              variant="secondary"
-            >
+            <Button onClick={submitSearch} variant="secondary">
               Cari
             </Button>
           </div>
@@ -247,7 +275,12 @@ export default function BillingPage() {
             columns={columns}
             data={invoices.data?.data ?? []}
             emptyMessage="Belum ada tagihan."
-            error={invoices.isError ? getApiErrorMessage(invoices.error) : null}
+            error={
+              invoices.isError
+                ? rateLimited ? RATE_LIMIT_HINT : getApiErrorMessage(invoices.error)
+                : null
+            }
+            errorTitle={rateLimited ? RATE_LIMIT_MESSAGE : undefined}
             getRowId={(row) => row.id}
             loading={invoices.isLoading}
             onRetry={() => { void invoices.refetch(); }}

@@ -8,6 +8,7 @@
 import axios from "axios";
 
 import { api } from "@/lib/api";
+import { RATE_LIMIT_MESSAGE } from "@/lib/query-retry";
 import type {
   ApiEnvelope,
   Appointment,
@@ -68,6 +69,9 @@ export function getApiErrorMessage(error: unknown) {
       const baseUrl = api.defaults.baseURL ?? process.env.NEXT_PUBLIC_API_URL ?? "API URL tidak diketahui";
       return `Tidak bisa terhubung ke server API (${baseUrl}). Pastikan backend aktif dan NEXT_PUBLIC_API_URL benar.`;
     }
+
+    // [bug 2026-12-08] 429 harus jujur, bukan pesan throttle mentah/generik.
+    if (error.response.status === 429) return RATE_LIMIT_MESSAGE;
 
     const message =
       (error.response?.data as { error?: { message?: string } })?.error?.message ??

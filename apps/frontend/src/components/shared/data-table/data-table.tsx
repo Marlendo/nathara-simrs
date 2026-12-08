@@ -26,6 +26,7 @@ export function DataTable<T>({
   getRowId,
   loading = false,
   error,
+  errorTitle,
   onRetry,
   emptyMessage = "Belum ada data untuk ditampilkan.",
   searchable = true,
@@ -134,7 +135,7 @@ export function DataTable<T>({
       {loading ? (
         <TableSkeleton columns={colSpan} rows={Math.min(pageSize, 8)} />
       ) : error ? (
-        <ErrorState message={error} onRetry={onRetry} />
+        <ErrorState message={error} onRetry={onRetry} title={errorTitle} />
       ) : (
         <>
           <DataTableBody
