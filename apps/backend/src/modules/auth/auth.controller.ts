@@ -19,10 +19,9 @@ import { SsoExchangeDto } from "./dto/sso-exchange.dto";
 import { SsoExchangeService } from "./sso-exchange.service";
 import {
   applySsoSessionCookie,
+  clearSsoSessionCookieHeader,
   createSsoSessionCookie,
-  getSsoSessionSecret,
-  SSO_COOKIE_NAME,
-  ssoCookieFlags
+  getSsoSessionSecret
 } from "./sso-session-cookie.util";
 import { SupabaseSsoGuard, type SsoUser } from "./supabase-sso.guard";
 
@@ -62,7 +61,10 @@ export class AuthController {
    * hanya cookie sesi H2 httpOnly. service_role DILARANG; anon key via env file VPS.
    */
   @Post("sso/exchange")
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  // SA-SIMRS-0014: throttler global = NAMED `short/long/login`, jadi kunci
+  // `default` di decorator lama INERT — yang jalan = `login` (5/menit) untuk
+  // SEMUA route. Override HANYA route ini → 20/menit per klien asli (trust proxy).
+  @Throttle({ login: { limit: 20, ttl: 60000 } })
   async ssoExchange(@Body() dto: SsoExchangeDto, @Res({ passthrough: true }) res: Response) {
     const sso = await this.exchange.exchange({
       code: dto.code,
@@ -84,7 +86,8 @@ export class AuthController {
 
   @Post("sso/logout")
   async ssoLogout(@Res({ passthrough: true }) res: Response) {
-    res.setHeader("Set-Cookie", `${SSO_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${ssoCookieFlags().includes("; Secure") ? "; Secure" : ""}`);
+    // Cookie httpOnly dihapus SERVER-SIDE (FE tidak bisa via document.cookie).
+    res.setHeader("Set-Cookie", clearSsoSessionCookieHeader());
     return { message: "Logout sesi app berhasil — selesaikan logout di IdP bila perlu" };
   }
 }

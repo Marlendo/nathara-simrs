@@ -29,7 +29,9 @@ export default function CallbackPage() {
       if (result.ok) {
         navigate({ to: result.next as never, replace: true });
       } else {
-        navigate({ to: "/login", search: { error: result.error, next: "" }, replace: true });
+        // SA-SIMRS-0014: teruskan `next` aktual hasil safeNext (bukan string kosong).
+        // TANPA auto-retry: user memutuskan sendiri kapan initiate baru setelah cooldown.
+        navigate({ to: "/login", search: { error: result.error, next: result.next }, replace: true });
       }
     });
     return () => {

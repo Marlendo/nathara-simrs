@@ -6,7 +6,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "@/lib/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -14,7 +14,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
-import { clearAuthSession } from "@/lib/auth-session";
+import { toast } from "@/components/shared/feedback/toast";
+import { clearAuthSession, logoutSso } from "@/lib/auth-session";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
 import { hasPatientRole } from "@/lib/role-utils";
 import {
@@ -33,9 +34,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const crumbs = useMemo(() => legacyCrumbs(pathname), [pathname]);
 
+  const queryClient = useQueryClient();
   const handleLogout = () => {
-    clearAuthSession();
-    router.replace("/login");
+    // SA-SIMRS-0014: POST logout dulu → cookie httpOnly dihapus BE → baru redirect.
+    void logoutSso(queryClient).then((ok) => {
+      if (!ok) {
+        toast.error("Logout gagal — sesi masih aktif. Coba lagi.");
+        return;
+      }
+      router.replace("/login");
+    });
   };
 
   useEffect(() => {

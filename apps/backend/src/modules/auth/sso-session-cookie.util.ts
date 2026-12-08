@@ -159,6 +159,14 @@ export function ssoSessionCookieHeader(value: string): string {
   return `${SSO_COOKIE_NAME}=${encodeURIComponent(value)}; ${ssoCookieFlags()}`;
 }
 
+/**
+ * SA-SIMRS-0014 (D2): header penghapus cookie httpOnly — SATU lokasi flag dengan
+ * penerbitan, memastikan Path/Secure identik. FE TIDAK bisa melakukan ini via JS.
+ */
+export function clearSsoSessionCookieHeader(): string {
+  return `${SSO_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${ssoCookieFlags().includes("; Secure") ? "; Secure" : ""}`;
+}
+
 /** Tulis cookie sesi ke respons; `append` menjaga Set-Cookie lain tidak tertimpa. */
 export function applySsoSessionCookie(res: CookieResponse, value: string): void {
   const header = ssoSessionCookieHeader(value);

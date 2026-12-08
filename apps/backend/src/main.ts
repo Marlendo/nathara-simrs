@@ -32,6 +32,12 @@ export async function createNestApp() {
   const config = app.get(ConfigService);
   app.enableShutdownHooks();
 
+  // SA-SIMRS-0014: nginx sentral = SATU hop tepercaya. Tanpa ini `req.ip` = IP
+  // gateway → budget throttle jadi GLOBAL untuk semua user (NAT kantor → 429).
+  // Dengan trust proxy=1, Express mengambil IP asli dari X-Forwarded-For yang
+  // ditulis nginx (X-Real-IP $remote_addr), bukan nilai yang bisa dispoof client.
+  app.getHttpAdapter().getInstance().set("trust proxy", 1);
+
   const corsOrigin = config.get<string[] | "*">("CORS_ORIGIN", "*");
   const corsCredentials = corsOrigin === "*" ? false : true;
 

@@ -9,12 +9,13 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { ScheduleModule } from "@nestjs/schedule";
-import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
+import { ThrottlerModule } from "@nestjs/throttler";
 
 import { AppController } from "./app.controller";
 import { AbacGuard } from "./common/auth/abac.guard";
 import { AccessControlModule } from "./common/auth/access-control.module";
 import { MacGuard } from "./common/auth/mac.guard";
+import { AuthThrottlerGuard } from "./common/http/auth-throttler.guard";
 import { validateEnv } from "./config/env.schema";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AppointmentsModule } from "./modules/appointments/appointments.module";
@@ -142,7 +143,7 @@ import { StorageModule } from "./shared/storage/storage.module";
     AnalyticsModule
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AuthThrottlerGuard },
     { provide: APP_INTERCEPTOR, useClass: AuditLoggingInterceptor },
     { provide: APP_INTERCEPTOR, useClass: SystemLoggingInterceptor },
     { provide: APP_GUARD, useClass: AbacGuard },

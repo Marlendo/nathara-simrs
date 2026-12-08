@@ -8,7 +8,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { SsoLoginButton } from "@/components/sso-login-button";
 import { useSearchParams } from "@/lib/navigation";
-import { errorCopy, safeNext } from "@/lib/sso/pkce";
+import { errorCopy, safeNext, SSO_THROTTLE_COOLDOWN_S } from "@/lib/sso/pkce";
 
 export default function LoginPage() {
   const search = useSearchParams();
@@ -30,7 +30,10 @@ export default function LoginPage() {
               {message}
             </p>
           ) : null}
-          <SsoLoginButton next={next} />
+          <SsoLoginButton
+            next={next}
+            cooldownSeconds={error === "too-many-attempts" ? SSO_THROTTLE_COOLDOWN_S : 0}
+          />
           <p className="text-xs text-muted-foreground">
             Anda akan diarahkan ke halaman login SSO terpusat, lalu diminta melanjutkan ke SIMRS.
             Kredensial tidak pernah diminta di halaman ini.

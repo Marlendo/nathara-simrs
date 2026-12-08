@@ -15,6 +15,9 @@ export const SSO_CALLBACK_URL = "https://simrs.nathara.ac.id/auth/callback";
 /** grace alur IdP = 1800 dtk (nilai aktual code lama; JANGAN turunkan ke 600). */
 export const SSO_FLOW_MAX_AGE_S = 30 * 60;
 
+/** SA-SIMRS-0014: cooldown 429 — user HARUS berhenti ±60 dtk sebelum initiate BARU. */
+export const SSO_THROTTLE_COOLDOWN_S = 60;
+
 const STORE_PREFIX = "simrs.pkce";
 export const KEY_STATE = `${STORE_PREFIX}.state`;
 export const KEY_VERIFIER = `${STORE_PREFIX}.verifier`;
@@ -33,6 +36,7 @@ export const ERROR_COPY: Record<string, string> = {
   "session-expired": "Sesi 12 jam sudah habis — masuk ulang via SSO. Pekerjaan Anda tidak hilang; Anda akan kembali ke halaman semula.",
   "session-invalid": "Sesi tidak ditemukan/tidak valid (cookie hilang/rusak atau secret dirotasi) — masuk ulang via SSO sekali saja.",
   "sso-failed": "Verifikasi SSO gagal — ulangi atau hubungi admin. (sso-failed)",
+  "too-many-attempts": "Terlalu banyak permintaan, tunggu ±60 detik lalu 1x initiate baru. Jangan refresh/klik berulang. (too-many-attempts)",
   forbidden: "Akses ditolak (403) — akun wajib role admin + scope SIMRS exact. Hubungi admin.",
   "sso-cancelled": "Login SSO dibatalkan — silakan coba lagi."
 };
@@ -117,7 +121,9 @@ export function clearPkceFlow(): void {
 const claimedStates = new Map<string, number>();
 const inflightStates = new Map<string, Promise<ExchangeResult>>();
 
-export type ExchangeResult = { ok: true; next: string } | { ok: false; error: string };
+export type ExchangeResult =
+  | { ok: true; next: string }
+  | { ok: false; error: string; next: string };
 
 function claimState(state: string): boolean {
   const now = Date.now();
@@ -131,6 +137,8 @@ function claimState(state: string): boolean {
 
 function mapExchangeError(status: number, message: string): string {
   if (status === 403) return "forbidden";
+  // SA-SIMRS-0014: 429 = throttle, BUKAN verifikasi gagal. Copy + cooldown khusus.
+  if (status === 429) return "too-many-attempts";
   if (status === 503 || /belum dikonfigurasi/i.test(message)) return "sso-not-configured";
   return "sso-failed";
 }
@@ -145,28 +153,30 @@ export function handleSsoCallback(params: {
   error?: string | null;
   next?: string | null;
 }): Promise<ExchangeResult> {
+  const store = window.sessionStorage;
+  // SA-SIMRS-0014: next aktual (aman) ikut ke semua cabang, termasuk error —
+  // callback TIDAK pernah lagi menulis `next: ""` hardcoded.
+  const next = safeNext(store.getItem(KEY_NEXT) ?? params.next ?? "");
+
   if (params.error) {
     clearPkceFlow();
     history.replaceState(null, "", "/auth/callback");
-    return Promise.resolve({ ok: false, error: "sso-cancelled" });
+    return Promise.resolve({ ok: false, error: "sso-cancelled", next });
   }
 
   const code = params.code ?? "";
   const returnedState = params.state ?? "";
-  const store = window.sessionStorage;
   const flowState = store.getItem(KEY_STATE) ?? "";
   const codeVerifier = store.getItem(KEY_VERIFIER) ?? "";
-  const rawNext = store.getItem(KEY_NEXT) ?? params.next ?? "";
   const savedAt = Number(store.getItem(KEY_SAVED_AT) ?? "0");
   const expired = !savedAt || Date.now() - savedAt > SSO_FLOW_MAX_AGE_S * 1000;
 
   if (!code || !returnedState || !flowState || !codeVerifier || returnedState !== flowState || expired) {
     clearPkceFlow();
     history.replaceState(null, "", "/auth/callback");
-    return Promise.resolve({ ok: false, error: "sso-state" });
+    return Promise.resolve({ ok: false, error: "sso-state", next });
   }
 
-  const next = safeNext(rawNext);
   const inflight = inflightStates.get(returnedState);
   if (inflight) {
     // Double-submit saat exchange pertama berjalan → tunggu hasilnya, TANPA POST kedua.
@@ -178,7 +188,7 @@ export function handleSsoCallback(params: {
   if (!claimState(returnedState)) {
     clearPkceFlow();
     history.replaceState(null, "", "/auth/callback");
-    return Promise.resolve({ ok: false, error: "sso-state" });
+    return Promise.resolve({ ok: false, error: "sso-state", next });
   }
 
   const task = (async (): Promise<ExchangeResult> => {
@@ -197,11 +207,12 @@ export function handleSsoCallback(params: {
         } catch {
           message = "";
         }
-        return { ok: false, error: mapExchangeError(response.status, message) };
+        return { ok: false, error: mapExchangeError(response.status, message), next };
       }
       return { ok: true, next };
     } catch {
-      return { ok: false, error: "sso-failed" };
+      // Network/parse failure — BUKAN throttle (429 sudah dibedakan di atas).
+      return { ok: false, error: "sso-failed", next };
     } finally {
       clearPkceFlow();
       history.replaceState(null, "", "/auth/callback");

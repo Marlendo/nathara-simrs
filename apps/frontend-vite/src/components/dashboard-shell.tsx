@@ -7,7 +7,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -36,7 +36,8 @@ import { MaintenanceBanner } from "@/components/maintenance-banner";
 import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
-import { clearAuthSession } from "@/lib/auth-session";
+import { toast } from "@/components/shared/feedback/toast";
+import { clearAuthSession, logoutSso } from "@/lib/auth-session";
 import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
 import { roleStore } from "@/lib/role-store";
 import {
@@ -408,9 +409,16 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
 
   const sidebarGroups = useMemo(() => groupNavItems(navItems), [navItems]);
 
+  const queryClient = useQueryClient();
   const handleLogout = () => {
-    clearAuthSession();
-    router.replace(isPatientArea ? "/patient-login" : "/login");
+    // SA-SIMRS-0014: POST logout dulu → cookie httpOnly dihapus BE → baru redirect.
+    void logoutSso(queryClient).then((ok) => {
+      if (!ok) {
+        toast.error("Logout gagal — sesi masih aktif. Coba lagi.");
+        return;
+      }
+      router.replace(isPatientArea ? "/patient-login" : "/login");
+    });
   };
 
   if (!isHydrated || !sidebar.ready) return null;
