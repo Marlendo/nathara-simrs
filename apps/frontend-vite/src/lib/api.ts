@@ -2,9 +2,10 @@
  * @file api.ts (Vite-ized)
  * @path apps/frontend-vite/src/lib/api.ts
  * @description Klien HTTP Axios: base URL same-origin /v1, cookie sesi SSO
- *   httpOnly (withCredentials), tendangan 401/403/503 jujur + `?next`.
- *   Dibawa verbatim dari FE lama; HANYA env lama→import.meta.env,
- *   tambahan 403→/403, dan ensureSession() untuk beforeLoad SPA.
+ *   httpOnly (withCredentials), tendangan 401/503 jujur + `?next`.
+ *   Dibawa verbatim dari FE lama; HANYA env lama→import.meta.env + ensureSession()
+ *   untuk beforeLoad SPA. 403 data TIDAK redirect global (SA §12.4 C): ErrorState
+ *   inline per kartu; /403 penuh HANYA via ensureSession/requireSession (/v1/auth/me).
  *   NOL refresh token lokal, NOL anon key, NOL secret di bundle.
  */
 
@@ -89,13 +90,6 @@ function redirectToLogin(reason: "session-expired" | "session-invalid"): void {
   window.location.assign(url.toString());
 }
 
-function redirectToForbidden(): void {
-  if (typeof window === "undefined" || sessionRedirecting) return;
-  if (LOGIN_SKIP_PREFIXES.some((prefix) => window.location.pathname.startsWith(prefix))) return;
-  sessionRedirecting = true;
-  window.location.assign("/403");
-}
-
 function redirectToMaintenance(): void {
   if (typeof window === "undefined" || sessionRedirecting) return;
   if (window.location.pathname.startsWith("/maintenance")) return;
@@ -112,8 +106,15 @@ api.interceptors.response.use(
       redirectToLogin(sessionErrorReason(err));
       throw err;
     }
+    // 403 = izin data (listPatients/queues/dsb.), BUKAN sesi invalid. Jangan
+    // window.location.assign("/403"): ErrorState inline per kartu sudah ada.
+    // /403 penuh HANYA untuk ensureSession/requireSession yang melempar
+    // SessionHttpError(403) dari GET /v1/auth/me (native fetch, router redirect).
     if (status === 403) {
-      redirectToForbidden();
+      if (import.meta.env.DEV) {
+        // Konteks endpoint: path saja, tanpa query/body/nilai (TANPA secret/PII).
+        console.warn("[api] 403 data", String(original?.url ?? "").split("?")[0] || "<unknown>");
+      }
       throw err;
     }
     if (status === 503 && typeof window !== "undefined") {
