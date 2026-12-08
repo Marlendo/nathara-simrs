@@ -1,0 +1,179 @@
+/**
+ * @file api.ts (Vite-ized)
+ * @path apps/frontend-vite/src/lib/api.ts
+ * @description Klien HTTP Axios: base URL same-origin /v1, cookie sesi SSO
+ *   httpOnly (withCredentials), tendangan 401/403/503 jujur + `?next`.
+ *   Dibawa verbatim dari FE lama; HANYA env lama→import.meta.env,
+ *   tambahan 403→/403, dan ensureSession() untuk beforeLoad SPA.
+ *   NOL refresh token lokal, NOL anon key, NOL secret di bundle.
+ */
+
+import axios from "axios";
+
+import type { AuthUser } from "@/lib/types";
+
+const LOCALHOST_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+function resolveApiBaseUrl() {
+  const configured = import.meta.env.VITE_API_URL?.trim();
+
+  if (typeof window !== "undefined") {
+    const pageHost = window.location.hostname;
+    let apiHost = "localhost";
+    let configuredPort = "";
+
+    if (configured) {
+      try {
+        const parsed = new URL(configured);
+        apiHost = parsed.hostname;
+        configuredPort = parsed.port;
+      } catch {
+        apiHost = "127.0.0.1";
+      }
+    }
+
+    if (!LOCALHOST_HOSTS.has(pageHost) && LOCALHOST_HOSTS.has(apiHost)) {
+      if (!configuredPort || configuredPort === "80" || configuredPort === "443") {
+        return `${window.location.origin}/v1`;
+      }
+      const protocol = window.location.protocol === "https:" ? "https" : "http";
+      const apiPort = configuredPort || "4000";
+      return `${protocol}://${pageHost}:${apiPort}/v1`;
+    }
+  }
+
+  if (configured) {
+    const normalized = configured.replace(/\/+$/, "");
+    return normalized.endsWith("/v1") ? normalized : `${normalized}/v1`;
+  }
+
+  if (import.meta.env.DEV) {
+    return "http://localhost:4000/v1";
+  }
+
+  if (typeof window !== "undefined") {
+    return `${window.location.origin}/v1`;
+  }
+
+  return "http://localhost:4000/v1";
+}
+
+export const api = axios.create({
+  baseURL: resolveApiBaseUrl(),
+  timeout: 30_000,
+  withCredentials: true
+});
+
+api.interceptors.request.use((config) => {
+  config.withCredentials = true;
+  return config;
+});
+
+const LOGIN_SKIP_PREFIXES = ["/login", "/auth/callback", "/403", "/maintenance", "/api/"];
+let sessionRedirecting = false;
+
+function sessionErrorReason(err: unknown): "session-expired" | "session-invalid" {
+  const message = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+  const text = typeof message === "string" ? message : "";
+  return /kedaluwarsa|expired/i.test(text) ? "session-expired" : "session-invalid";
+}
+
+function redirectToLogin(reason: "session-expired" | "session-invalid"): void {
+  if (typeof window === "undefined" || sessionRedirecting) return;
+  const pathname = window.location.pathname;
+  if (LOGIN_SKIP_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return;
+  sessionRedirecting = true;
+  const url = new URL("/login", window.location.origin);
+  url.searchParams.set("next", pathname);
+  url.searchParams.set("error", reason);
+  window.location.assign(url.toString());
+}
+
+function redirectToForbidden(): void {
+  if (typeof window === "undefined" || sessionRedirecting) return;
+  if (LOGIN_SKIP_PREFIXES.some((prefix) => window.location.pathname.startsWith(prefix))) return;
+  sessionRedirecting = true;
+  window.location.assign("/403");
+}
+
+function redirectToMaintenance(): void {
+  if (typeof window === "undefined" || sessionRedirecting) return;
+  if (window.location.pathname.startsWith("/maintenance")) return;
+  sessionRedirecting = true;
+  window.location.assign("/maintenance");
+}
+
+api.interceptors.response.use(
+  (res) => res,
+  async (err) => {
+    const status = err?.response?.status;
+    const original = err?.config;
+    if (status === 401) {
+      redirectToLogin(sessionErrorReason(err));
+      throw err;
+    }
+    if (status === 403) {
+      redirectToForbidden();
+      throw err;
+    }
+    if (status === 503 && typeof window !== "undefined") {
+      const requestUrl = String(original?.url ?? "");
+      const isSettingsRequest = requestUrl.includes("/system/settings");
+      const code = (err?.response?.data as { error?: { code?: string } })?.error?.code;
+      if (
+        code === "MAINTENANCE_MODE" &&
+        !isSettingsRequest &&
+        !window.location.pathname.startsWith("/maintenance") &&
+        !window.location.pathname.startsWith("/system-admin/settings")
+      ) {
+        redirectToMaintenance();
+        return new Promise(() => {});
+      }
+    }
+    throw err;
+  }
+);
+
+/** Status HTTP session untuk cabang guard beforeLoad (403/503 → halaman khusus). */
+export class SessionHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`session-http-${status}`);
+  }
+}
+
+type SessionCache = { user: AuthUser | null; promise: Promise<AuthUser | null> | null };
+const sessionCache: SessionCache = { user: null, promise: null };
+
+/**
+ * Guard `beforeLoad`: GET /v1/auth/me same-origin (cookie httpOnly),
+ * cache in-memory (bukan cache decision). 401 → null (redirect /login?next),
+ * 403 → SessionHttpError(403) → /403, 503 → SessionHttpError(503) → /maintenance.
+ */
+export function ensureSession(): Promise<AuthUser | null> {
+  if (sessionCache.user) return Promise.resolve(sessionCache.user);
+  if (sessionCache.promise) return sessionCache.promise;
+  sessionCache.promise = fetch("/v1/auth/me", {
+    credentials: "include",
+    headers: { accept: "application/json" }
+  })
+    .then(async (res) => {
+      if (res.status === 401) return null;
+      if (res.status === 403) throw new SessionHttpError(403);
+      if (res.status === 503) throw new SessionHttpError(503);
+      if (!res.ok) return null;
+      const payload = (await res.json()) as { success?: boolean; data?: AuthUser } & AuthUser;
+      const user = payload?.success === true ? (payload.data as AuthUser) : payload;
+      sessionCache.user = user;
+      return user;
+    })
+    .finally(() => {
+      sessionCache.promise = null;
+    });
+  return sessionCache.promise;
+}
+
+/** invalidate cache sesi (logout / pergantian sesi). */
+export function invalidateSession(): void {
+  sessionCache.user = null;
+  sessionCache.promise = null;
+}
