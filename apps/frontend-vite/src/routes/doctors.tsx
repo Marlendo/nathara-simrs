@@ -1,0 +1,172 @@
+/**
+ * @file page.tsx
+ * @path apps/frontend/src/app/(app)/doctors/page.tsx
+ * @description Master data dokter — modul percontohan adopsi DataTable + FormField (FASE 5).
+ * @see plan/sa_simrs_0008_audit_ui.md §9 DoD: 2 modul percontohan tanpa ubah route/API/SSO.
+ *
+ * Perubahan hanya lapis presentasi: tabel manual → DataTable shared, FormField manual →
+ * shared FormField, label/toast Bahasa Indonesia. Query/mutasi tetap memanggil API existing.
+ */
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "@/components/shared/feedback";
+import { z } from "zod";
+
+import { PageHeader } from "@/components/page-header";
+import { DataTable } from "@/components/shared/data-table";
+import type { DataTableColumn } from "@/components/shared/data-table";
+import { FormField } from "@/components/shared/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Form } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { createDoctor, deleteDoctor, getApiErrorMessage, listDoctors } from "@/lib/simrs-api";
+import type { Doctor } from "@/lib/types";
+
+const doctorSchema = z.object({
+  code: z.string().min(2, "Kode wajib diisi"),
+  name: z.string().min(2, "Nama wajib diisi"),
+  specialty: z.string().optional(),
+  phone: z.string().optional()
+});
+
+type DoctorFormValues = z.infer<typeof doctorSchema>;
+
+export default function DoctorsPage() {
+  const [q, setQ] = useState("");
+  const qc = useQueryClient();
+
+  const doctors = useQuery({
+    queryKey: ["doctors", q],
+    queryFn: () => listDoctors({ page: 1, limit: 50, q: q || undefined })
+  });
+
+  const form = useForm<DoctorFormValues>({
+    resolver: zodResolver(doctorSchema),
+    defaultValues: { code: "", name: "", specialty: "", phone: "" }
+  });
+
+  const create = useMutation({
+    mutationFn: createDoctor,
+    onSuccess: async () => {
+      toast.success("Dokter berhasil ditambahkan");
+      form.reset();
+      await qc.invalidateQueries({ queryKey: ["doctors"] });
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error))
+  });
+
+  const remove = useMutation({
+    mutationFn: deleteDoctor,
+    onSuccess: async () => {
+      toast.success("Dokter berhasil dihapus");
+      await qc.invalidateQueries({ queryKey: ["doctors"] });
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error))
+  });
+
+  const columns = useMemo<DataTableColumn<Doctor>[]>(
+    () => [
+      { id: "code", header: "Kode", cell: (row) => <span className="font-mono text-xs">{row.code}</span> },
+      { id: "name", header: "Nama", cell: (row) => <span className="font-medium">{row.name}</span> },
+      { id: "specialty", header: "Spesialisasi", cell: (row) => row.specialty || "-" },
+      { id: "phone", header: "Telepon", cell: (row) => row.phone || "-" }
+    ],
+    []
+  );
+
+  return (
+    <div className="space-y-6 p-6">
+      <PageHeader title="Dokter" description="Kelola master data dokter" />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Tambah dokter</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Form {...form}>
+            <form
+              className="grid gap-4 md:grid-cols-2"
+              onSubmit={form.handleSubmit((values) => create.mutate(values))}
+            >
+              <FormField
+                control={form.control}
+                label="Kode dokter"
+                name="code"
+                required
+              >
+                {(field) => <Input {...field} id="code" placeholder="DR003" />}
+              </FormField>
+              <FormField
+                control={form.control}
+                label="Nama dokter"
+                name="name"
+                required
+              >
+                {(field) => <Input {...field} id="name" placeholder="Dr. Nama" />}
+              </FormField>
+              <FormField control={form.control} label="Spesialisasi" name="specialty">
+                {(field) => (
+                  <Input {...field} value={field.value ?? ""} id="specialty" placeholder="Spesialis" />
+                )}
+              </FormField>
+              <FormField control={form.control} label="Telepon" name="phone">
+                {(field) => (
+                  <Input {...field} value={field.value ?? ""} id="phone" placeholder="08xxxxxxxxxx" />
+                )}
+              </FormField>
+              <div className="md:col-span-2">
+                <Button disabled={create.isPending} type="submit">
+                  {create.isPending ? "Menyimpan…" : "Simpan dokter"}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Input
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Cari dokter…"
+              value={q}
+            />
+            <Button
+              disabled={doctors.isFetching}
+              onClick={() => doctors.refetch()}
+              variant="secondary"
+            >
+              Cari
+            </Button>
+          </div>
+
+          <DataTable
+            columns={columns}
+            data={doctors.data?.data ?? []}
+            emptyMessage="Belum ada dokter yang tercatat."
+            error={doctors.isError ? getApiErrorMessage(doctors.error) : null}
+            getRowId={(row) => row.id}
+            loading={doctors.isLoading}
+            onRetry={() => { void doctors.refetch(); }}
+            rowActions={(row) => (
+              <Button
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(row.id)}
+                size="sm"
+                variant="destructive"
+              >
+                Hapus
+              </Button>
+            )}
+            searchable={false}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

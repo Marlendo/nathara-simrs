@@ -29,6 +29,7 @@ import AdminActivityLogPage from "@/routes/admin-activity-log";
 import AdminBackupPage from "@/routes/admin-backup";
 import AppointmentsPage from "@/routes/appointments";
 import BillingPage from "@/routes/billing";
+import DoctorsPage from "@/routes/doctors";
 import FilesPage from "@/routes/files";
 import LaboratoryPage from "@/routes/laboratory";
 import MedicinesPage from "@/routes/medicines";
@@ -173,6 +174,7 @@ const adminActivityLogRoute = createRoute({ getParentRoute: () => appLayoutRoute
 const adminBackupRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "admin/backup", component: AdminBackupPage });
 const appointmentsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "appointments", component: AppointmentsPage });
 const billingRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "billing", component: BillingPage });
+const doctorsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "doctors", component: DoctorsPage });
 const filesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "files", component: FilesPage });
 const laboratoryRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "laboratory", component: LaboratoryPage });
 const medicinesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "medicines", component: MedicinesPage });
@@ -275,6 +277,7 @@ const routeTree = rootRoute.addChildren([
     adminBackupRoute,
     appointmentsRoute,
     billingRoute,
+    doctorsRoute,
     filesRoute,
     laboratoryRoute,
     medicinesRoute,
