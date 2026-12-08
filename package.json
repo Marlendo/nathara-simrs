@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "bun x turbo run dev --parallel",
-    "dev:frontend": "bun --filter @simrs/frontend dev",
+    "dev:frontend": "bun --filter @simrs/frontend-vite dev",
     "dev:backend": "bun --filter @simrs/backend dev",
     "build": "bun x turbo run build",
     "start": "turbo run start",

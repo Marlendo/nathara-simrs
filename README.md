@@ -2,19 +2,19 @@
 
 [![CI](https://github.com/x0r909/SIMRS/actions/workflows/ci.yml/badge.svg)](https://github.com/x0r909/SIMRS/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
-![pnpm](https://img.shields.io/badge/pnpm-9-F69220?logo=pnpm&logoColor=white)
+![bun](https://img.shields.io/badge/bun-1.4.4-FBF0DF?logo=bun&logoColor=black)
 ![License](https://img.shields.io/badge/license-Private-red)
 
-**Sistem Informasi Manajemen Rumah Sakit (SIMRS)** — monorepo full-stack untuk operasional rumah sakit, portal pasien, dan administrasi platform.
+**Sistem Informasi Manajemen Rumah Sakit (SIMRS)** — monorepo full-stack untuk operasional rumah sakit dan administrasi platform. Portal pasien/registrasi mandiri NON-AKTIF (fail-closed).
 
 | Lapisan | Teknologi |
 |---------|-----------|
-| Frontend | Next.js 15, React 19, Tailwind CSS, shadcn/ui |
-| Backend | NestJS 11, JWT, RBAC/ABAC |
+| Frontend | React 19, Vite 7, TanStack Router, Tailwind CSS 4, shadcn/ui |
+| Backend | NestJS 11, SSO Supabase Production (RS256/JWKS), guard admin/SIMRS |
 | Database | PostgreSQL 16, Prisma 6 |
-| Cache & sesi | Redis 7 |
-| Object storage | MinIO |
-| Monorepo | pnpm workspace + Turborepo |
+| Sesi | Cookie httpOnly SameSite=Lax (SSO Supabase Production) |
+| Object storage | Cloudflare R2 (bucket nathara-simrs) |
+| Monorepo | bun workspace + Turborepo |
 
 ---
 
@@ -50,16 +50,16 @@
 
 ## Quick start
 
-**Prasyarat:** Node.js 20+, pnpm 9+, Docker & Docker Compose, Bash (atau Git Bash/WSL di Windows).
+**Prasyarat:** Node.js 20+, bun 9+, Docker & Docker Compose, Bash (atau Git Bash/WSL di Windows).
 
 ```bash
 git clone https://github.com/x0r909/SIMRS.git
 cd SIMRS
-pnpm setup
-pnpm dev
+bun setup
+bun dev
 ```
 
-`pnpm setup` akan: salin `.env` dari contoh → `pnpm install` → `docker compose up -d` → migrasi & seed database.
+`bun setup` akan: salin `.env` dari contoh → `bun install` → `docker compose up -d` → migrasi & seed database.
 
 | Layanan | URL |
 |---------|-----|
@@ -75,7 +75,7 @@ pnpm dev
 |---------|-----|
 | [`docs/CODEBASE.md`](docs/CODEBASE.md) | Arsitektur, modul backend/frontend, routing, keamanan, peta file |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Deploy production Docker, checklist, UAT |
-| Header `@file` inline | Setiap `.ts`/`.tsx` — regenerasi: `pnpm docs:inject` |
+| Header `@file` inline | Setiap `.ts`/`.tsx` — regenerasi: `bun docs:inject` |
 
 ---
 
@@ -84,7 +84,7 @@ pnpm dev
 ```text
 apps/
   backend/                 NestJS API (@simrs/backend)
-  frontend/                Next.js web app (@simrs/frontend)
+  frontend-vite/           React + Vite SPA statis (@simrs/frontend-vite)
 packages/
   db/                      Prisma schema, migrasi, seed (@simrs/db)
   shared/                  Konstanta & tipe bersama (@simrs/shared)
@@ -103,7 +103,7 @@ docs/                      Panduan teknis
 ### 1. Dependensi
 
 ```bash
-pnpm install
+bun install
 ```
 
 ### 2. Environment
@@ -112,7 +112,7 @@ pnpm install
 cp .env.example .env
 cp packages/db/.env.example packages/db/.env
 cp apps/backend/.env.example apps/backend/.env
-cp apps/frontend/.env.example apps/frontend/.env
+cp apps/frontend-vite/.env.example apps/frontend-vite/.env
 ```
 
 `DATABASE_URL` harus sama di `packages/db/.env` dan `apps/backend/.env`:
@@ -121,7 +121,7 @@ cp apps/frontend/.env.example apps/frontend/.env
 postgresql://simrs:simrs@localhost:5432/simrs?schema=public
 ```
 
-Set **`SEED_DEFAULT_PASSWORD`** di `.env` (min. 12 karakter) sebelum `pnpm db:seed`.
+Set **`SEED_DEFAULT_PASSWORD`** di `.env` (min. 12 karakter) sebelum `bun db:seed`.
 
 Generate secret produksi:
 
@@ -132,9 +132,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ### 3. Infrastruktur & database
 
 ```bash
-pnpm docker:up      # Postgres, Redis, MinIO
-pnpm db:setup       # generate + migrate + seed
-pnpm dev            # frontend :3050 + backend :4000
+bun docker:up      # Postgres, Redis, MinIO
+bun db:setup       # generate + migrate + seed
+bun dev            # frontend :3050 + backend :4000
 ```
 
 ---
@@ -182,40 +182,40 @@ Content-Type: application/json
 
 ```bash
 # Setup & dev
-pnpm setup
-pnpm dev
-pnpm dev:backend
-pnpm dev:frontend
+bun setup
+bun dev
+bun dev:backend
+bun dev:frontend
 
 # Kualitas kode
-pnpm lint
-pnpm typecheck
-pnpm format
-pnpm build
-pnpm test:policy
+bun lint
+bun typecheck
+bun format
+bun build
+bun test:policy
 
 # Database
-pnpm db:generate
-pnpm db:migrate
-pnpm db:migrate:dev
-pnpm db:seed
-pnpm db:setup
-pnpm db:reset
+bun db:generate
+bun db:migrate
+bun db:migrate:dev
+bun db:seed
+bun db:setup
+bun db:reset
 
 # Docker — development
-pnpm docker:up
-pnpm docker:down
-pnpm docker:logs
-pnpm docker:db-setup
+bun docker:up
+bun docker:down
+bun docker:logs
+bun docker:db-setup
 
 # Docker — production
-pnpm docker:prod:up
-pnpm docker:prod:down
-pnpm docker:prod:logs
-pnpm docker:prod:build
+bun docker:prod:up
+bun docker:prod:down
+bun docker:prod:logs
+bun docker:prod:build
 
 # Dokumentasi inline
-pnpm docs:inject
+bun docs:inject
 ```
 
 ---
@@ -225,7 +225,7 @@ pnpm docs:inject
 ```bash
 cp .env.production.example .env.production
 # Edit semua secret di .env.production
-pnpm docker:prod:up
+bun docker:prod:up
 ```
 
 Hanya **nginx** diekspos ke host (`:80` / `:443`). API tersedia di `/v1`, Swagger di `/docs`.
@@ -233,7 +233,7 @@ Hanya **nginx** diekspos ke host (`:80` / `:443`). API tersedia di `/v1`, Swagge
 | File compose | Fungsi |
 |--------------|--------|
 | `docker-compose.yml` | Dev: Postgres, Redis, MinIO |
-| `docker-compose.prod.yml` | Prod: nginx + backend + frontend |
+| `docker-compose.prod.yml` | Prod: nginx sentral serve dist/ + backend |
 | `docker-compose.setup.yml` | Job migrasi/seed one-shot |
 | `docker-compose.monitoring.yml` | Prometheus, Grafana, Loki (opsional) |
 
@@ -245,10 +245,10 @@ Detail lengkap: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
 
 GitHub Actions (`.github/workflows/ci.yml`) pada push/PR ke `main` / `develop`:
 
-1. `pnpm lint`
-2. `pnpm typecheck`
-3. `pnpm test:policy`
-4. `pnpm build`
+1. `bun lint`
+2. `bun typecheck`
+3. `bun test:policy`
+4. `bun build`
 
 ---
 
@@ -275,17 +275,17 @@ Jika secret terlanjur ter-push, **rotate segera** semua JWT & encryption key.
 <details>
 <summary><strong>Frontend tidak bisa hubungi API</strong></summary>
 
-- Pastikan backend jalan: `pnpm dev:backend`
+- Pastikan backend jalan: `bun dev:backend`
 - Cek `apps/backend/.env` → `DATABASE_URL`, `REDIS_URL`
-- Cek `apps/frontend/.env` → `NEXT_PUBLIC_API_URL=http://127.0.0.1:4000`
+- Cek `apps/frontend-vite/.env` → `VITE_API_URL=http://127.0.0.1:4000`
 </details>
 
 <details>
 <summary><strong>Migrasi gagal / DB tidak sinkron</strong></summary>
 
 ```bash
-pnpm db:migrate:dev   # development
-pnpm db:reset         # reset penuh (hapus data)
+bun db:migrate:dev   # development
+bun db:reset         # reset penuh (hapus data)
 ```
 </details>
 
@@ -295,7 +295,7 @@ pnpm db:reset         # reset penuh (hapus data)
 ```bash
 cd packages/db
 npx prisma migrate resolve --applied "20260608090758_add_auth_security_models"
-pnpm db:migrate
+bun db:migrate
 ```
 </details>
 
@@ -313,7 +313,7 @@ POSTGRES_CONTAINER_NAME=simrs-postgres
 <summary><strong>Permission Admin RS tidak lengkap</strong></summary>
 
 ```bash
-pnpm db:seed
+bun db:seed
 ```
 </details>
 

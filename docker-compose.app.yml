@@ -1,8 +1,9 @@
-# Nathara SIMRS — compose APP SAJA (backend + frontend).
+# Nathara SIMRS — compose APP SAJA (backend SAJA; FE = SPA statis dist/ di nginx sentral).
 # DB/cache = reuse cluster sentral ~/staging/docker (staging-postgres-18, network staging-shared).
 # Storage = R2 (bucket nathara-simrs). TANPA postgres/redis/minio/migrate-seed/nginx-per-app.
 # Monitoring reuse sentral (PROMETHEUS_METRICS_ENABLED tetap diekspos).
 # TARGET_ENV=staging (= efek PROD untuk app ini). Domain: simrs.nathara.ac.id.
+# SA-SIMRS-0010 v1.1: service frontend Node/:3000 DIHAPUS — nginx sentral serve dist.
 services:
   backend:
     build:
@@ -43,32 +44,6 @@ services:
       - staging-shared
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/v1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      start_period: 40s
-      retries: 3
-
-  frontend:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.frontend
-      target: runner
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://simrs.nathara.ac.id}
-    container_name: simrs-frontend
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      PORT: 3000
-      HOSTNAME: 0.0.0.0
-      INTERNAL_API_URL: http://backend:4000
-    depends_on:
-      backend:
-        condition: service_healthy
-    networks:
-      - staging-shared
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       start_period: 40s
