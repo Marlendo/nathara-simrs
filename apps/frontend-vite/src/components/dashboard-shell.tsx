@@ -39,6 +39,7 @@ import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
 import { clearAuthSession, logoutSso } from "@/lib/auth-session";
 import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
+import { displayName } from "@/lib/display-name";
 import { roleStore } from "@/lib/role-store";
 import {
   dashboardCrumbs,
@@ -446,7 +447,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   return (
     <SidebarProvider key={sidebar.storageKey} defaultOpen={sidebar.defaultOpen}>
       <AppSidebar
-        user={{ name: me.data.name, role: roleLabel(me.data.roles) }}
+        user={{ name: displayName(me.data), role: roleLabel(me.data.roles) }}
         onLogout={handleLogout}
         groups={sidebarGroups}
       />
@@ -454,7 +455,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
         <MaintenanceBanner roles={me.data.roles} />
         <AppHeader
           crumbs={crumbs}
-          user={{ name: me.data.name, role: roleLabel(me.data.roles), context }}
+          user={{ name: displayName(me.data), role: roleLabel(me.data.roles), context }}
           onLogout={handleLogout}
         />
         <main className="min-w-0 p-4 pb-20 md:p-6 md:pb-6">{children}</main>

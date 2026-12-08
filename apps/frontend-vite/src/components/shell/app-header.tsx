@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { DISPLAY_NAME_FALLBACK } from "@/lib/display-name";
 import type { Crumb } from "@/lib/shell/navigation";
 
 type AppHeaderProps = {
@@ -44,7 +45,8 @@ function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0];
   const last = parts[parts.length - 1];
-  if (!first) return "NS";
+  // SA-SIMRS-0017: label fallback helper → inisial tetap "NS" (bukan "PS"/"SU").
+  if (!first || name.trim() === DISPLAY_NAME_FALLBACK) return "NS";
   if (!last || parts.length === 1) return first.slice(0, 2).toUpperCase();
   return `${first[0] ?? ""}${last[0] ?? ""}`.toUpperCase() || "NS";
 }

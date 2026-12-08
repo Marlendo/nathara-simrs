@@ -15,6 +15,7 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { displayName } from "@/lib/display-name";
 import {
   fetchMe,
   listAppointments,
@@ -86,9 +87,10 @@ export default function DashboardPage() {
 
   return (
     <PageContainer>
+      {/* SA-SIMRS-0017: greeting NAMA SAJA — email/sub tidak pernah dirender. */}
       <PageHeader
         title="Dashboard"
-        description={`Selamat datang, ${me.data.name} (${me.data.email})`}
+        description={`Selamat datang, ${displayName(me.data)}`}
       />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

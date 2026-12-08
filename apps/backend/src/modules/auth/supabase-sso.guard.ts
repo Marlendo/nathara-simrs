@@ -20,10 +20,19 @@ import {
   verifySsoSessionCookie
 } from "./sso-session-cookie.util";
 
+/**
+ * SA-SIMRS-0017: fallback terakhir HANYA untuk baris baru tanpa klaim nama.
+ * Dua konstanta ini SATU-satunya lokasi literal — FE tidak pernah menyalin string ini.
+ */
+export const SSO_NAME_FALLBACK = "SSO User";
+export const SSO_SYNTHETIC_EMAIL_SUFFIX = "@sso.local";
+
 export type SsoUser = {
   sub: string;
   email: string;
   name: string;
+  /** true bila `name` benar-benar berasal dari klaim JWT (bukan fallback). */
+  hasRealName: boolean;
   role: string;
   scope: string;
   localUserId?: string;
@@ -116,6 +125,32 @@ function extractRoleScope(payload: JWTPayload): { role: string; scope: string } 
   return { role, scope: "SIMRS" };
 }
 
+/**
+ * SA-SIMRS-0017: baca klaim NAMA — top-level dulu (full_name → name → display_name
+ * → displayName), lalu `user_metadata`, lalu `app_metadata`. Trim + abaikan string
+ * kosong. TIDAK ada fallback di sini: `hasRealName=false` menandai bahwa `name`
+ * hasil fallback (prefix email / last resort) dan TIDAK boleh menimpa nama baik di DB.
+ */
+function extractName(payload: JWTPayload): { rawName: string; hasRealName: boolean } {
+  const rec = payload as Record<string, unknown>;
+  const pick = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+  const meta = (key: "user_metadata" | "app_metadata"): Record<string, unknown> =>
+    (rec[key] as Record<string, unknown> | undefined) ?? {};
+  const userMeta = meta("user_metadata");
+  const appMeta = meta("app_metadata");
+  const keys = ["full_name", "name", "display_name", "displayName"] as const;
+  const candidates: unknown[] = [
+    ...keys.map((k) => rec[k]),
+    ...keys.map((k) => userMeta[k]),
+    ...keys.map((k) => appMeta[k])
+  ];
+  for (const candidate of candidates) {
+    const value = pick(candidate);
+    if (value) return { rawName: value, hasRealName: true };
+  }
+  return { rawName: "", hasRealName: false };
+}
+
 @Injectable()
 export class SupabaseSsoGuard implements CanActivate {
   private readonly logger = new Logger(SupabaseSsoGuard.name);
@@ -156,8 +191,8 @@ export class SupabaseSsoGuard implements CanActivate {
     if (auth?.startsWith("Bearer ")) {
       const token = auth.slice(7).trim();
       if (!token) throw new UnauthorizedException("Token SSO hilang");
-      const { sub, email, name, role, scope } = await this.verifyAccessToken(token);
-      req.user = { sub, email, name, role, scope };
+      const { sub, email, name, hasRealName, role, scope } = await this.verifyAccessToken(token);
+      req.user = { sub, email, name, hasRealName, role, scope };
       return true;
     }
     const cookieRaw = req.cookies?.[SSO_COOKIE_NAME] ?? this.readSessionCookie(req);
@@ -168,7 +203,7 @@ export class SupabaseSsoGuard implements CanActivate {
     const activeSecret = secrets[0] as string; // selalu ada (fail-closed di getSsoSessionSecret)
     const skew = Number(this.config.get("SSO_CLOCK_SKEW_S", 60));
     const session = verifySsoSessionCookie(cookieRaw, secrets, Number.isSafeInteger(skew) ? skew : 60);
-    req.user = { sub: session.sub, email: "", name: "", role: session.role, scope: session.scope, localUserId: session.uid };
+    req.user = { sub: session.sub, email: "", name: "", hasRealName: false, role: session.role, scope: session.scope, localUserId: session.uid };
     // M1 sliding H2: setiap request ber-cookie valid memperbarui iat/exp + Max-Age.
     // Tanda tangani SELALU dengan secret aktif — cookie lama (grace) otomatis
     // bermigrasi tanpa tendangan. Bearer tidak menyentuh cookie.
@@ -245,9 +280,12 @@ export class SupabaseSsoGuard implements CanActivate {
     const mapped = extractRoleScope(payload);
     if (!mapped) throw new ForbiddenException("Akses ditolak — hubungi admin (bukan admin+SIMRS)");
     const rec = payload as Record<string, unknown>;
-    const email: string = typeof rec.email === "string" ? rec.email : "";
-    const rawName: string = (typeof rec.full_name === "string" && rec.full_name) || (typeof rec.name === "string" && rec.name) || "";
-    const name: string = rawName || (email ? (email.split("@")[0] ?? "SSO User") : "SSO User");
-    return { sub, email, name, role: mapped.role, scope: mapped.scope };
+    const email: string = typeof rec.email === "string" ? rec.email.trim().toLowerCase() : "";
+    const { rawName, hasRealName } = extractName(payload);
+    // SA-SIMRS-0017: email sintetis <sub>@sso.local TIDAK boleh jadi prefix nama
+    // (prefix = sub = UUID yang bocor ke UI). Fallback last resort saja.
+    const emailPrefix = email && !email.endsWith(SSO_SYNTHETIC_EMAIL_SUFFIX) ? (email.split("@")[0] ?? "") : "";
+    const name: string = rawName || emailPrefix || SSO_NAME_FALLBACK;
+    return { sub, email, name, hasRealName, role: mapped.role, scope: mapped.scope };
   }
 }

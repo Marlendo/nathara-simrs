@@ -8,6 +8,7 @@
 
 import { ChevronsUpDown, LogOut } from "lucide-react";
 
+import { DISPLAY_NAME_FALLBACK } from "@/lib/display-name";
 import {
   Avatar,
   AvatarFallback
@@ -38,10 +39,13 @@ export function NavUser({
   const parts = user.name.trim().split(/\s+/).filter(Boolean);
   const first = parts[0];
   const last = parts[parts.length - 1];
+  // SA-SIMRS-0017: label fallback helper → inisial tetap "NS" (bukan "PS"/"SU").
   const initials =
-    first && last && parts.length > 1
-      ? `${first[0] ?? ""}${last[0] ?? ""}`.toUpperCase() || "NS"
-      : (first ?? "NS").slice(0, 2).toUpperCase();
+    user.name.trim() === DISPLAY_NAME_FALLBACK
+      ? "NS"
+      : first && last && parts.length > 1
+        ? `${first[0] ?? ""}${last[0] ?? ""}`.toUpperCase() || "NS"
+        : (first ?? "NS").slice(0, 2).toUpperCase();
 
   return (
     <SidebarMenu>

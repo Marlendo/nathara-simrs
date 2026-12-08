@@ -31,6 +31,10 @@ export type AuthUser = {
   id: string;
   email: string;
   name: string;
+  /** SA-SIMRS-0017: "" bila `name` masih fallback/sintetis — pakai helper displayName. */
+  displayName?: string;
+  /** SA-SIMRS-0017: false bila email internal/sintetis — jangan ditampilkan. */
+  hasUsableEmail?: boolean;
   status: "ACTIVE" | "DISABLED";
   roles: string[];
   permissions: string[];

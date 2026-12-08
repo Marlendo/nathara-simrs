@@ -13,6 +13,10 @@ export type UserProfile = {
   id: string;
   email: string;
   name: string;
+  /** SA-SIMRS-0017: "" = fallback/sintetis → helper displayName. */
+  displayName?: string;
+  /** SA-SIMRS-0017: false = email internal/sintetis, jangan tampilkan di form. */
+  hasUsableEmail?: boolean;
   status: string;
   roles: string[];
   permissions: string[];

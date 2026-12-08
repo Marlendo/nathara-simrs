@@ -17,6 +17,7 @@ import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
 import { clearAuthSession, logoutSso } from "@/lib/auth-session";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
+import { displayName } from "@/lib/display-name";
 import { hasPatientRole } from "@/lib/role-utils";
 import {
   LEGACY_NAV_GROUPS,
@@ -108,14 +109,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider key={sidebar.storageKey} defaultOpen={sidebar.defaultOpen}>
       <AppSidebar
-        user={{ name: currentUser.name, role }}
+        user={{ name: displayName(currentUser), role }}
         onLogout={handleLogout}
         groups={LEGACY_NAV_GROUPS}
       />
       <SidebarInset>
         <AppHeader
           crumbs={crumbs}
-          user={{ name: currentUser.name, role, context }}
+          user={{ name: displayName(currentUser), role, context }}
           onLogout={handleLogout}
         />
         <main className="min-w-0">{children}</main>

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
+import { displayName } from "@/lib/display-name";
 import { getMyProfile, ROLE_LABELS, updateMyProfile } from "@/lib/profile-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
@@ -59,8 +60,9 @@ export default function HospitalAdminProfilePage() {
   useEffect(() => {
     if (!profileQuery.data) return;
     profileForm.reset({
-      name: profileQuery.data.name,
-      email: profileQuery.data.email
+      // SA-SIMRS-0017: fallback rapi + email sintetis internal jangan dipajang.
+      name: displayName(profileQuery.data),
+      email: profileQuery.data.hasUsableEmail === false ? "" : profileQuery.data.email
     });
   }, [profileQuery.data, profileForm]);
 
