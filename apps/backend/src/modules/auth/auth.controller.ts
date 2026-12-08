@@ -11,7 +11,7 @@
 import { Body, Controller, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
-import { Throttle } from "@nestjs/throttler";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
 import { AuthService } from "./auth.service";
@@ -46,7 +46,9 @@ export class AuthController {
   }
 
   @Post("sso/login")
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  // SA-SIMRS-0015: decorator `default` lama INERT (throttler bernama). Tulis
+  // nama `login` eksplisit — limit efektif TETAP 5/menit (tidak dilonggarkan).
+  @Throttle({ login: { limit: 5, ttl: 60000 } })
   @UseGuards(SupabaseSsoGuard)
   @ApiBearerAuth()
   async ssoLogin(@Req() req: Request & { user: SsoUser }, @Res({ passthrough: true }) res: Response) {
@@ -77,6 +79,9 @@ export class AuthController {
   }
 
   @Get("me")
+  // SA-SIMRS-0015: /me dibaca 3x per render dashboard — jangan habiskan
+  // bucket kredensial `login` (5/menit). `short`/`long` global TETAP jalan.
+  @SkipThrottle({ login: true })
   @UseGuards(SupabaseSsoGuard)
   @ApiBearerAuth()
   me(@Req() req: Request & { user: SsoUser }) {
@@ -85,6 +90,9 @@ export class AuthController {
   }
 
   @Post("sso/logout")
+  // SA-SIMRS-0015: logout = teardown sesi, BUKAN kredensial. Masuk hitungan
+  // burst normal (logout → login lagi di tab sama) — jangan pakai bucket login.
+  @SkipThrottle({ login: true })
   async ssoLogout(@Res({ passthrough: true }) res: Response) {
     // Cookie httpOnly dihapus SERVER-SIDE (FE tidak bisa via document.cookie).
     res.setHeader("Set-Cookie", clearSsoSessionCookieHeader());

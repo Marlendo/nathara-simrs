@@ -7,6 +7,7 @@
 
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
@@ -23,6 +24,8 @@ import { UpdateAppointmentDto } from "./dto/update-appointment.dto";
 @ApiTags("appointments")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard, PermissionsGuard)
+// SA-SIMRS-0015: data dashboard — bucket `login` (5/mnt) HANYA untuk kredensial SSO.
+@SkipThrottle({ login: true })
 @Controller("appointments")
 export class AppointmentsController {
   constructor(private readonly appts: AppointmentsService) {}

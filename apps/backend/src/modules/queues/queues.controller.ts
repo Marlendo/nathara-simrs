@@ -7,6 +7,7 @@
 
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
@@ -21,6 +22,8 @@ import { QueuesService } from "./queues.service";
 @ApiTags("queues")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard, PermissionsGuard)
+// SA-SIMRS-0015: `/queues/dashboard` ikut burst dashboard — skip bucket login.
+@SkipThrottle({ login: true })
 @Controller("queues")
 export class QueuesController {
   constructor(private readonly queues: QueuesService) {}

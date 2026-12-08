@@ -9,6 +9,7 @@
 
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
@@ -23,6 +24,8 @@ import { F7Actor, QualityDashboardService } from "./quality-dashboard.service";
 @ApiTags("f7-quality-dashboard")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard)
+// SA-SIMRS-0015: `/quality/dashboard` — skip bucket login (bukan kredensial).
+@SkipThrottle({ login: true })
 @Controller("quality")
 export class QualityDashboardController {
   constructor(private readonly dashboard: QualityDashboardService) {}

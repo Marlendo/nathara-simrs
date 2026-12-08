@@ -7,6 +7,7 @@
 
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
@@ -21,6 +22,8 @@ import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 @ApiTags("billing")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard, PermissionsGuard)
+// SA-SIMRS-0015: data dashboard — bucket `login` (5/mnt) HANYA untuk kredensial SSO.
+@SkipThrottle({ login: true })
 @Controller("billing")
 export class BillingController {
   constructor(private readonly billing: BillingService) {}

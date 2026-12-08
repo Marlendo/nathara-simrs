@@ -6,6 +6,8 @@
  *   Dibawa verbatim dari FE lama; HANYA env lama→import.meta.env + ensureSession()
  *   untuk beforeLoad SPA. 403 data TIDAK redirect global (SA §12.4 C): ErrorState
  *   inline per kartu; /403 penuh HANYA via ensureSession/requireSession (/v1/auth/me).
+ *   SA-SIMRS-0015: 429 = kuota throttle, BUKAN sesi invalid → SessionHttpError(429)
+ *   (kartu cooldown), JANGAN null → redirect /login (self-sustaining loop).
  *   NOL refresh token lokal, NOL anon key, NOL secret di bundle.
  */
 
@@ -148,7 +150,8 @@ const sessionCache: SessionCache = { user: null, promise: null };
 /**
  * Guard `beforeLoad`: GET /v1/auth/me same-origin (cookie httpOnly),
  * cache in-memory (bukan cache decision). 401 → null (redirect /login?next),
- * 403 → SessionHttpError(403) → /403, 503 → SessionHttpError(503) → /maintenance.
+ * 403 → SessionHttpError(403) → /403, 503 → SessionHttpError(503) → /maintenance,
+ * 429 → SessionHttpError(429) → kartu cooldown (BUKAN /login, BUKAN re-SSO).
  */
 export function ensureSession(): Promise<AuthUser | null> {
   if (sessionCache.user) return Promise.resolve(sessionCache.user);
@@ -161,6 +164,10 @@ export function ensureSession(): Promise<AuthUser | null> {
       if (res.status === 401) return null;
       if (res.status === 403) throw new SessionHttpError(403);
       if (res.status === 503) throw new SessionHttpError(503);
+      // SA-SIMRS-0015: 429 = bucket throttle penuh, sesi MASIH VALID. Kembalikan
+      // null ⇒ router redirect `session-invalid` ⇒ user login ulang ⇒ bucket makin
+      // penuh (loop). Lempar error agar errorComponent menampilkan cooldown.
+      if (res.status === 429) throw new SessionHttpError(429);
       if (!res.ok) return null;
       const payload = (await res.json()) as { success?: boolean; data?: AuthUser } & AuthUser;
       const user = payload?.success === true ? (payload.data as AuthUser) : payload;

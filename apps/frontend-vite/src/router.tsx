@@ -9,6 +9,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@tanstack/react-router";
 
 import { Providers } from "@/providers";
+import { SessionCooldownCard } from "@/components/session-cooldown-card";
 import { ensureSession, SessionHttpError } from "@/lib/api";
 
 import AppLayout from "@/routes/layouts/app-layout";
@@ -90,6 +91,22 @@ function RootComponent() {
 
 const rootRoute = createRootRoute({
   component: RootComponent,
+  // SA-SIMRS-0015: 429 dari beforeLoad/ensureSession = cooldown, bukan session-invalid.
+  // Error boundary root dipakai karena guard dipasang di 5 layout route.
+  errorComponent: ({ error }) => {
+    if (error instanceof SessionHttpError && error.status === 429) {
+      return <SessionCooldownCard />;
+    }
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-muted px-6 text-center">
+        <p className="text-xl font-semibold">Halaman tidak dapat dimuat</p>
+        <p className="text-sm text-muted-foreground">
+          {error instanceof Error ? error.message : "Terjadi kesalahan tak terduga."}
+        </p>
+        <a className="underline" href="/">Kembali ke beranda</a>
+      </div>
+    );
+  },
   notFoundComponent: () => (
     <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-muted px-6 text-center">
       <p className="text-xl font-semibold">Halaman tidak ditemukan</p>
@@ -109,6 +126,9 @@ async function requireSession(location: { href: string }) {
     if (error instanceof SessionHttpError) {
       if (error.status === 403) throw redirect({ to: "/403" });
       if (error.status === 503) throw redirect({ to: "/maintenance" });
+      // SA-SIMRS-0015: 429 = kuota throttle, sesi masih valid. Lempar ke
+      // errorComponent (kartu cooldown). JANGAN redirect /login, JANGAN re-SSO.
+      if (error.status === 429) throw error;
     }
     throw error;
   }

@@ -5,12 +5,16 @@
  * BUKAN `document.cookie` dari JS (no-op untuk cookie httpOnly).
  */
 import type { QueryClient } from "@tanstack/react-query";
+import { invalidateSession } from "@/lib/api";
 import { authStore } from "@/lib/auth-store";
 import { roleStore } from "@/lib/role-store";
 import { clearPkceFlow } from "@/lib/sso/pkce";
 
 /** Bersihkan cache/klien SAJA. Cookie dihapus oleh BE via `logoutSso()`. */
 export function clearAuthSession(queryClient?: QueryClient) {
+  // SA-SIMRS-0015: cache `ensureSession()` juga ikut di-reset — sebelumnya
+  // user lama bisa tersisa in-memory sesudah logout (invalidateSession dormant).
+  invalidateSession();
   authStore.clear();
   roleStore.clear();
   queryClient?.removeQueries({ queryKey: ["auth-me"] });

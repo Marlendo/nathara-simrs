@@ -7,6 +7,7 @@
 
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
@@ -15,6 +16,8 @@ import { AnalyticsService } from "./analytics.service";
 @ApiTags("f8-analytics")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard)
+// SA-SIMRS-0015: `/analytics/dashboard` — skip bucket login (bukan kredensial).
+@SkipThrottle({ login: true })
 @Controller("analytics")
 export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
