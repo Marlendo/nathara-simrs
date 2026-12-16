@@ -16,11 +16,21 @@ import { z } from "zod";
 import { PageContainer, PageHeader } from "@/components/shared";
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
-import { FormActions, FormField, FormSection } from "@/components/shared/form";
+import { FormField, FormSection } from "@/components/shared/form";
 import { StatusBadge, statusLabel } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,6 +58,7 @@ const statuses: AppointmentStatus[] = ["SCHEDULED", "CHECKED_IN", "IN_PROGRESS",
 
 export default function AppointmentsPage() {
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
 
   const appointments = useQuery({
@@ -73,6 +84,7 @@ export default function AppointmentsPage() {
     onSuccess: async () => {
       toast.success("Jadwal berhasil dibuat");
       form.reset();
+      setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["appointments"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -125,14 +137,29 @@ export default function AppointmentsPage() {
   );
 
   return (
-    <PageContainer>
-      <PageHeader title="Jadwal Berobat" description="Kelola jadwal konsultasi pasien dengan dokter." />
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) form.reset();
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
+      <PageContainer>
+        <PageHeader
+          action={
+            <DialogTrigger asChild>
+              <Button>Tambah Janji Temu</Button>
+            </DialogTrigger>
+          }
+          description="Kelola jadwal konsultasi pasien dengan dokter."
+          title="Jadwal Berobat"
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Buat jadwal</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Tambah Janji Temu</DialogTitle>
+            <DialogDescription>Buat jadwal konsultasi pasien dengan dokter.</DialogDescription>
+          </DialogHeader>
           <Form {...form}>
             <form
               className="grid gap-4 md:grid-cols-2"
@@ -180,17 +207,19 @@ export default function AppointmentsPage() {
                   )}
                 </FormField>
               </FormSection>
-              <div className="md:col-span-2">
-                <FormActions>
-                  <Button disabled={create.isPending} type="submit">
-                    {create.isPending ? "Menyimpan…" : "Simpan jadwal"}
+              <DialogFooter className="md:col-span-2">
+                <DialogClose asChild>
+                  <Button disabled={create.isPending} type="button" variant="secondary">
+                    Batal
                   </Button>
-                </FormActions>
-              </div>
+                </DialogClose>
+                <Button disabled={create.isPending} type="submit">
+                  {create.isPending ? "Menyimpan…" : "Simpan jadwal"}
+                </Button>
+              </DialogFooter>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+        </DialogContent>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -241,5 +270,6 @@ export default function AppointmentsPage() {
         </CardContent>
       </Card>
     </PageContainer>
+    </Dialog>
   );
 }

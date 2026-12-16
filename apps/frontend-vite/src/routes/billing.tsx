@@ -17,9 +17,19 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge, toast } from "@/components/shared/feedback";
-import { FormActions, FormField, FormSection } from "@/components/shared/form";
+import { FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,6 +60,7 @@ export default function BillingPage() {
   // Pemisahan ini menghentikan auto-fetch tiap karakter (penyebab 429).
   const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
 
   const invoices = useQuery({
@@ -102,6 +113,7 @@ export default function BillingPage() {
     onSuccess: async () => {
       toast.success("Tagihan berhasil dibuat");
       form.reset({ visitId: "", itemName: "", qty: 1, price: 0 });
+      setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["billing"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -178,11 +190,23 @@ export default function BillingPage() {
   );
 
   return (
-    <PageContainer>
-      <PageHeader
-        title="Kasir — Billing"
-        description="Satu jalur invoice: BillingInvoice. Penjamin dan status lunas dipakai saat penutupan kunjungan."
-      />
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) form.reset({ visitId: "", itemName: "", qty: 1, price: 0 });
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
+      <PageContainer>
+        <PageHeader
+          action={
+            <DialogTrigger asChild>
+              <Button>Tambah Tagihan</Button>
+            </DialogTrigger>
+          }
+          description="Satu jalur invoice: BillingInvoice. Penjamin dan status lunas dipakai saat penutupan kunjungan."
+          title="Kasir — Billing"
+        />
 
       <Card>
         <CardHeader>
@@ -201,11 +225,11 @@ export default function BillingPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Buat invoice</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Tambah Tagihan</DialogTitle>
+            <DialogDescription>Buat invoice baru untuk kunjungan pasien.</DialogDescription>
+          </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit((values) => create.mutate(values))}>
               <FormSection title="Data tagihan" columns={2}>
@@ -237,17 +261,19 @@ export default function BillingPage() {
                   {(field) => <Input id="price" type="number" {...field} />}
                 </FormField>
               </FormSection>
-              <div className="mt-6">
-                <FormActions>
-                  <Button disabled={create.isPending} type="submit">
-                    {create.isPending ? "Menyimpan…" : "Buat tagihan"}
+              <DialogFooter className="mt-6">
+                <DialogClose asChild>
+                  <Button disabled={create.isPending} type="button" variant="secondary">
+                    Batal
                   </Button>
-                </FormActions>
-              </div>
+                </DialogClose>
+                <Button disabled={create.isPending} type="submit">
+                  {create.isPending ? "Menyimpan…" : "Buat tagihan"}
+                </Button>
+              </DialogFooter>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+        </DialogContent>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -297,5 +323,6 @@ export default function BillingPage() {
         </CardContent>
       </Card>
     </PageContainer>
+    </Dialog>
   );
 }

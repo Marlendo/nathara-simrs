@@ -17,9 +17,19 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge, statusLabel, toast } from "@/components/shared/feedback";
-import { FormActions, FormField, FormSection } from "@/components/shared/form";
+import { FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +62,7 @@ function todayValue() {
 
 export default function QueuesPage() {
   const [date, setDate] = useState(todayValue());
+  const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
 
   const dashboard = useQuery({
@@ -82,6 +93,8 @@ export default function QueuesPage() {
     mutationFn: createQueueEntry,
     onSuccess: async () => {
       toast.success("Antrian berhasil ditambahkan");
+      form.reset();
+      setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["queues-dashboard"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -151,14 +164,29 @@ export default function QueuesPage() {
   );
 
   return (
-    <PageContainer>
-      <PageHeader title="Antrian Pasien" description="Pantau dan kelola antrian pasien harian." />
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) form.reset();
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
+      <PageContainer>
+        <PageHeader
+          action={
+            <DialogTrigger asChild>
+              <Button>Tambah Antrean</Button>
+            </DialogTrigger>
+          }
+          description="Pantau dan kelola antrian pasien harian."
+          title="Antrian Pasien"
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Tambah antrian</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Tambah Antrean</DialogTitle>
+            <DialogDescription>Tambahkan pasien ke antrian harian.</DialogDescription>
+          </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit((values) => create.mutate(values))}>
               <FormSection title="Data antrian" columns={3}>
@@ -200,17 +228,19 @@ export default function QueuesPage() {
                   {(field) => <Input id="queue-date" type="datetime-local" {...field} />}
                 </FormField>
               </FormSection>
-              <div className="mt-6">
-                <FormActions>
-                  <Button disabled={create.isPending} type="submit">
-                    {create.isPending ? "Menyimpan…" : "Tambah antrian"}
+              <DialogFooter className="mt-6">
+                <DialogClose asChild>
+                  <Button disabled={create.isPending} type="button" variant="secondary">
+                    Batal
                   </Button>
-                </FormActions>
-              </div>
+                </DialogClose>
+                <Button disabled={create.isPending} type="submit">
+                  {create.isPending ? "Menyimpan…" : "Tambah antrian"}
+                </Button>
+              </DialogFooter>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+        </DialogContent>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -268,6 +298,7 @@ export default function QueuesPage() {
         </CardContent>
       </Card>
     </PageContainer>
+    </Dialog>
   );
 }
 

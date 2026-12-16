@@ -20,6 +20,16 @@ import { ErrorState, LoadingState, StatusBadge, statusLabel, toast } from "@/com
 import { FormActions, FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,6 +74,7 @@ function todayValue() {
 export default function RadiologyPage() {
   const [q, setQ] = useState("");
   const [date, setDate] = useState(todayValue());
+  const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
 
   const orders = useQuery({
@@ -101,6 +112,7 @@ export default function RadiologyPage() {
     onSuccess: async () => {
       toast.success("Order radiologi berhasil dibuat");
       createOrderForm.reset({ visitId: "", doctorId: "", examType: "", notes: "" });
+      setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["radiology"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -172,14 +184,29 @@ export default function RadiologyPage() {
   );
 
   return (
-    <PageContainer>
-      <PageHeader title="Radiologi" description="Kelola order dan hasil pemeriksaan radiologi." />
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) createOrderForm.reset({ visitId: "", doctorId: "", examType: "", notes: "" });
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
+      <PageContainer>
+        <PageHeader
+          action={
+            <DialogTrigger asChild>
+              <Button>Tambah Order Radiologi</Button>
+            </DialogTrigger>
+          }
+          description="Kelola order dan hasil pemeriksaan radiologi."
+          title="Radiologi"
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Buat order radiologi</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Tambah Order Radiologi</DialogTitle>
+            <DialogDescription>Buat order pemeriksaan radiologi baru.</DialogDescription>
+          </DialogHeader>
           <Form {...createOrderForm}>
             <form onSubmit={createOrderForm.handleSubmit((values) => createOrder.mutate(values))}>
               <FormSection title="Data order" columns={2}>
@@ -222,17 +249,19 @@ export default function RadiologyPage() {
                   )}
                 </FormField>
               </FormSection>
-              <div className="mt-6">
-                <FormActions>
-                  <Button disabled={createOrder.isPending} type="submit">
-                    {createOrder.isPending ? "Menyimpan…" : "Buat order"}
+              <DialogFooter className="mt-6">
+                <DialogClose asChild>
+                  <Button disabled={createOrder.isPending} type="button" variant="secondary">
+                    Batal
                   </Button>
-                </FormActions>
-              </div>
+                </DialogClose>
+                <Button disabled={createOrder.isPending} type="submit">
+                  {createOrder.isPending ? "Menyimpan…" : "Buat order"}
+                </Button>
+              </DialogFooter>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+        </DialogContent>
 
       <Card>
         <CardHeader>
@@ -373,6 +402,7 @@ export default function RadiologyPage() {
         </CardContent>
       </Card>
     </PageContainer>
+    </Dialog>
   );
 }
 

@@ -16,7 +16,17 @@ import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadFile, getApiErrorMessage, listFiles, uploadFile } from "@/lib/simrs-api";
@@ -24,6 +34,7 @@ import type { FileObject } from "@/lib/types";
 
 export default function FilesPage() {
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const qc = useQueryClient();
@@ -39,6 +50,7 @@ export default function FilesPage() {
       toast.success("Berkas berhasil diunggah");
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
+      setCreateOpen(false);
       await qc.invalidateQueries({ queryKey: ["files"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -101,14 +113,33 @@ export default function FilesPage() {
   ];
 
   return (
-    <PageContainer>
-      <PageHeader title="Dok Medis" description="Unggah dan kelola dokumen medis pasien." />
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          setSelectedFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+        }
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
+      <PageContainer>
+        <PageHeader
+          action={
+            <DialogTrigger asChild>
+              <Button>Tambah Berkas</Button>
+            </DialogTrigger>
+          }
+          description="Unggah dan kelola dokumen medis pasien."
+          title="Dok Medis"
+        />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Unggah berkas</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Tambah Berkas</DialogTitle>
+            <DialogDescription>Unggah dokumen medis pasien.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="medical-file">Berkas</Label>
             <Input
@@ -120,21 +151,28 @@ export default function FilesPage() {
             />
             <p className="text-sm text-muted-foreground">Format yang diterima: JPG, PNG, JPEG</p>
           </div>
-          <Button
-            disabled={upload.isPending}
-            onClick={() => {
-              if (!selectedFile) {
-                toast.error("Pilih berkas terlebih dahulu");
-                return;
-              }
-              upload.mutate(selectedFile);
-            }}
-          >
-            <UploadCloud className="size-4" />
-            {upload.isPending ? "Mengunggah…" : "Unggah"}
-          </Button>
-        </CardContent>
-      </Card>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button disabled={upload.isPending} type="button" variant="secondary">
+                Batal
+              </Button>
+            </DialogClose>
+            <Button
+              disabled={upload.isPending}
+              onClick={() => {
+                if (!selectedFile) {
+                  toast.error("Pilih berkas terlebih dahulu");
+                  return;
+                }
+                upload.mutate(selectedFile);
+              }}
+            >
+              <UploadCloud className="size-4" />
+              {upload.isPending ? "Mengunggah…" : "Unggah"}
+            </Button>
+          </DialogFooter>
+          </div>
+        </DialogContent>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -180,5 +218,6 @@ export default function FilesPage() {
         </CardContent>
       </Card>
     </PageContainer>
+    </Dialog>
   );
 }

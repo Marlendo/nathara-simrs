@@ -20,7 +20,17 @@ import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { FormField } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { createDoctor, deleteDoctor, getApiErrorMessage, listDoctors } from "@/lib/simrs-api";
@@ -37,6 +47,7 @@ type DoctorFormValues = z.infer<typeof doctorSchema>;
 
 export default function DoctorsPage() {
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
 
   const doctors = useQuery({
@@ -54,6 +65,7 @@ export default function DoctorsPage() {
     onSuccess: () => {
       toast.success("Dokter berhasil ditambahkan");
       form.reset();
+      setCreateOpen(false);
     },
     onError: (error) => toast.error(getApiErrorMessage(error)),
     // SA-SIMRS-0018: list di-refresh juga saat mutasi gagal — hindari tampilan basi.
@@ -82,15 +94,30 @@ export default function DoctorsPage() {
   );
 
   return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) form.reset();
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
     <div className="space-y-6 p-6">
-      <PageHeader title="Dokter" description="Kelola master data dokter" />
+      <PageHeader
+        action={
+          <DialogTrigger asChild>
+            <Button>Tambah Dokter</Button>
+          </DialogTrigger>
+        }
+        description="Kelola master data dokter"
+        title="Dokter"
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Tambah dokter</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Tambah Dokter</DialogTitle>
+          <DialogDescription>Tambahkan dokter baru ke master data.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
             <form
               className="grid gap-4 md:grid-cols-2"
               onSubmit={form.handleSubmit((values) => create.mutate(values))}
@@ -121,15 +148,19 @@ export default function DoctorsPage() {
                   <Input {...field} value={field.value ?? ""} id="phone" placeholder="08xxxxxxxxxx" />
                 )}
               </FormField>
-              <div className="md:col-span-2">
+              <DialogFooter className="md:col-span-2">
+                <DialogClose asChild>
+                  <Button disabled={create.isPending} type="button" variant="secondary">
+                    Batal
+                  </Button>
+                </DialogClose>
                 <Button disabled={create.isPending} type="submit">
                   {create.isPending ? "Menyimpan…" : "Simpan dokter"}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+      </DialogContent>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -171,5 +202,6 @@ export default function DoctorsPage() {
         </CardContent>
       </Card>
     </div>
+    </Dialog>
   );
 }

@@ -21,7 +21,17 @@ import type { DataTableColumn } from "@/components/shared/data-table";
 import { FormField } from "@/components/shared/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { createMedicine, deleteMedicine, getApiErrorMessage, listMedicines } from "@/lib/simrs-api";
@@ -39,6 +49,7 @@ type MedicineFormValues = z.infer<typeof medicineSchema>;
 
 export default function MedicinesPage() {
   const [q, setQ] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
 
   const medicines = useQuery({
@@ -56,6 +67,7 @@ export default function MedicinesPage() {
     onSuccess: () => {
       toast.success("Obat berhasil ditambahkan");
       form.reset({ sku: "", name: "", unit: "tablet", stock: 0, price: 0 });
+      setCreateOpen(false);
     },
     onError: (error) => toast.error(getApiErrorMessage(error)),
     // SA-SIMRS-0018: list di-refresh juga saat mutasi gagal — hindari tampilan basi.
@@ -97,15 +109,30 @@ export default function MedicinesPage() {
   );
 
   return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) form.reset({ sku: "", name: "", unit: "tablet", stock: 0, price: 0 });
+        setCreateOpen(open);
+      }}
+      open={createOpen}
+    >
     <div className="space-y-6 p-6">
-      <PageHeader title="Obat dan Farmasi" description="Stok dan harga obat" />
+      <PageHeader
+        action={
+          <DialogTrigger asChild>
+            <Button>Tambah Obat</Button>
+          </DialogTrigger>
+        }
+        description="Stok dan harga obat"
+        title="Obat dan Farmasi"
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Tambah obat</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Form {...form}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Tambah Obat</DialogTitle>
+          <DialogDescription>Tambahkan obat baru ke katalog farmasi.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
             <form
               className="grid gap-4 md:grid-cols-5"
               onSubmit={form.handleSubmit((values) => create.mutate(values))}
@@ -127,15 +154,19 @@ export default function MedicinesPage() {
               <FormField control={form.control} label="Harga" name="price" required>
                 {(field) => <Input {...field} id="price" type="number" />}
               </FormField>
-              <div className="md:col-span-5">
+              <DialogFooter className="md:col-span-5">
+                <DialogClose asChild>
+                  <Button disabled={create.isPending} type="button" variant="secondary">
+                    Batal
+                  </Button>
+                </DialogClose>
                 <Button disabled={create.isPending} type="submit">
                   {create.isPending ? "Menyimpan…" : "Simpan obat"}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           </Form>
-        </CardContent>
-      </Card>
+      </DialogContent>
 
       <Card>
         <CardContent className="space-y-4 pt-6">
@@ -177,5 +208,6 @@ export default function MedicinesPage() {
         </CardContent>
       </Card>
     </div>
+    </Dialog>
   );
 }
