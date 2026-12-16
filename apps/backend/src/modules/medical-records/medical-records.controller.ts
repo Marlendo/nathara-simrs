@@ -8,12 +8,12 @@
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 
-import { AbacPolicy } from "../../common/decorators/abac-policy.decorator";
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import { AbacGuard } from "../../common/auth/abac.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
+import { AbacPolicy } from "../../common/decorators/abac-policy.decorator";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { MedicalRecordsService } from "./medical-records.service";
 
@@ -50,7 +50,7 @@ export class MedicalRecordsController {
   @RequirePermissions("medical-records.write")
   create(
     @Param("visitId") visitId: string,
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Body() body: Record<string, unknown>
   ) {
     return this.medicalRecords.create(visitId, actorId, body);
@@ -60,7 +60,7 @@ export class MedicalRecordsController {
   @RequirePermissions("medical-records.write")
   update(
     @Param("id") id: string,
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Body() body: Record<string, unknown>
   ) {
     return this.medicalRecords.update(id, actorId, body);
@@ -70,7 +70,7 @@ export class MedicalRecordsController {
   @RequirePermissions("medical-records.finalize")
   finalize(
     @Param("id") id: string,
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Body() body: { signatureData?: string }
   ) {
     return this.medicalRecords.finalize(id, actorId, body.signatureData);
@@ -80,7 +80,7 @@ export class MedicalRecordsController {
   @RequirePermissions("medical-records.write")
   addendum(
     @Param("id") id: string,
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Body() body: { text: string }
   ) {
     return this.medicalRecords.addendum(id, actorId, body.text);

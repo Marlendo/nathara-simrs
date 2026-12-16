@@ -10,12 +10,12 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { R2StorageService as MinioService } from "../../shared/storage/r2-storage.service";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 // [migrasi R2] MinIO diganti R2StorageService (alias agar diff minimal).
 
 import { FilesService } from "./files.service";
@@ -73,7 +73,7 @@ export class FilesController {
     })
   )
   @Post("upload")
-  upload(@CurrentUser("sub") actorId: string, @UploadedFile() file: Express.Multer.File) {
+  upload(@ActorId() actorId: string, @UploadedFile() file: Express.Multer.File) {
     return this.files.upload(actorId, file);
   }
 }

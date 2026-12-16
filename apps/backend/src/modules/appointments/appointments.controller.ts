@@ -9,11 +9,12 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } fro
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { AppointmentsService } from "./appointments.service";
 import { CreateAppointmentDto } from "./dto/create-appointment.dto";
@@ -39,7 +40,7 @@ export class AppointmentsController {
 
   @RequirePermissions("appointments.read")
   @Get("me")
-  async listMine(@CurrentUser("sub") userId: string, @Query() query: PaginationQueryDto) {
+  async listMine(@ActorId() userId: string, @Query() query: PaginationQueryDto) {
     const result = await this.appts.listMine(userId, query);
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -52,31 +53,35 @@ export class AppointmentsController {
 
   @RequirePermissions("appointments.write")
   @Post("me")
-  createMine(@CurrentUser("sub") userId: string, @Body() dto: CreateMyAppointmentDto) {
+  createMine(@ActorId() userId: string, @Body() dto: CreateMyAppointmentDto) {
     return this.appts.createMine(userId, dto);
   }
 
   @RequirePermissions("appointments.write")
   @Post()
-  create(@CurrentUser() user: { sub: string; roles?: string[] }, @Body() dto: CreateAppointmentDto) {
-    return this.appts.create(user.sub, dto, user.roles);
+  create(
+    @ActorId() actorId: string,
+    @CurrentUser() user: { roles?: string[] },
+    @Body() dto: CreateAppointmentDto
+  ) {
+    return this.appts.create(actorId, dto, user.roles);
   }
 
   @RequirePermissions("appointments.write")
   @Put(":id")
-  update(@CurrentUser("sub") actorId: string, @Param("id") id: string, @Body() dto: UpdateAppointmentDto) {
+  update(@ActorId() actorId: string, @Param("id") id: string, @Body() dto: UpdateAppointmentDto) {
     return this.appts.update(actorId, id, dto);
   }
 
   @RequirePermissions("appointments.write")
   @Put(":id/status")
-  setStatus(@CurrentUser("sub") actorId: string, @Param("id") id: string, @Body() dto: SetAppointmentStatusDto) {
+  setStatus(@ActorId() actorId: string, @Param("id") id: string, @Body() dto: SetAppointmentStatusDto) {
     return this.appts.setStatus(actorId, id, dto.status);
   }
 
   @RequirePermissions("appointments.write")
   @Delete(":id")
-  remove(@CurrentUser("sub") actorId: string, @Param("id") id: string) {
+  remove(@ActorId() actorId: string, @Param("id") id: string) {
     return this.appts.remove(actorId, id);
   }
 }

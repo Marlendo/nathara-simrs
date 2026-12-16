@@ -5,9 +5,11 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../shared/prisma/prisma.service';
+import { Injectable, Logger } from '@nestjs/common';
 import { AuditAction, AuditStatus } from '@prisma/client';
+
+import { PrismaService } from '../../shared/prisma/prisma.service';
+
 import {
   CreateAuditLogDTO,
   AuditLogFilterParams,
@@ -18,6 +20,8 @@ import {
 
 @Injectable()
 export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async createLog(dto: CreateAuditLogDTO): Promise<void> {
@@ -42,9 +46,10 @@ export class AuditService {
           actorId: dto.actorId,
         },
       });
-    } catch (error) {
-      console.error('Error creating audit log:', error);
-      // Don't throw - logging should not break the main operation
+    } catch {
+      // SA-SIMRS-0018: audit non-fatal + log ERROR (label tetap, tanpa PII/secret).
+      this.logger.error(`audit-write-failed action=${dto.action} entity=${dto.entity} entityId=${dto.entityId ?? '-'}`);
+      // Jangan lempar — logging tidak boleh menggagalkan operasi utama.
     }
   }
 

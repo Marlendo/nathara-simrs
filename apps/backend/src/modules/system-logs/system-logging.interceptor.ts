@@ -91,10 +91,10 @@ export class SystemLoggingInterceptor implements NestInterceptor {
           protocol: req.protocol,
           userEmail: user?.email,
           userRoles: user?.roles,
-          authenticated: Boolean(user?.sub),
+          authenticated: Boolean(user?.localUserId),
           error: errorMessage
         },
-        userId: user?.sub,
+        userId: user?.localUserId,
         ipAddress: this.getClientIp(req),
         duration,
         statusCode

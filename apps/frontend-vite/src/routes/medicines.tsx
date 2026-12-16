@@ -53,21 +53,24 @@ export default function MedicinesPage() {
 
   const create = useMutation({
     mutationFn: createMedicine,
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("Obat berhasil ditambahkan");
       form.reset({ sku: "", name: "", unit: "tablet", stock: 0, price: 0 });
-      await qc.invalidateQueries({ queryKey: ["medicines"] });
     },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    // SA-SIMRS-0018: list di-refresh juga saat mutasi gagal — hindari tampilan basi.
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ["medicines"] });
+    }
   });
 
   const remove = useMutation({
     mutationFn: deleteMedicine,
-    onSuccess: async () => {
-      toast.success("Obat berhasil dihapus");
+    onSuccess: () => toast.success("Obat berhasil dihapus"),
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    onSettled: async () => {
       await qc.invalidateQueries({ queryKey: ["medicines"] });
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    }
   });
 
   const columns = useMemo<DataTableColumn<Medicine>[]>(

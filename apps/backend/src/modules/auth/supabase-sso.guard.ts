@@ -12,6 +12,8 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, 
 import { ConfigService } from "@nestjs/config";
 import { createLocalJWKSet, jwtVerify, type JWTPayload } from "jose";
 
+import { PrismaService } from "../../shared/prisma/prisma.service";
+
 import {
   applySsoSessionCookie,
   createSsoSessionCookie,
@@ -155,7 +157,26 @@ function extractName(payload: JWTPayload): { rawName: string; hasRealName: boole
 export class SupabaseSsoGuard implements CanActivate {
   private readonly logger = new Logger(SupabaseSsoGuard.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService
+  ) {}
+
+  /**
+   * SA-SIMRS-0018: petakan `sub` SSO → `User.id` lokal (cuid) untuk SETIAP request
+   * Bearer. DIPANGGIL sekali per request, TIDAK di-cache — hanya JWKS yang boleh
+   * di-cache. `sub` BUKAN FK `AuditLog.actorId` (FK ke User.id lokal).
+   */
+  private async resolveLocalUserId(sub: string): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { supabaseSub: sub },
+      select: { id: true }
+    });
+    if (!user) {
+      throw new UnauthorizedException("Akun SSO belum terdaftar di SIMRS — hubungi admin");
+    }
+    return user.id;
+  }
 
   /** Baca cookie sesi signed `simrs_sso` dari header mentah (tanpa cookie-parser). */
   private readSessionCookie(req: { headers: Record<string, string | undefined> }): string | null {
@@ -192,7 +213,8 @@ export class SupabaseSsoGuard implements CanActivate {
       const token = auth.slice(7).trim();
       if (!token) throw new UnauthorizedException("Token SSO hilang");
       const { sub, email, name, hasRealName, role, scope } = await this.verifyAccessToken(token);
-      req.user = { sub, email, name, hasRealName, role, scope };
+      const localUserId = await this.resolveLocalUserId(sub);
+      req.user = { sub, email, name, hasRealName, role, scope, localUserId };
       return true;
     }
     const cookieRaw = req.cookies?.[SSO_COOKIE_NAME] ?? this.readSessionCookie(req);
@@ -203,6 +225,8 @@ export class SupabaseSsoGuard implements CanActivate {
     const activeSecret = secrets[0] as string; // selalu ada (fail-closed di getSsoSessionSecret)
     const skew = Number(this.config.get("SSO_CLOCK_SKEW_S", 60));
     const session = verifySsoSessionCookie(cookieRaw, secrets, Number.isSafeInteger(skew) ? skew : 60);
+    // SA-SIMRS-0018: cookie menyimpan `uid` = User.id lokal yang ditandatangani
+    // saat exchange/login — sudah merupakan identitas lokal yang valid untuk FK.
     req.user = { sub: session.sub, email: "", name: "", hasRealName: false, role: session.role, scope: session.scope, localUserId: session.uid };
     // M1 sliding H2: setiap request ber-cookie valid memperbarui iat/exp + Max-Age.
     // Tanda tangani SELALU dengan secret aktif — cookie lama (grace) otomatis

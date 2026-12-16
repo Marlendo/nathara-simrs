@@ -8,7 +8,7 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
@@ -34,7 +34,7 @@ export class VisitsController {
 
   @RequirePermissions("visits.read")
   @Get("me")
-  async listMine(@CurrentUser("sub") userId: string, @Query() query: ListVisitsDto) {
+  async listMine(@ActorId() userId: string, @Query() query: ListVisitsDto) {
     const result = await this.visits.listMine(userId, query);
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -47,19 +47,19 @@ export class VisitsController {
 
   @RequirePermissions("visits.write")
   @Post()
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateVisitDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateVisitDto) {
     return this.visits.create(actorId, dto);
   }
 
   @RequirePermissions("visits.write")
   @Put(":id")
-  update(@CurrentUser("sub") actorId: string, @Param("id") id: string, @Body() dto: UpdateVisitDto) {
+  update(@ActorId() actorId: string, @Param("id") id: string, @Body() dto: UpdateVisitDto) {
     return this.visits.update(actorId, id, dto);
   }
 
   @RequirePermissions("visits.write")
   @Put(":id/end")
-  end(@CurrentUser("sub") actorId: string, @Param("id") id: string) {
+  end(@ActorId() actorId: string, @Param("id") id: string) {
     return this.visits.end(actorId, id);
   }
 }

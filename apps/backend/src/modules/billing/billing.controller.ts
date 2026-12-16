@@ -9,11 +9,11 @@ import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nest
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { BillingService } from "./billing.service";
 import { BillingListQueryDto } from "./dto/billing-list-query.dto";
@@ -37,7 +37,7 @@ export class BillingController {
 
   @RequirePermissions("billing.read")
   @Get("me")
-  async listMine(@CurrentUser("sub") userId: string, @Query() query: BillingListQueryDto) {
+  async listMine(@ActorId() userId: string, @Query() query: BillingListQueryDto) {
     const result = await this.billing.listMine(userId, query);
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -60,13 +60,13 @@ export class BillingController {
 
   @RequirePermissions("billing.write")
   @Post("invoices")
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateInvoiceDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateInvoiceDto) {
     return this.billing.create(actorId, dto.visitId, dto.items, dto.guarantorId);
   }
 
   @RequirePermissions("billing.write")
   @Put("invoices/:id/paid")
-  markPaid(@CurrentUser("sub") actorId: string, @Param("id") id: string) {
+  markPaid(@ActorId() actorId: string, @Param("id") id: string) {
     return this.billing.markPaid(actorId, id);
   }
 }

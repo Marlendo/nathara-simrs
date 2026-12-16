@@ -9,11 +9,11 @@ import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nest
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { CreateQueueEntryDto } from "./dto/create-queue-entry.dto";
 import { SetQueueStatusDto } from "./dto/set-queue-status.dto";
@@ -49,13 +49,13 @@ export class QueuesController {
 
   @RequirePermissions("queues.write")
   @Post()
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateQueueEntryDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateQueueEntryDto) {
     return this.queues.create(actorId, dto);
   }
 
   @RequirePermissions("queues.write")
   @Put(":id/status")
-  setStatus(@CurrentUser("sub") actorId: string, @Param("id") id: string, @Body() body: SetQueueStatusDto) {
+  setStatus(@ActorId() actorId: string, @Param("id") id: string, @Body() body: SetQueueStatusDto) {
     return this.queues.setStatus(actorId, id, body.status);
   }
 }

@@ -5,7 +5,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, AuditAction } from "@prisma/client";
 
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
@@ -72,17 +72,33 @@ export class PatientsService {
 
   async create(actorId: string | undefined, input: CreatePatientDto) {
     const hospitalId = await this.hospitalContext.getDefaultHospitalId();
-    const patient = await this.prisma.patient.create({
-      data: {
-        mrn: input.mrn,
-        name: input.name,
-        phone: input.phone,
-        address: input.address,
-        birthDate: input.birthDate ? new Date(input.birthDate) : undefined,
-        hospitalId,
-        departmentId: this.hospitalContext.getDefaultDepartmentId()
-      }
+    const mrn = input.mrn?.trim();
+    if (!mrn) throw new BadRequestException("No. RM wajib diisi");
+    // SA-SIMRS-0018: cek duplikat per RS sebelum create — kunci @@unique([mrn, hospitalId]).
+    const duplicate = await this.prisma.patient.findFirst({
+      where: { mrn, hospitalId },
+      select: { id: true }
     });
+    if (duplicate) throw new ConflictException("No. RM sudah dipakai, gunakan nomor lain");
+    const patient = await this.prisma.patient
+      .create({
+        data: {
+          mrn,
+          name: input.name,
+          phone: input.phone,
+          address: input.address,
+          birthDate: input.birthDate ? new Date(input.birthDate) : undefined,
+          hospitalId,
+          departmentId: this.hospitalContext.getDefaultDepartmentId()
+        }
+      })
+      .catch((error: unknown) => {
+        // Race antar-request: pre-check lolos tapi row dibuat request lain.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+          throw new ConflictException("No. RM sudah dipakai, gunakan nomor lain");
+        }
+        throw error;
+      });
     await this.audit.create({
       actorId,
       action: AuditAction.PATIENT_CREATE,

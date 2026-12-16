@@ -32,13 +32,15 @@ export default function EditPatientPage() {
       address?: string;
       birthDate?: string;
     }) => updatePatient(id, values),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("Data pasien berhasil diperbarui");
-      await qc.invalidateQueries({ queryKey: ["patients"] });
-      await qc.invalidateQueries({ queryKey: ["patient", id] });
       router.replace("/patients");
     },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ["patients"] });
+      await qc.invalidateQueries({ queryKey: ["patient", id] });
+    }
   });
 
   return (

@@ -20,7 +20,8 @@ import { AuditService } from './audit.service';
 
 type RequestWithUser = Request & {
   user?: {
-    id: string;
+    /** SA-SIMRS-0018: principal SSO memakai `localUserId`, bukan `id`. */
+    localUserId?: string;
     email: string;
     name: string;
   };
@@ -73,8 +74,8 @@ export class AuditLoggingInterceptor implements NestInterceptor {
     error?: any,
   ) {
     try {
-      // Only set userId if user is authenticated (from JWT token)
-      const userId = req.user?.id;
+      // SA-SIMRS-0018: actorId harus User.id lokal (cuid), bukan Supabase sub.
+      const userId = req.user?.localUserId;
 
       const ip = this.getClientIp(req);
       const userAgent = req.get('user-agent');

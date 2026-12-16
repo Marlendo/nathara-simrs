@@ -19,12 +19,14 @@ export default function NewPatientPage() {
 
   const create = useMutation({
     mutationFn: createPatient,
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("Pasien berhasil ditambahkan");
-      await qc.invalidateQueries({ queryKey: ["patients"] });
       router.replace("/patients");
     },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ["patients"] });
+    }
   });
 
   return (

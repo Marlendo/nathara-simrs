@@ -9,11 +9,11 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } fro
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { DoctorsService } from "./doctors.service";
 import { CreateDoctorDto } from "./dto/create-doctor.dto";
@@ -43,19 +43,19 @@ export class DoctorsController {
 
   @RequirePermissions("doctors.write")
   @Post()
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateDoctorDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateDoctorDto) {
     return this.doctors.create(actorId, dto);
   }
 
   @RequirePermissions("doctors.write")
   @Put(":id")
-  update(@CurrentUser("sub") actorId: string, @Param("id") id: string, @Body() dto: UpdateDoctorDto) {
+  update(@ActorId() actorId: string, @Param("id") id: string, @Body() dto: UpdateDoctorDto) {
     return this.doctors.update(actorId, id, dto);
   }
 
   @RequirePermissions("doctors.write")
   @Delete(":id")
-  remove(@CurrentUser("sub") actorId: string, @Param("id") id: string) {
+  remove(@ActorId() actorId: string, @Param("id") id: string) {
     return this.doctors.remove(actorId, id);
   }
 }

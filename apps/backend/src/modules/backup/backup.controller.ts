@@ -21,11 +21,11 @@ import {
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { Response } from "express";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { BackupService } from "./backup.service";
 import { CreateBackupDto } from "./dto/create-backup.dto";
@@ -46,7 +46,7 @@ export class BackupController {
 
   @Post("create")
   @RequirePermissions("backup.create")
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateBackupDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateBackupDto) {
     return this.backup.createBackup(actorId, dto.description);
   }
 
@@ -70,14 +70,14 @@ export class BackupController {
 
   @Delete(":id")
   @RequirePermissions("backup.delete")
-  delete(@CurrentUser("sub") actorId: string, @Param("id") id: string) {
+  delete(@ActorId() actorId: string, @Param("id") id: string) {
     return this.backup.deleteBackup(actorId, id);
   }
 
   @Post(":id/restore")
   @RequirePermissions("backup.restore")
   restore(
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Param("id") id: string,
     @Body() dto: RestoreBackupDto
   ) {

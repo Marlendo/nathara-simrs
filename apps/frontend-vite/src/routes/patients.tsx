@@ -33,12 +33,14 @@ export default function PatientsListPage() {
 
   const del = useMutation({
     mutationFn: async (id: string) => deletePatient(id),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("Pasien berhasil dihapus");
       setPendingDelete(null);
-      await qc.invalidateQueries({ queryKey: ["patients"] });
     },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ["patients"] });
+    }
   });
 
   const columns = useMemo<DataTableColumn<Patient>[]>(

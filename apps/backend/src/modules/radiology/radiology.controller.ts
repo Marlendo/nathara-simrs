@@ -8,11 +8,11 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { CreateRadiologyOrderDto } from "./dto/create-radiology-order.dto";
 import { CreateRadiologyResultDto } from "./dto/create-radiology-result.dto";
@@ -47,14 +47,14 @@ export class RadiologyController {
 
   @RequirePermissions("radiology.write")
   @Post()
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateRadiologyOrderDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateRadiologyOrderDto) {
     return this.radiology.create(actorId, dto);
   }
 
   @RequirePermissions("radiology.write")
   @Put(":id/status")
   setStatus(
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Param("id") id: string,
     @Body() dto: SetRadiologyOrderStatusDto
   ) {
@@ -64,7 +64,7 @@ export class RadiologyController {
   @RequirePermissions("radiology.write")
   @Post(":id/results")
   addResult(
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Param("id") id: string,
     @Body() dto: CreateRadiologyResultDto
   ) {

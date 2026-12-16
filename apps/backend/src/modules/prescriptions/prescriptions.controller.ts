@@ -8,11 +8,11 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { PrescriptionsService } from "./prescriptions.service";
 
@@ -36,13 +36,13 @@ export class PrescriptionsController {
 
   @Post()
   @RequirePermissions("medical-records.write")
-  create(@CurrentUser("sub") actorId: string, @Body() body: Record<string, unknown>) {
+  create(@ActorId() actorId: string, @Body() body: Record<string, unknown>) {
     return this.prescriptions.create(actorId, body as Parameters<PrescriptionsService["create"]>[1]);
   }
 
   @Patch(":id/dispense")
   @RequirePermissions("pharmacy.dispense")
-  dispense(@CurrentUser("sub") actorId: string, @Param("id") id: string) {
+  dispense(@ActorId() actorId: string, @Param("id") id: string) {
     return this.prescriptions.dispense(actorId, id);
   }
 }

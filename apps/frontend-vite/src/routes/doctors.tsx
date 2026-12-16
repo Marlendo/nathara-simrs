@@ -51,21 +51,24 @@ export default function DoctorsPage() {
 
   const create = useMutation({
     mutationFn: createDoctor,
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("Dokter berhasil ditambahkan");
       form.reset();
-      await qc.invalidateQueries({ queryKey: ["doctors"] });
     },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    // SA-SIMRS-0018: list di-refresh juga saat mutasi gagal — hindari tampilan basi.
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ["doctors"] });
+    }
   });
 
   const remove = useMutation({
     mutationFn: deleteDoctor,
-    onSuccess: async () => {
-      toast.success("Dokter berhasil dihapus");
+    onSuccess: () => toast.success("Dokter berhasil dihapus"),
+    onError: (error) => toast.error(getApiErrorMessage(error)),
+    onSettled: async () => {
       await qc.invalidateQueries({ queryKey: ["doctors"] });
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    }
   });
 
   const columns = useMemo<DataTableColumn<Doctor>[]>(

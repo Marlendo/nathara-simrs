@@ -8,7 +8,7 @@
  * GET /v1/auth/me (profil read-only, 401-sebelum-tenant-check tanpa kredensial),
  * POST /v1/auth/sso/logout (hapus cookie sesi app).
  */
-import { Body, Controller, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
@@ -86,7 +86,10 @@ export class AuthController {
   @ApiBearerAuth()
   me(@Req() req: Request & { user: SsoUser }) {
     // B1: tanpa kredensial → guard 401 SEBELUM tenant-check/service di bawah.
-    return this.auth.me((req.user as unknown as { localUserId?: string }).localUserId ?? req.user.sub);
+    // SA-SIMRS-0018: `sub` SSO BUKAN User.id lokal — jangan dipakai sebagai fallback.
+    const localUserId = req.user.localUserId;
+    if (!localUserId) throw new UnauthorizedException("Identitas lokal tidak tersedia — silakan login ulang");
+    return this.auth.me(localUserId);
   }
 
   @Post("sso/logout")

@@ -5,6 +5,8 @@
  */
 export type JwtPayload = {
   sub: string;
+  /** SA-SIMRS-0018: User.id lokal (cuid) dari guard SSO — pakai untuk identitas/FK. */
+  localUserId?: string;
   email: string;
   roles: string[];
   permissions: string[];

@@ -8,10 +8,10 @@
 import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { UpdateMaintenanceDto } from "./dto/update-maintenance.dto";
 import { UpdateSystemSettingsDto } from "./dto/update-system-settings.dto";
@@ -39,7 +39,7 @@ export class SystemSettingsController {
   @UseGuards(SupabaseSsoGuard, PermissionsGuard)
   @RequirePermissions("system.config")
   @ApiBearerAuth()
-  updateMaintenance(@CurrentUser("sub") actorId: string, @Body() dto: UpdateMaintenanceDto) {
+  updateMaintenance(@ActorId() actorId: string, @Body() dto: UpdateMaintenanceDto) {
     return this.settings.setMaintenanceMode(actorId, dto);
   }
 
@@ -47,7 +47,7 @@ export class SystemSettingsController {
   @UseGuards(SupabaseSsoGuard, PermissionsGuard)
   @RequirePermissions("system.config")
   @ApiBearerAuth()
-  update(@CurrentUser("sub") actorId: string, @Body() dto: UpdateSystemSettingsDto) {
+  update(@ActorId() actorId: string, @Body() dto: UpdateSystemSettingsDto) {
     return this.settings.updateSettings(actorId, dto);
   }
 }

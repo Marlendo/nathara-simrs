@@ -8,11 +8,11 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
-import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
 import { CreateLaboratoryOrderDto } from "./dto/create-laboratory-order.dto";
 import { CreateLaboratoryResultDto } from "./dto/create-laboratory-result.dto";
@@ -35,7 +35,7 @@ export class LaboratoryController {
 
   @RequirePermissions("laboratory.read")
   @Get("me")
-  async listMine(@CurrentUser("sub") userId: string, @Query() query: PaginationQueryDto) {
+  async listMine(@ActorId() userId: string, @Query() query: PaginationQueryDto) {
     const result = await this.laboratory.listMine(userId, query);
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -54,14 +54,14 @@ export class LaboratoryController {
 
   @RequirePermissions("laboratory.write")
   @Post()
-  create(@CurrentUser("sub") actorId: string, @Body() dto: CreateLaboratoryOrderDto) {
+  create(@ActorId() actorId: string, @Body() dto: CreateLaboratoryOrderDto) {
     return this.laboratory.create(actorId, dto);
   }
 
   @RequirePermissions("laboratory.write")
   @Put(":id/status")
   setStatus(
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Param("id") id: string,
     @Body() dto: SetLaboratoryOrderStatusDto
   ) {
@@ -71,7 +71,7 @@ export class LaboratoryController {
   @RequirePermissions("laboratory.write")
   @Post(":id/results")
   addResult(
-    @CurrentUser("sub") actorId: string,
+    @ActorId() actorId: string,
     @Param("id") id: string,
     @Body() dto: CreateLaboratoryResultDto
   ) {

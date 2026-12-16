@@ -8,11 +8,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
-
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import type { JwtPayload } from "../auth/types";
 
 import { CreateUserDto } from "./dto/create-user.dto";
@@ -46,20 +46,20 @@ export class UsersController {
 
   @RequirePermissions("users.write")
   @Post()
-  create(@CurrentUser() actor: JwtPayload, @Body() dto: CreateUserDto) {
-    return this.users.create(actor.sub, dto, actor);
+  create(@ActorId() actorId: string, @CurrentUser() actor: JwtPayload, @Body() dto: CreateUserDto) {
+    return this.users.create(actorId, dto, actor);
   }
 
   @RequirePermissions("users.write")
   @Put(":id")
-  update(@CurrentUser() actor: JwtPayload, @Param("id") id: string, @Body() dto: UpdateUserDto) {
-    return this.users.update(actor.sub, id, dto, actor);
+  update(@ActorId() actorId: string, @CurrentUser() actor: JwtPayload, @Param("id") id: string, @Body() dto: UpdateUserDto) {
+    return this.users.update(actorId, id, dto, actor);
   }
 
   @RequirePermissions("users.write")
   @Delete(":id")
-  remove(@CurrentUser() actor: JwtPayload, @Param("id") id: string) {
-    return this.users.remove(actor.sub, id, actor);
+  remove(@ActorId() actorId: string, @CurrentUser() actor: JwtPayload, @Param("id") id: string) {
+    return this.users.remove(actorId, id, actor);
   }
 }
 

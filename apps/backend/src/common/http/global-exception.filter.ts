@@ -46,11 +46,23 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         }
       }
     } else if (exception instanceof Error && "code" in exception) {
+      // SA-SIMRS-0018: pesan Prisma mentah (nama field/kolom/FK) TIDAK pernah
+      // dikirim ke klien — hanya status + pesan ramah + kode tetap.
+      const rawCode = (exception as { code?: unknown }).code;
+      const dbCode = typeof rawCode === "string" && /^P\d{4}$/.test(rawCode) ? rawCode : "";
       status = HttpStatus.BAD_REQUEST;
-      const code = (exception as any).code;
-      if (code === "P2002") message = "Unique constraint failed";
-      else if (code === "P2025") message = "Record not found";
-      else message = exception.message;
+      if (dbCode === "P2002") {
+        status = HttpStatus.CONFLICT;
+        message = "Data dengan nilai tersebut sudah ada. Periksa kembali dan coba lagi.";
+      } else if (dbCode === "P2003" || dbCode === "P2004") {
+        status = HttpStatus.UNPROCESSABLE_ENTITY;
+        message = "Data terkait tidak valid — periksa kembali input Anda.";
+      } else if (dbCode === "P2025") {
+        message = "Data tidak ditemukan";
+      } else {
+        message = "Permintaan tidak dapat diproses";
+      }
+      if (dbCode) code = dbCode;
     } else if (exception instanceof Error) {
       message = exception.message;
     }
