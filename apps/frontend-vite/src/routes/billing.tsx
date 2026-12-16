@@ -73,7 +73,8 @@ export default function BillingPage() {
 
   const visits = useQuery({
     queryKey: ["billing", "visit-options"],
-    queryFn: () => listVisits({ page: 1, limit: 200 }),
+    // [bug 2026-12-16] limit <= 100 (PaginationQueryDto @Max(100)); 200 → 400 → opsi kosong.
+    queryFn: () => listVisits({ page: 1, limit: 100 }),
     retry: shouldRetryQuery,
     retryDelay: queryRetryDelay
   });

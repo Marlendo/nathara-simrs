@@ -70,9 +70,10 @@ export default function QueuesPage() {
     queryFn: () => queueDashboard(date)
   });
 
+  // [bug 2026-12-16] limit <= 100 (PaginationQueryDto @Max(100)); 200 → 400 → opsi kosong.
   const patients = useQuery({
     queryKey: ["queues", "patients-options"],
-    queryFn: () => listPatients({ page: 1, limit: 200 })
+    queryFn: () => listPatients({ page: 1, limit: 100 })
   });
 
   const doctors = useQuery({

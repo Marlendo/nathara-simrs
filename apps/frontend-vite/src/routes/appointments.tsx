@@ -65,9 +65,11 @@ export default function AppointmentsPage() {
     queryKey: ["appointments", q],
     queryFn: () => listAppointments({ page: 1, limit: 50, q: q || undefined })
   });
+  // [bug 2026-12-16] Opsi dropdown wajib limit <= 100 (PaginationQueryDto @Max(100)).
+  // limit 200 ditolak ValidationPipe (400) → query error → SelectItem kosong.
   const patients = useQuery({
     queryKey: ["appointments", "patients-options"],
-    queryFn: () => listPatients({ page: 1, limit: 200 })
+    queryFn: () => listPatients({ page: 1, limit: 100 })
   });
   const doctors = useQuery({
     queryKey: ["appointments", "doctors-options"],
