@@ -123,6 +123,9 @@
   --z-bottom-nav: 30;
   --z-dropdown: 50;
   --z-modal: 60;
+  /* Popover yang di-portal ke body (Select/DropdownMenu/Tooltip) saat modal terbuka:
+     wajib > modal (60) agar opsi tidak tercekat di balik overlay/content dialog. */
+  --z-popover: 65;
   --z-toast: 70;
 
   /* === Transitions === */
