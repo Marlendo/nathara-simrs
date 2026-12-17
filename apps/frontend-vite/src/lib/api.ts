@@ -10,6 +10,11 @@
  *   dulu. Bila pintu internal masih sah, error diteruskan ke kartu (inline).
  *   Redirect HANYA bila tidak ada sesi pintu manapun. Probe memakai fetch native
  *   (bukan axios) agar tidak masuk interceptor ini / tidak loop.
+ *   SA-0022 F2: 401 `/auth/me` (SSO-only, wajar untuk user internal) JUGA wajib
+ *   cek pintu internal sebelum redirect. HANYA 401 dari `/auth/internal/me`
+ *   yang skip probe (probe-from-probe = rekursi). Dua cookie → SSO menang
+ *   deterministik via `ensureActiveSession()`; interceptor tidak pernah
+ *   menimpa fallback internal ke atas sesi SSO yang valid.
  *   SA-SIMRS-0015: 429 = kuota throttle, BUKAN sesi invalid → SessionHttpError(429)
  *   (kartu cooldown), JANGAN null → redirect /login (self-sustaining loop).
  *   NOL refresh token lokal, NOL anon key, NOL secret di bundle.
@@ -77,8 +82,15 @@ api.interceptors.request.use((config) => {
 });
 
 const LOGIN_SKIP_PREFIXES = ["/login", "/auth/callback", "/403", "/maintenance", "/api/"];
-/** Probe sesi itu sendiri tidak boleh memicu probe lanjutan / redirect ganda. */
-const SESSION_PROBE_PATHS = ["/auth/internal/me", "/auth/me"];
+/**
+ * SA-0022 F2: HANYA probe pintu internal yang boleh skip `hasValidInternalDoor()`.
+ * Memprobe `/auth/internal/me` dari interceptor saat menangani 401
+ * `/auth/internal/me` sendiri = rekursi → karenanya di-skip. `/auth/me`
+ * (SSO-only) sengaja TIDAK masuk: 401-nya WAJAR untuk user internal, jadi tetap
+ * cek pintu internal dulu sebelum redirect. Probe memakai fetch native → tidak
+ * masuk interceptor ini → tidak loop.
+ */
+const INTERNAL_SELF_PROBE_PATH = "/auth/internal/me";
 let sessionRedirecting = false;
 let internalDoorProbe: Promise<boolean> | null = null;
 
@@ -139,13 +151,15 @@ api.interceptors.response.use(
     const original = err?.config;
     if (status === 401) {
       const requestPath = String(original?.url ?? "").split("?")[0] || "<unknown>";
-      const isSessionProbe = SESSION_PROBE_PATHS.some((prefix) => requestPath.includes(prefix));
-      // DEV-0029: 401 DATA dengan pintu internal yang masih valid = kegagalan
-      // otorisasi/data, BUKAN sesi invalid. Lempar ke caller agar ErrorState
-      // inline per kartu tampil — JANGAN tendang user (penyebab loop login).
-      const internalDoorValid = !isSessionProbe && (await hasValidInternalDoor());
+      const isInternalSelfProbe = requestPath.includes(INTERNAL_SELF_PROBE_PATH);
+      // SA-0022 F2: 401 /auth/me, /auth/profile, atau endpoint data dengan pintu
+      // internal yang masih valid = kegagalan otorisasi/data, BUKAN sesi invalid.
+      // Lempar ke caller agar ErrorState inline per kartu tampil — JANGAN tendang
+      // user (penyebab loop login). HANYA 401 dari /auth/internal/me yang skip
+      // probe (anti-rekursi). Deteksi pintu berbasis cookie via fetch native.
+      const internalDoorValid = !isInternalSelfProbe && (await hasValidInternalDoor());
       if (internalDoorValid) {
-        if (import.meta.env.DEV) console.warn("[api] 401 data, pintu internal aktif", requestPath);
+        if (import.meta.env.DEV) console.warn("[api] 401, pintu internal aktif", requestPath);
         throw err;
       }
       redirectToLogin(sessionErrorReason(err));

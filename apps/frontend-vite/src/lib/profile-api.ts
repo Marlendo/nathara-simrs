@@ -6,6 +6,8 @@
  */
 
 import { api } from "./api";
+import { fetchActiveSession } from "./auth-session";
+import type { AuthUser } from "./types";
 
 type ApiEnvelope<T> = { success?: boolean; data?: T };
 
@@ -42,9 +44,42 @@ function unwrap<T>(payload: ApiEnvelope<T> | T): T {
   return payload as T;
 }
 
+/** SA-0022 F4: petakan principal dua pintu ke bentuk profil yang dipakai UI. */
+function fromActiveSession(user: AuthUser): UserProfile {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    displayName: user.displayName,
+    hasUsableEmail: user.hasUsableEmail,
+    status: user.status,
+    roles: user.roles ?? [],
+    permissions: user.permissions ?? [],
+    hospitalId: user.hospitalId,
+    departmentId: user.departmentId,
+    hospital: user.hospital,
+    department: user.department,
+    avatarUrl: null,
+    mfaEnabled: user.mfaEnabled ?? false,
+    lastLoginAt: user.lastLoginAt
+  };
+}
+
 export async function getMyProfile(): Promise<UserProfile> {
-  const response = await api.get<ApiEnvelope<UserProfile>>("/auth/me");
-  return unwrap(response.data);
+  try {
+    const response = await api.get<ApiEnvelope<UserProfile>>("/auth/me");
+    return unwrap(response.data);
+  } catch (err) {
+    // 401 `/auth/me` WAJAR untuk staff internal (endpoint SSO-only). Interceptor
+    // bersama sudah mencegah redirect bila pintu internal sah — di sini profil
+    // tetap disajikan lewat resolver dua pintu (SSO menang bila keduanya ada).
+    // Default deny dipertahankan: tanpa pintu valid, error asli dilempar.
+    if ((err as { response?: { status?: number } })?.response?.status === 401) {
+      const user = await fetchActiveSession();
+      if (user) return fromActiveSession(user);
+    }
+    throw err;
+  }
 }
 
 export async function updateMyProfile(input: UpdateProfileInput): Promise<UserProfile> {

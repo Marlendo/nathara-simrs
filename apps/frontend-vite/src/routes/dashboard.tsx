@@ -15,9 +15,9 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { fetchActiveSession } from "@/lib/auth-session";
 import { displayName } from "@/lib/display-name";
 import {
-  fetchMe,
   listAppointments,
   listBilling,
   listDoctors,
@@ -36,9 +36,13 @@ const statCards = [
 ] as const;
 
 export default function DashboardPage() {
+  // SA-0022 F1: pakai resolver DUA PINTU (SSO dulu, lalu internal), bukan
+  // fetchMe (axios GET /auth/me) yang SSO-only dan selalu 401 untuk staff
+  // internal. Dibungkus arrow agar argumen konteks React Query tidak terbaca
+  // sebagai `ssoOnly` (lihat app-layout.tsx / dashboard-shell.tsx).
   const me = useQuery({
     queryKey: ["auth-me"],
-    queryFn: fetchMe
+    queryFn: () => fetchActiveSession()
   });
 
   const [patients, doctors, appointments, queue, medicines, invoices] = useQueries({

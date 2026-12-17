@@ -66,7 +66,10 @@ export default function LoginPage() {
     // Tukar pintu: invalidasi cache SSO + internal, tandai pintu internal aktif.
     invalidateSession();
     establishInternalSession();
-    router.replace(destination);
+    // SA-0022 F3: setelah login internal sukses, hapus `error`/`next` bawaan
+    // redirect lama supaya banner `session-invalid` tidak tertinggal di URL /
+    // state router. `search: {}` menggantikan (bukan menggabung) query lama.
+    router.replace(destination, {});
   }
 
   const blocked = pending || cooldown > 0;
