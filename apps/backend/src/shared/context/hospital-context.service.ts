@@ -17,7 +17,19 @@ export class HospitalContextService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   async onModuleInit() {
-    const hospital = await this.prisma.hospital.findFirst({ where: { status: "ACTIVE" } });
+    await this.refreshDefaultHospital();
+  }
+
+  /**
+   * [Batch 2 / B-T11] Cache default RS di-refresh setelah RS pertama dibuat
+   * (DB awalnya kosong). TIDAK mengubah signature `getDefaultHospitalId()`
+   * yang dipakai sinkron oleh banyak service klinis.
+   */
+  async refreshDefaultHospital(): Promise<void> {
+    const hospital = await this.prisma.hospital.findFirst({
+      where: { status: "ACTIVE" },
+      orderBy: { createdAt: "asc" }
+    });
     this.defaultHospitalId = hospital?.id ?? null;
 
     if (hospital) {
@@ -25,6 +37,8 @@ export class HospitalContextService implements OnModuleInit {
         where: { hospitalId: hospital.id, code: "UMUM" }
       });
       this.defaultDepartmentId = dept?.id ?? null;
+    } else {
+      this.defaultDepartmentId = null;
     }
   }
 

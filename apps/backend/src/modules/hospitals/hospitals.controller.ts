@@ -1,18 +1,24 @@
 /**
  * @file hospitals.controller.ts
  * @path apps/backend/src/modules/hospitals/hospitals.controller.ts
- * @description Controller REST API hospitals: endpoint HTTP. Data rumah sakit: profil institusi, pengaturan RS.
+ * @description Controller REST API hospitals: endpoint HTTP. Data rumah sakit:
+ *   profil institusi + manajemen RS (SA-SIMRS-0021 Batch 2 item B).
+ *   Mutasi (POST/PATCH) HANYA pintu SSO + hospitals.write; guard kanonis tidak diubah.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { Body, Controller, Get, Param, Patch, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { DoorResolutionGuard } from "../auth/door-resolution.guard";
 import { InternalAudience } from "../auth/internal-audience.decorator";
+import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 
+import { CreateHospitalDto } from "./dto/create-hospital.dto";
+import { UpdateHospitalDto } from "./dto/update-hospital.dto";
 import { HospitalsService } from "./hospitals.service";
 
 @ApiTags("hospitals")
@@ -40,12 +46,19 @@ export class HospitalsController {
     return this.hospitals.get(id);
   }
 
-  @Patch(":id")
+  /** Create RS — SSO only (method guard), permission hospitals.write. */
+  @Post()
+  @UseGuards(SupabaseSsoGuard)
   @RequirePermissions("hospitals.write")
-  update(
-    @Param("id") id: string,
-    @Body() body: { name?: string; address?: string; phone?: string; email?: string; logoUrl?: string }
-  ) {
-    return this.hospitals.update(id, body);
+  create(@ActorId() actorId: string, @Body() dto: CreateHospitalDto) {
+    return this.hospitals.create(actorId, dto);
+  }
+
+  /** Edit RS — SSO only (method guard), permission hospitals.write, code immutable. */
+  @Patch(":id")
+  @UseGuards(SupabaseSsoGuard)
+  @RequirePermissions("hospitals.write")
+  update(@ActorId() actorId: string, @Param("id") id: string, @Body() dto: UpdateHospitalDto) {
+    return this.hospitals.update(actorId, id, dto);
   }
 }

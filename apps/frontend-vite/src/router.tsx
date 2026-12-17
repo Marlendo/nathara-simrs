@@ -80,6 +80,7 @@ import StaffLaboratoryOrdersPage from "@/routes/staff-laboratory-orders";
 import StaffRadiologyOrdersPage from "@/routes/staff-radiology-orders";
 
 import SystemAdminHomePage from "@/routes/system-admin-home";
+import SystemAdminHospitalsPage from "@/routes/system-admin-hospitals";
 import SystemAdminHealthPage from "@/routes/system-admin-health";
 import SystemAdminLogsSystemPage from "@/routes/system-admin-logs-system";
 import SystemAdminUsersPage from "@/routes/system-admin-users";
@@ -327,6 +328,7 @@ const systemAdminLayoutRoute = createRoute({
   component: () => <SystemAdminLayout><Outlet /></SystemAdminLayout>
 });
 const systemAdminIndexRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "/", component: SystemAdminHomePage });
+const systemAdminHospitalsRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "hospitals", component: SystemAdminHospitalsPage });
 const systemAdminHealthRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "health", component: SystemAdminHealthPage });
 // DEV-SIMRS-0023: dua route yang sebelumnya hanya ada di sidebar → 404.
 // Audit log memakai komponen existing; system log mengikat API + tabel existing.
@@ -410,6 +412,7 @@ const routeTree = rootRoute.addChildren([
   ]),
   systemAdminLayoutRoute.addChildren([
     systemAdminIndexRoute,
+    systemAdminHospitalsRoute,
     systemAdminHealthRoute,
     systemAdminLogsSystemRoute,
     systemAdminLogsAuditRoute,

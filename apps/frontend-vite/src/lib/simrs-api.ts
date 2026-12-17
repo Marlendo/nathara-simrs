@@ -381,6 +381,15 @@ export async function listUsers() {
   return unwrap<User[]>(response.data);
 }
 
+/** [Batch 2 / K7] Ubah user; `hospitalId` hanya diproses BE untuk ADMIN_SSO. */
+export async function updateUser(
+  id: string,
+  input: { name?: string; email?: string; status?: "ACTIVE" | "DISABLED"; hospitalId?: string | null }
+): Promise<User> {
+  const response = await api.put<ApiEnvelope<User>>(`/users/${id}`, input);
+  return unwrap<User>(response.data);
+}
+
 export async function createUser(input: {
   email: string;
   name: string;

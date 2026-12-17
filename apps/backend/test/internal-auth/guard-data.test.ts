@@ -58,8 +58,16 @@ describe("DEV-0029 — controller operasional: DoorResolutionGuard → Permissio
 
     it(`${name}: urutan guard tepat [DoorResolutionGuard, PermissionsGuard]`, () => {
       expect(code).toContain("@UseGuards(DoorResolutionGuard, PermissionsGuard)");
-      expect(code).not.toContain("@UseGuards(SupabaseSsoGuard");
-      expect(code).not.toMatch(/import\s*\{\s*SupabaseSsoGuard\s*\}/);
+      if (name === "hospitals") {
+        // [Batch 2 / SA-SIMRS-0021 §2] Mutasi RS (POST/PATCH) sengaja DITAMBAH
+        // method guard SupabaseSsoGuard — baca tetap DoorResolutionGuard untuk
+        // admin RS internal. Guard kanonis/iss/aud tidak diubah.
+        expect(code).toContain("@UseGuards(SupabaseSsoGuard)");
+        expect(code).toContain('@RequirePermissions("hospitals.write")');
+      } else {
+        expect(code).not.toContain("@UseGuards(SupabaseSsoGuard");
+        expect(code).not.toMatch(/import\s*\{\s*SupabaseSsoGuard\s*\}/);
+      }
     });
 
     it(`${name}: audience internal eksplisit = staff`, () => {

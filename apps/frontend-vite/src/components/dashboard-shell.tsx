@@ -96,6 +96,12 @@ export function getNavItems(
         group: "Master Data"
       },
       {
+        href: `${base}/hospitals`,
+        label: "Rumah Sakit",
+        icon: ICONS.departments,
+        group: "Master Data"
+      },
+      {
         href: `${base}/logs/system`,
         label: "Log Sistem",
         icon: Activity,

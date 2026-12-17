@@ -96,9 +96,31 @@ export async function getHospitalDefault(): Promise<HospitalProfile> {
   return unwrap(response.data);
 }
 
+/** [Batch 2] Daftar RS lengkap untuk halaman manajemen RS (system-admin). */
+export async function listHospitalProfiles(): Promise<HospitalProfile[]> {
+  const response = await api.get<ApiEnvelope<HospitalProfile[]>>("/hospitals");
+  return unwrap(response.data);
+}
+
+export type HospitalWriteInput = {
+  code: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  logoUrl?: string;
+  status?: string;
+};
+
+/** [Batch 2] POST /v1/hospitals — hanya admin SSO (hospitals.write). */
+export async function createHospital(input: HospitalWriteInput): Promise<HospitalProfile> {
+  const response = await api.post<ApiEnvelope<HospitalProfile>>("/hospitals", input);
+  return unwrap(response.data);
+}
+
 export async function updateHospital(
   id: string,
-  input: Partial<Pick<HospitalProfile, "name" | "address" | "phone" | "email" | "logoUrl">>
+  input: Partial<Pick<HospitalProfile, "name" | "address" | "phone" | "email" | "logoUrl" | "status">>
 ): Promise<HospitalProfile> {
   const response = await api.patch<ApiEnvelope<HospitalProfile>>(`/hospitals/${id}`, input);
   return unwrap(response.data);

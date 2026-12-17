@@ -30,4 +30,13 @@ export class UpdateUserDto {
   @IsOptional()
   @IsString()
   departmentId?: string | null;
+
+  /**
+   * [Batch 2 / K7] Pindah RS. DITERIMA HANYA dari principal ADMIN_SSO
+   * (dicek di UsersService, BUKAN di DTO — DTO tidak tahu identitas principal).
+   * Principal internal yang mengirim field ini → 403 (bukan diabaikan diam-diam).
+   */
+  @IsOptional()
+  @IsString()
+  hospitalId?: string | null;
 }

@@ -323,6 +323,9 @@ export type User = {
   roles: UserRoleRef[];
   createdAt: string;
   updatedAt: string;
+  /** [Batch 2] RS tempat user internal; dapat diubah hanya oleh ADMIN_SSO. */
+  hospitalId?: string | null;
+  departmentId?: string | null;
 };
 
 export type FileObject = {

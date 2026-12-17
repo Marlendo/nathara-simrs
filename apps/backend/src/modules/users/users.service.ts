@@ -5,9 +5,9 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 // [migrasi SSO] bcrypt DIHAPUS — users HANYA mapping SSO, NOL password lokal.
-import { AuditAction, Prisma } from "@prisma/client";
+import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
@@ -202,12 +202,43 @@ export class UsersService {
     }
   }
 
+  /** Penulisan field user + role — dipakai jalur biasa dan jalur transaksi RS. */
+  private async writeUserFields(
+    client: Pick<PrismaService, "user" | "userRole" | "role">,
+    id: string,
+    data: Prisma.UserUpdateInput,
+    roleKeys?: string[]
+  ) {
+    await client.user.update({ where: { id }, data });
+    if (roleKeys) {
+      await client.userRole.deleteMany({ where: { userId: id } });
+      if (roleKeys.length > 0) {
+        const roles = await client.role.findMany({ where: { key: { in: roleKeys } } });
+        await client.userRole.createMany({
+          data: roles.map((role: any) => ({ userId: id, roleId: role.id })),
+          skipDuplicates: true
+        });
+      }
+    }
+  }
+
   async update(actorId: string | undefined, id: string, input: UpdateUserDto, actor?: JwtPayload) {
     await this.assertCanManageUser(actor, id);
+
+    // [Batch 2 / K7] HANYA principal ADMIN_SSO (penanda dari SupabaseSsoGuard)
+    // yang boleh mengubah hospitalId. `roles.includes("SYSTEM_ADMIN")` TIDAK
+    // dipakai: akun SSO tidak membawa roles lokal (kontrak F1 I2).
+    const isAdminSso = actor?.principalKind === "ADMIN_SSO";
+    const hospitalChange = input.hospitalId !== undefined;
+    if (hospitalChange && !isAdminSso) {
+      throw new ForbiddenException("Hanya admin SSO yang dapat memindahkan pengguna antar rumah sakit");
+    }
 
     // [migrasi SSO] password lokal DIHAPUS dari DTO — identitas via SSO supabase_sub.
     let roleKeys = input.roleKeys;
 
+    // Filter role DIPERTAHANKAN persis seperti F4 (termasuk untuk SSO) —
+    // K7 hanya mengubah jalur hospitalId, TIDAK melonggarkan assignment role.
     if (actor && !this.isSystemAdmin(actor) && roleKeys !== undefined) {
       const target = await this.prisma.user.findUnique({
         where: { id },
@@ -225,28 +256,60 @@ export class UsersService {
       }
     }
 
-    await this.prisma.user.update({
-      where: { id },
-      data: {
-        email: input.email,
-        name: input.name,
-        status: input.status,
-        ...(input.departmentId !== undefined ? { departmentId: input.departmentId } : {})
-      }
-    });
+    const data: Prisma.UserUpdateInput = {
+      email: input.email,
+      name: input.name,
+      status: input.status,
+      ...(input.departmentId !== undefined ? { departmentId: input.departmentId } : {}),
+      ...(hospitalChange ? { hospitalId: input.hospitalId } : {})
+    };
 
-    if (roleKeys) {
-      await this.prisma.userRole.deleteMany({ where: { userId: id } });
-      if (roleKeys.length > 0) {
-        const roles = await this.prisma.role.findMany({ where: { key: { in: roleKeys } } });
-        await this.prisma.userRole.createMany({
-          data: roles.map((role: any) => ({ userId: id, roleId: role.id })),
-          skipDuplicates: true
-        });
-      }
+    // Jalur biasa: perilaku F4 dipertahankan (audit melalui AuditLogsService).
+    if (!hospitalChange) {
+      await this.writeUserFields(this.prisma, id, data, roleKeys);
+      await this.audit.create({ actorId, action: AuditAction.USER_UPDATE, entity: "User", entityId: id });
+      return this.get(id);
     }
 
-    await this.audit.create({ actorId, action: AuditAction.USER_UPDATE, entity: "User", entityId: id });
+    // Jalur pindah RS: validasi tenant + satu transaksi (user, role, revoke, audit).
+    const target = await this.prisma.user.findUnique({
+      where: { id },
+      select: { supabaseSub: true, hospitalId: true }
+    });
+    if (!target) throw new NotFoundException("User not found");
+    if (target.supabaseSub != null) throw new BadRequestException("Akun SSO tidak punya RS");
+    const hospital = input.hospitalId
+      ? await this.prisma.hospital.findUnique({ where: { id: input.hospitalId } })
+      : null;
+    if (!hospital || hospital.status !== "ACTIVE") {
+      throw new BadRequestException("Rumah sakit tidak ditemukan atau tidak aktif");
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await this.writeUserFields(tx as unknown as Pick<PrismaService, "user" | "userRole" | "role">, id, data, roleKeys);
+      const revoked = await tx.userSession.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: now }
+      });
+      await tx.auditLog.create({
+        data: {
+          action: AuditAction.USER_UPDATE,
+          module: AuditModule.USER_MANAGEMENT,
+          entity: "User",
+          entityId: id,
+          actorId: actorId ?? null,
+          status: AuditStatus.SUCCESS,
+          metadata: {
+            changed: ["hospitalId"],
+            from: target.hospitalId,
+            to: input.hospitalId,
+            revokedSessions: revoked.count
+          } as Prisma.InputJsonValue
+        }
+      });
+    });
+
     return this.get(id);
   }
 

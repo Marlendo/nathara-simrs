@@ -5,6 +5,11 @@
  */
 export type JwtPayload = {
   sub: string;
+  /**
+   * [F1] Penanda principal kanonis. HANYA SupabaseSsoGuard yang men-set
+   * `ADMIN_SSO` — dipakai K7 untuk membatasi perubahan `hospitalId`.
+   */
+  principalKind?: "ADMIN_SSO" | "INTERNAL_STAFF" | "INTERNAL_PATIENT";
   /** SA-SIMRS-0018: User.id lokal (cuid) dari guard SSO — pakai untuk identitas/FK. */
   localUserId?: string;
   email: string;

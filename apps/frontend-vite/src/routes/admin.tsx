@@ -22,8 +22,17 @@ import { FormActions, FormField, FormSection } from "@/components/shared/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -33,6 +42,7 @@ import {
 } from "@/components/ui/select";
 import {
   createAdminRole,
+  fetchMe,
   getApiErrorMessage,
   inviteUser,
   listAdminRoles,
@@ -40,7 +50,8 @@ import {
   listPermissions,
   listUsers,
   resetUserPassword,
-  setAdminRolePermissions
+  setAdminRolePermissions,
+  updateUser
 } from "@/lib/simrs-api";
 import type {
   InviteUserResult,
@@ -49,6 +60,14 @@ import type {
   Role,
   User
 } from "@/lib/types";
+
+type EditingUser = {
+  id: string;
+  name: string;
+  email: string;
+  status: "ACTIVE" | "DISABLED";
+  hospitalId: string;
+};
 
 /** Reserved milik principal SSO — tidak bisa dibuat/dihapus lewat UI. */
 const RESERVED_ROLE_KEYS = new Set(["SYSTEM_ADMIN", "ADMIN"]);
@@ -108,6 +127,9 @@ export default function AdminPage() {
   const roles = useQuery({ queryKey: ["admin", "roles"], queryFn: listAdminRoles });
   const permissions = useQuery({ queryKey: ["admin", "permissions"], queryFn: listPermissions });
   const hospitals = useQuery({ queryKey: ["admin", "hospitals"], queryFn: listHospitals });
+  const me = useQuery({ queryKey: ["auth-me"], queryFn: fetchMe });
+  /** [Batch 2 / K7] Select RS di halaman edit HANYA untuk principal ADMIN_SSO. */
+  const isSsoAdmin = me.data?.ssoPrincipal === "ADMIN_SSO";
 
   const [inviteRoles, setInviteRoles] = useState<string[]>([]);
   const [newRolePermissions, setNewRolePermissions] = useState<string[]>([]);
@@ -115,6 +137,7 @@ export default function AdminPage() {
   const [assignedPermissions, setAssignedPermissions] = useState<string[]>([]);
   const [inviteResult, setInviteResult] = useState<InviteUserResult | null>(null);
   const [resetResult, setResetResult] = useState<ResetPasswordResult | null>(null);
+  const [editingUser, setEditingUser] = useState<EditingUser | null>(null);
 
   const inviteForm = useForm<InviteFormValues>({
     resolver: zodResolver(inviteSchema),
@@ -171,6 +194,22 @@ export default function AdminPage() {
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
+  const editMutation = useMutation({
+    mutationFn: (value: EditingUser) =>
+      updateUser(value.id, {
+        name: value.name,
+        email: value.email,
+        status: value.status,
+        ...(isSsoAdmin && value.hospitalId ? { hospitalId: value.hospitalId } : {})
+      }),
+    onSuccess: async () => {
+      toast.success("Pengguna diperbarui — sesi lama dicabut bila RS diubah");
+      setEditingUser(null);
+      await refreshUsers();
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error))
+  });
+
   const roleMutation = useMutation({
     mutationFn: async (values: CreateRoleFormValues) => {
       const created = await createAdminRole(values);
@@ -214,6 +253,12 @@ export default function AdminPage() {
         )
       },
       {
+        id: "hospitalId",
+        header: "RS",
+        value: (row) => hospitals.data?.find((h) => h.id === row.hospitalId)?.name ?? "—",
+        cell: (row) => hospitals.data?.find((h) => h.id === row.hospitalId)?.name ?? "—"
+      },
+      {
         id: "status",
         header: "Status",
         sortable: true,
@@ -224,21 +269,41 @@ export default function AdminPage() {
         id: "actions",
         header: "Aksi",
         cell: (row) => (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={resetMutation.isPending}
-            onClick={() => {
-              setInviteResult(null);
-              resetMutation.mutate(row.id);
-            }}
-          >
-            Reset password
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {isSsoAdmin ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={editMutation.isPending}
+                onClick={() =>
+                  setEditingUser({
+                    id: row.id,
+                    name: row.name,
+                    email: row.email,
+                    status: row.status,
+                    hospitalId: row.hospitalId ?? ""
+                  })
+                }
+              >
+                Ubah
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={resetMutation.isPending}
+              onClick={() => {
+                setInviteResult(null);
+                resetMutation.mutate(row.id);
+              }}
+            >
+              Reset password
+            </Button>
+          </div>
         )
       }
     ],
-    [resetMutation]
+    [resetMutation, editMutation.isPending, hospitals.data, isSsoAdmin]
   );
 
   const roleColumns = useMemo<DataTableColumn<Role>[]>(
@@ -482,6 +547,84 @@ export default function AdminPage() {
           </Card>
         </div>
       ) : null}
+
+      <Dialog open={Boolean(editingUser)} onOpenChange={(open) => { if (!open) setEditingUser(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ubah Pengguna</DialogTitle>
+            <DialogDescription>
+              Memindahkan RS mencabut semua sesi pengguna tersebut. Perubahan RS hanya tersedia untuk admin SSO.
+            </DialogDescription>
+          </DialogHeader>
+          {editingUser ? (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="edit-user-name">Nama</Label>
+                <Input
+                  id="edit-user-name"
+                  value={editingUser.name}
+                  onChange={(event) => setEditingUser({ ...editingUser, name: event.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-user-email">Email</Label>
+                <Input
+                  id="edit-user-email"
+                  type="email"
+                  value={editingUser.email}
+                  onChange={(event) => setEditingUser({ ...editingUser, email: event.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-user-status">Status</Label>
+                <Select
+                  value={editingUser.status}
+                  onValueChange={(value) =>
+                    setEditingUser({ ...editingUser, status: value as "ACTIVE" | "DISABLED" })
+                  }
+                >
+                  <SelectTrigger id="edit-user-status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ACTIVE">AKTIF</SelectItem>
+                    <SelectItem value="DISABLED">NONAKTIF</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {isSsoAdmin ? (
+                <div className="space-y-1">
+                  <Label htmlFor="edit-user-hospital">Rumah Sakit</Label>
+                  <Select
+                    value={editingUser.hospitalId || undefined}
+                    onValueChange={(value) => setEditingUser({ ...editingUser, hospitalId: value })}
+                  >
+                    <SelectTrigger id="edit-user-hospital">
+                      <SelectValue placeholder="Tanpa RS" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {hospitalItems.map((hospital) => (
+                        <SelectItem key={hospital.id} value={hospital.id}>
+                          {hospital.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button onClick={() => setEditingUser(null)} variant="secondary">Batal</Button>
+            <Button
+              disabled={editMutation.isPending || !editingUser?.name || !editingUser?.email}
+              onClick={() => { if (editingUser) editMutation.mutate(editingUser); }}
+            >
+              {editMutation.isPending ? "Menyimpan…" : "Simpan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   );
 }
