@@ -13,6 +13,7 @@ import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { accountTokenOnce, issueAccountToken, persistAccountToken } from "../auth/account-token";
+import { authError } from "../auth/internal-auth.errors";
 import type { JwtPayload } from "../auth/types";
 
 import { CreateUserDto } from "./dto/create-user.dto";
@@ -25,6 +26,23 @@ import {
 
 /** Status kredensial — TANPA hash/token/supabaseSub yang dikirim ke klien. */
 export type CredentialStatus = "PENDING" | "SET" | "SSO";
+
+/**
+ * [SA-SIMRS-0023 / P0] Allow-list respons pintu internal. SENGAJA tanpa
+ * `patientProfile`/MRN, `hospitalId`, `passwordHash`, `supabaseSub`, MFA, dan
+ * field terenkripsi. Tenant diimplisitkan oleh sesi, bukan dikirim ke klien.
+ */
+export type InternalStaffListItem = {
+  id: string;
+  email: string;
+  name: string;
+  status: string;
+  departmentId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  roles: Array<{ id: string; key: string; name: string }>;
+  credentialStatus: CredentialStatus;
+};
 
 type UserListItem = {
   id: string;
@@ -145,6 +163,82 @@ export class UsersService {
       select: { key: true, name: true },
       orderBy: { name: "asc" }
     });
+  }
+
+  /**
+   * [SA-SIMRS-0023 / P0] List staf untuk pintu internal HOSPITAL_ADMIN.
+   *
+   * Kontrak terkunci:
+   * - tenant HANYA dari `principal.hospitalId` (dilewatkan controller), TIDAK
+   *   dari body/query/header → tidak ada kebocoran lintas-RS;
+   * - permission `users.read` dicek ulang di sini untuk kode error stabil;
+   * - reserved (SYSTEM_ADMIN/ADMIN) dan PATIENT dikecualikan (PHI tidak ikut);
+   * - hash/sub Supabase di-select HANYA untuk turunan `credentialStatus`, lalu
+   *   dibuang — tidak pernah masuk payload;
+   * - `page`/`limit`/`q` dipakai untuk paginasi + pencarian minimal.
+   */
+  async listHospitalStaffForInternal(
+    hospitalId: string | null,
+    opts: { page?: number; limit?: number; q?: string } = {},
+    permissions: string[] = []
+  ): Promise<InternalStaffListItem[]> {
+    if (!permissions.includes("users.read")) throw authError.insufficientPermissions();
+    if (!hospitalId) throw authError.tenantMissing();
+
+    // Inline (tanpa import DTO pagination): modul ini di-import test Bun yang
+    // tidak bisa mengevaluasi dekorator class-validator pada DTO.
+    const safePage = Math.max(1, opts.page ?? 1);
+    const safeLimit = Math.min(100, Math.max(1, opts.limit ?? 20));
+    const skip = (safePage - 1) * safeLimit;
+    const take = safeLimit;
+    const q = opts.q?.trim();
+    const where: Prisma.UserWhereInput = {
+      hospitalId,
+      NOT: [
+        { roles: { some: { role: { key: { in: ["SYSTEM_ADMIN", "ADMIN"] } } } } },
+        { roles: { some: { role: { key: "PATIENT" } } } }
+      ],
+      ...(q
+        ? {
+            OR: [
+              { email: { contains: q, mode: "insensitive" as const } },
+              { name: { contains: q, mode: "insensitive" as const } }
+            ]
+          }
+        : {})
+    };
+
+    const users = await this.prisma.user.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take,
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        status: true,
+        departmentId: true,
+        createdAt: true,
+        updatedAt: true,
+        // HANYA turunan status — dibuang di bawah (lihat allow-list).
+        passwordHash: true,
+        supabaseSub: true,
+        roles: { select: { role: { select: { id: true, key: true, name: true } } } }
+      }
+    });
+
+    return users.map((user) => ({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      status: user.status,
+      departmentId: user.departmentId,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+      roles: user.roles.map((grant) => grant.role),
+      credentialStatus: user.supabaseSub ? "SSO" : user.passwordHash ? "SET" : "PENDING"
+    }));
   }
 
   async create(actorId: string | undefined, input: CreateUserDto, actor?: JwtPayload) {

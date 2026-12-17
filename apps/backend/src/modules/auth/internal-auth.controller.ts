@@ -15,15 +15,17 @@
  * @see plan/sa_simrs_0020_f1_contract.md §6.1, §8
  */
 
-import { Body, Controller, Delete, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import type { InternalRequestUser } from "../../common/auth/principal";
+import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { AdminUsersService } from "../admin/admin-users.service";
 import { InternalActivateDto } from "../admin/dto/admin-activate.dto";
+import { UsersService } from "../users/users.service";
 
 import { CsrfGuard } from "./csrf.guard";
 import { InternalChangePasswordDto } from "./dto/internal-change-password.dto";
@@ -52,7 +54,8 @@ export class InternalAuthController {
   constructor(
     private readonly sessions: InternalSessionService,
     private readonly loginService: InternalLoginService,
-    private readonly adminUsers: AdminUsersService
+    private readonly adminUsers: AdminUsersService,
+    private readonly users: UsersService
   ) {}
 
   /** Cookie baru: staff (idle) + csrf (absolut). TIDAK menyentuh simrs_sso. */
@@ -93,6 +96,41 @@ export class InternalAuthController {
         absoluteExpiresAt: session.absoluteExpiresAt?.toISOString() ?? null
       }
     };
+  }
+
+  /**
+   * [SA-SIMRS-0023 / P0] Daftar staf RS milik principal internal.
+   *
+   * Pintu INTERNAL SAJA: `InternalSessionGuard` hanya membaca cookie
+   * `simrs_staff` — Bearer/`simrs_sso` diabaikan. `/users`, `/admin`, dan
+   * `/system-admin` TETAP SSO-only (tidak dipasang DoorResolutionGuard).
+   * Tenant = `principal.hospitalId` dari DB sesi, BUKAN body/query/header.
+   *
+   * @SkipThrottle({ login: true }) → bucket `short`/`long` tetap aktif.
+   */
+  @Get("staff/assignable-roles")
+  @SkipThrottle({ login: true })
+  @UseGuards(InternalSessionGuard, PermissionsGuard)
+  @RequirePermissions("users.read")
+  @InternalAudience("staff")
+  listStaffAssignableRoles(@Req() req: InternalRequest) {
+    if (!req.user.permissions.includes("users.read")) throw authError.insufficientPermissions();
+    // Katalog role global (bukan data RS) — tetap butuh sesi internal + izin baca.
+    return this.users.listAssignableRoles();
+  }
+
+  /** [SA-SIMRS-0023 / P0] Response allow-list, array langsung (parity `/users`). */
+  @Get("staff")
+  @SkipThrottle({ login: true })
+  @UseGuards(InternalSessionGuard, PermissionsGuard)
+  @RequirePermissions("users.read")
+  @InternalAudience("staff")
+  listStaff(@Req() req: InternalRequest, @Query() query: PaginationQueryDto) {
+    return this.users.listHospitalStaffForInternal(
+      req.user.hospitalId,
+      { page: query.page, limit: query.limit, q: query.q },
+      req.user.permissions
+    );
   }
 
   /** Login publik: anti-enumerasi, throttle IP/akun terpisah Origin check. */

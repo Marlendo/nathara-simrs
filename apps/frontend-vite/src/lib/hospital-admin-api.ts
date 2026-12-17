@@ -61,6 +61,23 @@ export type StaffUser = {
   } | null;
 };
 
+/**
+ * [SA-SIMRS-0023 / P0] Allow-list pintu internal — TANPA patientProfile/MRN,
+ * hospitalId, passwordHash, supabaseSub, atau token. Backend yang menentukan
+ * tenant dari cookie, FE tidak pernah mengirim hospitalId.
+ */
+export type InternalStaffUser = {
+  id: string;
+  email: string;
+  name: string;
+  status: string;
+  departmentId: string | null;
+  roles: Array<{ id: string; key: string; name: string }>;
+  credentialStatus: "PENDING" | "SET" | "SSO";
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type DailyReport = {
   date: string;
   hospitalId: string;
@@ -147,13 +164,21 @@ export async function updateDepartment(
   return unwrap(response.data);
 }
 
-export async function listHospitalStaff(): Promise<StaffUser[]> {
-  const response = await api.get<ApiEnvelope<StaffUser[]>>("/users");
+/**
+ * [SA-SIMRS-0023 / P0] Endpoint internal, BUKAN `/users` (SSO-only).
+ * Halaman `/hospital-admin/staff` internal-only → tidak perlu cabang pintu.
+ */
+export async function listHospitalStaff(params?: {
+  page?: number;
+  limit?: number;
+  q?: string;
+}): Promise<InternalStaffUser[]> {
+  const response = await api.get<ApiEnvelope<InternalStaffUser[]>>("/auth/internal/staff", { params });
   return unwrap(response.data);
 }
 
 export async function listAssignableStaffRoles(): Promise<AssignableRole[]> {
-  const response = await api.get<ApiEnvelope<AssignableRole[]>>("/users/assignable-roles");
+  const response = await api.get<ApiEnvelope<AssignableRole[]>>("/auth/internal/staff/assignable-roles");
   return unwrap(response.data);
 }
 
