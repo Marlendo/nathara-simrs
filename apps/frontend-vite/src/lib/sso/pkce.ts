@@ -76,6 +76,23 @@ export function safeNext(raw: string | null | undefined): string {
   return raw;
 }
 
+/**
+ * [DEV-SIMRS-0031 — keputusan human 2026-12-17] Tujuan pasca-login SSO.
+ * `ADMIN_SSO` tidak pernah boleh mendarat di area rumah sakit: `next` kosong
+ * maupun default `/dashboard` diganti `/system-admin`, dan `next` ke
+ * `/hospital-admin/*` diganti `/system-admin`. Area lain yang diizinkan
+ * (`/system-admin/*`, `/admin`, klinis) tetap dipertahankan lewat `safeNext`.
+ * `safeNext` itu sendiri TIDAK diubah — dipakai jalur login internal yang
+ * sah untuk `HOSPITAL_ADMIN`.
+ */
+export function ssoSafeNext(raw: string | null | undefined): string {
+  const next = safeNext(raw);
+  if (next === "/" || next === "/dashboard" || next.startsWith("/hospital-admin")) {
+    return "/system-admin";
+  }
+  return next;
+}
+
 /** URL authorize dengan konteks PKCE penuh — TANPA `aud`, scope KOSONG. */
 export function buildAuthorizeUrl(input: { state: string; codeChallenge: string }): string {
   const params = new URLSearchParams({
@@ -96,7 +113,8 @@ let initiateInflight: Promise<void> | null = null;
 export function initiateSso(rawNext: string | null | undefined): Promise<void> {
   if (initiateInflight) return initiateInflight;
   initiateInflight = (async () => {
-    const next = safeNext(rawNext);
+    // [DEV-SIMRS-0031] SSO = ADMIN_SSO → resolver khusus (landing /system-admin).
+    const next = ssoSafeNext(rawNext);
     const state = await createState();
     const { verifier, challenge } = await createPkcePair();
     const store = window.sessionStorage;
@@ -156,7 +174,8 @@ export function handleSsoCallback(params: {
   const store = window.sessionStorage;
   // SA-SIMRS-0014: next aktual (aman) ikut ke semua cabang, termasuk error —
   // callback TIDAK pernah lagi menulis `next: ""` hardcoded.
-  const next = safeNext(store.getItem(KEY_NEXT) ?? params.next ?? "");
+  // [DEV-SIMRS-0031] resolver SSO memaksa /system-admin untuk next terlarang.
+  const next = ssoSafeNext(store.getItem(KEY_NEXT) ?? params.next ?? "");
 
   if (params.error) {
     clearPkceFlow();

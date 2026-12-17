@@ -10,7 +10,8 @@ import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@t
 
 import { Providers } from "@/providers";
 import { SessionCooldownCard } from "@/components/session-cooldown-card";
-import { ensureActiveSession } from "@/lib/auth-session";
+import { ensureActiveSession, resolveHospitalAdminSession } from "@/lib/auth-session";
+import { decideHospitalAdminAccess } from "@/lib/admin-separation";
 import { SessionHttpError } from "@/lib/api";
 
 import AppLayout from "@/routes/layouts/app-layout";
@@ -153,6 +154,43 @@ async function requireInternalSession(location: { href: string }) {
   return requireDoor(location, false);
 }
 
+/**
+ * [DEV-SIMRS-0031 — keputusan human 2026-12-17]
+ * `/hospital-admin/*` = area internal HOSPITAL_ADMIN SAJA. Guard ini menggantikan
+ * `requireInternalSession` untuk layout rumah sakit: menolak `ADMIN_SSO` dengan
+ * pantulan ke `/system-admin` (BUKAN 403 umum), sedangkan internal tanpa peran
+ * `HOSPITAL_ADMIN` tetap default deny (403). Tidak ada fallback antar pintu —
+ * bila SSO sah, SSO menang deterministik (F1 R3/R4) dan tetap dipantulkan.
+ */
+async function requireHospitalAdminSession(location: { href: string }) {
+  let decision;
+  try {
+    const { sso, internal } = await resolveHospitalAdminSession();
+    decision = decideHospitalAdminAccess(sso, internal);
+  } catch (error) {
+    if (error instanceof SessionHttpError) {
+      if (error.status === 403) throw redirect({ to: "/403" });
+      if (error.status === 503) throw redirect({ to: "/maintenance" });
+      if (error.status === 429) throw error;
+    }
+    throw error;
+  }
+
+  switch (decision.action) {
+    case "redirect-system-admin":
+      throw redirect({ to: "/system-admin" });
+    case "redirect-login":
+      throw redirect({
+        to: "/login",
+        search: { next: location.href, error: decision.error }
+      });
+    case "deny-403":
+      throw redirect({ to: "/403" });
+    case "allow-internal":
+      return;
+  }
+}
+
 const disabledBeforeLoad = () => {
   throw redirect({ to: "/login", search: { error: "", next: "" } });
 };
@@ -241,7 +279,8 @@ const doctorScheduleRoute = createRoute({ getParentRoute: () => doctorLayoutRout
 const hospitalAdminLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "hospital-admin",
-  beforeLoad: ({ location }) => requireInternalSession(location),
+  // [DEV-SIMRS-0031] internal + peran HOSPITAL_ADMIN; ADMIN_SSO → /system-admin.
+  beforeLoad: ({ location }) => requireHospitalAdminSession(location),
   component: () => <HospitalAdminLayout><Outlet /></HospitalAdminLayout>
 });
 const hospitalAdminIndexRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "/", component: HospitalAdminHomePage });

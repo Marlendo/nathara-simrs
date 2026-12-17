@@ -38,7 +38,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
 import { clearAuthSession, fetchActiveSession, logoutActiveSession } from "@/lib/auth-session";
-import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
+import { canAccessPath, canShowHospitalAdminNav, resolveLoginPath } from "@/lib/dashboard-routes";
 import { displayName } from "@/lib/display-name";
 import { roleStore } from "@/lib/role-store";
 import {
@@ -71,8 +71,14 @@ const ICONS = {
 
 export function getNavItems(
   prefix: string,
-  roleKeys: readonly string[] | null | undefined
+  roleKeys: readonly string[] | null | undefined,
+  ssoPrincipal?: "ADMIN_SSO" | "STANDARD"
 ): NavItem[] {
+  // [DEV-SIMRS-0031] Jangan tampilkan link mati area rumah sakit untuk
+  // ADMIN_SSO — router guard sudah memantulkannya ke /system-admin.
+  if (prefix === "/hospital-admin" && !canShowHospitalAdminNav(ssoPrincipal)) {
+    return [];
+  }
   // roleKeys bisa belum ada (useQuery belum selesai / 401) — guard sebelum .some.
   const roles = Array.isArray(roleKeys) ? roleKeys : [];
   const base = `${prefix}`;
@@ -406,15 +412,21 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
         me.data.ssoPrincipal === "ADMIN_SSO"
       )
     ) {
+      // [DEV-SIMRS-0031] ADMIN_SSO yang (melalui jalur mana pun) sampai ke shell
+      // area rumah sakit dipantulkan ke /system-admin, bukan 403 umum /login.
+      if (prefix === "/hospital-admin" && me.data.ssoPrincipal === "ADMIN_SSO") {
+        router.replace("/system-admin");
+        return;
+      }
       router.replace(
         resolveLoginPath(me.data.roles ?? [], { preferPatient: isPatientArea }),
         { next: nextPath }
       );
     }
-  }, [me.isSuccess, me.isFetching, me.data, pathname, nextPath, router, isPatientArea]);
+  }, [me.isSuccess, me.isFetching, me.data, pathname, nextPath, router, isPatientArea, prefix]);
 
   const navItems = useMemo(
-    () => (me.data ? getNavItems(prefix, me.data.roles) : []),
+    () => (me.data ? getNavItems(prefix, me.data.roles, me.data.ssoPrincipal) : []),
     [me.data, prefix]
   );
 

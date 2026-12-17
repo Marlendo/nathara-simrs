@@ -79,6 +79,33 @@ function isSystemAdmin(roles: readonly string[]): boolean {
   return roles.includes("SYSTEM_ADMIN") || roles.includes("admin");
 }
 
+/**
+ * [DEV-SIMRS-0031 — override keputusan human 2026-12-17]
+ * `/hospital-admin/*` HANYA untuk principal INTERNAL dengan `Role.key=HOSPITAL_ADMIN`.
+ * `ADMIN_SSO` (principal SSO kanonis) DITOLAK — dipantulkan ke `/system-admin` oleh
+ * router guard, BUKAN 403 umum. Role `SYSTEM_ADMIN`/alias `admin` juga reserved
+ * (BE menolaknya di pintu internal, kontrak F1 §5) → default deny di FE.
+ *
+ * Flag `ssoPrincipal` HANYA berasal dari `/v1/auth/me` (BE), TIDAK ditebak dari
+ * `roles` lokal — menjaga invariant I2: akun internal tidak pernah `ADMIN_SSO`.
+ */
+export function isHospitalAdminPrincipal(
+  roles: readonly string[] | null | undefined,
+  ssoPrincipal?: "ADMIN_SSO" | "STANDARD"
+): boolean {
+  if (ssoPrincipal === "ADMIN_SSO") return false;
+  const list = safeRoles(roles);
+  if (isSystemAdmin(list)) return false;
+  return list.includes("HOSPITAL_ADMIN");
+}
+
+/** [DEV-SIMRS-0031] Item nav area rumah sakit disembunyikan dari ADMIN_SSO. */
+export function canShowHospitalAdminNav(
+  ssoPrincipal?: "ADMIN_SSO" | "STANDARD"
+): boolean {
+  return ssoPrincipal !== "ADMIN_SSO";
+}
+
 export function canAccessPath(
   roles: readonly string[] | null | undefined,
   pathname: string,
@@ -89,21 +116,23 @@ export function canAccessPath(
     return hasPatientRole(list);
   }
 
+  // [DEV-SIMRS-0031] Dicek SEBELUM short-circuit admin: area rumah sakit tetap
+  // tertutup walau principal SSO kanonis (canonicalAdmin=true). Ini meng-override
+  // matriks F1 §2.2 yang memberi ADMIN_SSO akses penuh — keputusan human berlaku.
+  if (pathname.startsWith("/hospital-admin")) {
+    return !canonicalAdmin && isHospitalAdminPrincipal(list);
+  }
+
   // DEV-SIMRS-0023: principal ADMIN_SSO kanonis (role=admin + scope=SIMRS yang
-  // sudah divalidasi guard BE) di-short-circuit PermissionsGuard → akses penuh,
-  // termasuk /system-admin dan /admin. Flag HANYA berasal dari
-  // /v1/auth/me.ssoPrincipal === "ADMIN_SSO" — TIDAK ditebak dari role lokal,
-  // sehingga principal non-kanonis tetap mengikuti aturan di bawah (default deny).
+  // sudah divalidasi guard BE) di-short-circuit PermissionsGuard → akses penuh
+  // di area sistem/klinis. Flag HANYA berasal dari /v1/auth/me.ssoPrincipal.
+  // TIDAK melonggarkan /system-admin untuk principal internal (lihat cabang di bawah).
   if (canonicalAdmin || isSystemAdmin(list)) {
     return true;
   }
 
   if (pathname.startsWith("/system-admin") || pathname.startsWith("/admin")) {
     return false;
-  }
-
-  if (pathname.startsWith("/hospital-admin")) {
-    return list.includes("HOSPITAL_ADMIN");
   }
 
   if (pathname.startsWith("/doctor")) {
