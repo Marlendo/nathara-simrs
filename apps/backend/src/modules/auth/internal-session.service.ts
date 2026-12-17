@@ -10,7 +10,7 @@
 
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { UserSession } from "@prisma/client";
+import { AuditAction, AuditModule, AuditStatus, Prisma, type UserSession } from "@prisma/client";
 
 import type { InternalRequestUser } from "../../common/auth/principal";
 import { RESERVED_INTERNAL_ROLE_KEYS } from "../../common/auth/principal";
@@ -29,7 +29,7 @@ export type InternalDoorSession = Pick<
   "id" | "userId" | "refreshToken" | "expiresAt" | "absoluteExpiresAt" | "lastUsedAt" | "revokedAt"
 >;
 
-function toDoorSession(row: UserSession): InternalDoorSession {
+export function toDoorSession(row: UserSession): InternalDoorSession {
   return {
     id: row.id,
     userId: row.userId,
@@ -159,6 +159,72 @@ export class InternalSessionService {
       data: { revokedAt: now }
     });
     return result.count;
+  }
+
+  /** S5: batas sesi aktif per user (dari env, default 3). */
+  maxSessions(): number {
+    return this.ttl("MAX_CONCURRENT_SESSIONS", 3);
+  }
+
+  /** S2/S5: baris sesi aktif user untuk list/revoke & trim oldest (tanpa token mentah). */
+  async listActiveForUser(userId: string, now: Date = new Date()): Promise<UserSession[]> {
+    return this.prisma.userSession.findMany({
+      where: {
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        OR: [{ absoluteExpiresAt: null }, { absoluteExpiresAt: { gt: now } }]
+      },
+      orderBy: { createdAt: "asc" }
+    });
+  }
+
+  /**
+   * [F2 / L1] SATU transaksi: revoke sesi + tulis AuditLog. Tidak ada aksi
+   * bisnis setengah jadi (kontrak §8). Dipanggil logout/change-password/revoke.
+   * Cookie clearing tetap dilakukan caller di kedua cabang (gagal/berhasil).
+   */
+  async revokeWithAudit(input: {
+    sessionId: string;
+    audit: {
+      action: AuditAction;
+      module?: AuditModule;
+      entity: string;
+      entityId?: string;
+      actorId?: string | null;
+      status?: AuditStatus;
+      description?: string;
+      metadata?: Prisma.InputJsonValue;
+      ip?: string;
+      userAgent?: string;
+    };
+    now?: Date;
+  }): Promise<number> {
+    const now = input.now ?? new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.userSession.updateMany({
+        where: { id: input.sessionId, revokedAt: null },
+        data: { revokedAt: now }
+      });
+      if (result.count > 0) {
+        const a = input.audit;
+        await tx.auditLog.create({
+          data: {
+            action: a.action,
+            module: a.module ?? AuditModule.AUTH,
+            entity: a.entity,
+            entityId: a.entityId,
+            actorId: a.actorId ?? null,
+            status: a.status ?? AuditStatus.SUCCESS,
+            description: a.description,
+            metadata: a.metadata,
+            ip: a.ip,
+            userAgent: a.userAgent
+          }
+        });
+      }
+      return result.count;
+    });
   }
 
   /**

@@ -38,6 +38,10 @@ export const envSchema = z.object({
   INTERNAL_SESSION_IDLE_TTL_S: z.coerce.number().int().positive().default(1800),
   INTERNAL_SESSION_ABSOLUTE_TTL_S: z.coerce.number().int().positive().default(28800),
   INTERNAL_SESSION_TOUCH_THROTTLE_S: z.coerce.number().int().positive().default(60),
+  // [F2 internal auth] Lockout — NAMA + default numerik, BUKAN secret.
+  INTERNAL_LOCKOUT_THRESHOLD: z.coerce.number().int().positive().default(5),
+  INTERNAL_LOCKOUT_BASE_S: z.coerce.number().int().positive().default(900),
+  INTERNAL_LOCKOUT_MAX_S: z.coerce.number().int().positive().default(86400),
   // Storage R2 PROD (bucket nathara-simrs; TANPA nilai asli di code/log)
   R2_ENDPOINT: z.string().trim().min(1),
   R2_ACCESS_KEY_ID: z.string().trim().min(1),

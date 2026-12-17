@@ -13,6 +13,8 @@ import { AuthService } from "./auth.service";
 import { CsrfGuard } from "./csrf.guard";
 import { DoorResolutionGuard } from "./door-resolution.guard";
 import { InternalAuthController } from "./internal-auth.controller";
+import { InternalLoginThrottleGuard } from "./internal-login-throttle.guard";
+import { InternalLoginService } from "./internal-login.service";
 import { InternalSessionGuard } from "./internal-session.guard";
 import { InternalSessionService } from "./internal-session.service";
 import { SsoExchangeService } from "./sso-exchange.service";
@@ -28,9 +30,21 @@ import { SupabaseSsoGuard } from "./supabase-sso.guard";
     // [F1] Pintu internal — guard kanonis SSO TIDAK diubah.
     InternalSessionService,
     InternalSessionGuard,
+    InternalLoginService,
+    InternalLoginThrottleGuard,
     CsrfGuard,
     DoorResolutionGuard
   ],
-  exports: [AuthService, SupabaseSsoGuard, SsoExchangeService, InternalSessionService, InternalSessionGuard, CsrfGuard, DoorResolutionGuard]
+  exports: [
+    AuthService,
+    SupabaseSsoGuard,
+    SsoExchangeService,
+    InternalSessionService,
+    InternalSessionGuard,
+    InternalLoginService,
+    InternalLoginThrottleGuard,
+    CsrfGuard,
+    DoorResolutionGuard
+  ]
 })
 export class AuthModule {}

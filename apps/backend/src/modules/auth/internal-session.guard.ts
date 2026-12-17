@@ -12,6 +12,7 @@ import { Reflector } from "@nestjs/core";
 
 import { INTERNAL_AUDIENCE_KEY } from "./internal-audience.decorator";
 import { authError } from "./internal-auth.errors";
+import { INTERNAL_SKIP_COOKIE_REISSUE_KEY } from "./internal-cookie-reissue.decorator";
 import {
   applyInternalCookieHeaders,
   internalStaffCookieHeader,
@@ -73,9 +74,17 @@ export class InternalSessionGuard implements CanActivate {
 
     // S3: reissue cookie tiap request dengan Max-Age idle tersisa; DB ditulis
     // maksimal 1x / touch-throttle (AT-13: cookie tetap diperbarui).
-    const touched = await this.sessions.touch(session, now);
-    const remainingS = Math.max(0, Math.floor((touched.expiresAt.getTime() - now.getTime()) / 1000));
-    applyInternalCookieHeaders(res, [internalStaffCookieHeader(token, remainingS)]);
+    // F2: route rotasi (refresh/change-password) menonaktifkan reissue — cookie
+    // baru diterbitkan handler agar tidak ada dua Set-Cookie simrs_staff.
+    const skipReissue = this.reflector.getAllAndOverride<boolean>(
+      INTERNAL_SKIP_COOKIE_REISSUE_KEY,
+      [context.getHandler(), context.getClass()]
+    );
+    if (skipReissue !== true) {
+      const touched = await this.sessions.touch(session, now);
+      const remainingS = Math.max(0, Math.floor((touched.expiresAt.getTime() - now.getTime()) / 1000));
+      applyInternalCookieHeaders(res, [internalStaffCookieHeader(token, remainingS)]);
+    }
     return true;
   }
 }

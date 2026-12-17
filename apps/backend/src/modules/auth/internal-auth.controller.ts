@@ -1,40 +1,69 @@
 /**
  * @file internal-auth.controller.ts
  * @path apps/backend/src/modules/auth/internal-auth.controller.ts
- * @description [F1 internal auth] Endpoint minimal pintu internal:
- *   GET  /v1/auth/internal/me     — principal ringkas (tanpa token/MFA/PHI)
- *   POST /v1/auth/internal/logout — revoke sesi + hapus simrs_staff & simrs_csrf
- *   F1 TIDAK menerbitkan sesi (login = F2). Rute /auth/internal/mfa/* TIDAK
- *   didaftarkan → 404 (D5, MFA DEFERRED). TIDAK menyentuh cookie simrs_sso (S7).
+ * @description [F1/F2 internal auth] Endpoint pintu internal:
+ *   GET  /v1/auth/internal/me                 — principal ringkas (F1)
+ *   POST /v1/auth/internal/login              — login generik + cookie (F2)
+ *   POST /v1/auth/internal/refresh            — rotasi token + CSRF (F2)
+ *   POST /v1/auth/internal/password/change    — ganti password + revoke (F2)
+ *   GET/DELETE /v1/auth/internal/sessions     — list / cabut sesi sendiri (F2)
+ *   POST /v1/auth/internal/logout             — revoke + audit SATU transaksi
+ *   Rute /auth/internal/mfa/* TIDAK didaftarkan → 404 (D5, MFA DEFERRED).
  * @see plan/sa_simrs_0020_f1_contract.md §6.1, §8
  */
 
-import { Controller, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
-import { SkipThrottle } from "@nestjs/throttler";
+import { Body, Controller, Delete, Get, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
 import type { InternalRequestUser } from "../../common/auth/principal";
-import { AuditLogsService } from "../audit-logs/audit-logs.service";
 
 import { CsrfGuard } from "./csrf.guard";
+import { InternalChangePasswordDto } from "./dto/internal-change-password.dto";
+import { InternalLoginDto } from "./dto/internal-login.dto";
+import { InternalRevokeSessionDto } from "./dto/internal-revoke-session.dto";
 import { InternalAudience } from "./internal-audience.decorator";
+import { authError } from "./internal-auth.errors";
+import { SkipInternalCookieReissue } from "./internal-cookie-reissue.decorator";
+import { InternalLoginThrottleGuard } from "./internal-login-throttle.guard";
+import { InternalLoginService, type IssuedInternalAuth } from "./internal-login.service";
 import { performInternalLogout } from "./internal-logout.util";
+import {
+  applyInternalCookieHeaders,
+  internalCsrfCookieHeader,
+  internalStaffCookieHeader
+} from "./internal-session-cookie.util";
 import { InternalSessionGuard } from "./internal-session.guard";
 import type { InternalDoorSession } from "./internal-session.service";
 import { InternalSessionService } from "./internal-session.service";
+
+type InternalRequest = Request & { user: InternalRequestUser; internalSession: InternalDoorSession };
 
 @Controller("auth/internal")
 export class InternalAuthController {
   constructor(
     private readonly sessions: InternalSessionService,
-    private readonly auditLogs: AuditLogsService
+    private readonly loginService: InternalLoginService
   ) {}
+
+  /** Cookie baru: staff (idle) + csrf (absolut). TIDAK menyentuh simrs_sso. */
+  private issue(res: Response, auth: IssuedInternalAuth): void {
+    const now = Date.now();
+    const idleS = Math.max(0, Math.floor((auth.session.expiresAt.getTime() - now) / 1000));
+    const absoluteS = auth.session.absoluteExpiresAt
+      ? Math.max(0, Math.floor((auth.session.absoluteExpiresAt.getTime() - now) / 1000))
+      : idleS;
+    applyInternalCookieHeaders(res, [
+      internalStaffCookieHeader(auth.token, idleS),
+      internalCsrfCookieHeader(auth.csrfToken, absoluteS)
+    ]);
+  }
 
   @Get("me")
   @SkipThrottle({ login: true })
   @UseGuards(InternalSessionGuard)
   @InternalAudience("staff")
-  me(@Req() req: Request & { user: InternalRequestUser; internalSession: InternalDoorSession }) {
+  me(@Req() req: InternalRequest) {
     const principal = req.user;
     const session = req.internalSession;
     // I5: TANPA token, password hash, mfaSecret, PHI, atau field namespace SSO.
@@ -57,13 +86,87 @@ export class InternalAuthController {
     };
   }
 
+  /** Login publik: anti-enumerasi, throttle IP/akun terpisah Origin check. */
+  @Post("login")
+  @SkipThrottle({ login: true })
+  @UseGuards(CsrfGuard, InternalLoginThrottleGuard)
+  async login(@Body() dto: InternalLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const auth = await this.loginService.login({
+      email: dto.email,
+      password: dto.password,
+      ip: req.ip,
+      userAgent: req.headers?.["user-agent"],
+      deviceInfo: req.headers?.["user-agent"]
+    });
+    this.issue(res, auth);
+    return { message: "Login berhasil", kind: "INTERNAL_STAFF" };
+  }
+
+  /** Rotasi token sesi + CSRF; reuse token lama → 401 session-revoked. */
+  @Post("refresh")
+  @Throttle({ login: { limit: 10, ttl: 60000 } })
+  @SkipInternalCookieReissue()
+  @UseGuards(InternalSessionGuard, CsrfGuard)
+  @InternalAudience("staff")
+  async refresh(@Req() req: InternalRequest, @Res({ passthrough: true }) res: Response) {
+    const auth = await this.loginService.refresh(req.internalSession);
+    this.issue(res, auth);
+    return { message: "Sesi diperbarui" };
+  }
+
+  /** Ganti password: policy 12 char, revoke semua sesi lama, terbitkan satu baru. */
+  @Post("password/change")
+  @Throttle({ login: { limit: 5, ttl: 60000 } })
+  @SkipInternalCookieReissue()
+  @UseGuards(InternalSessionGuard, CsrfGuard)
+  @InternalAudience("staff")
+  async changePassword(
+    @Body() dto: InternalChangePasswordDto,
+    @Req() req: InternalRequest,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    const auth = await this.loginService.changePassword({
+      userId: req.user.userId,
+      session: req.internalSession,
+      currentPassword: dto.currentPassword,
+      newPassword: dto.newPassword
+    });
+    this.issue(res, auth);
+    return { message: "Password berhasil diubah" };
+  }
+
+  /** Daftar sesi aktif milik sendiri (tanpa token/hash). */
+  @Get("sessions")
+  @SkipThrottle({ login: true })
+  @UseGuards(InternalSessionGuard)
+  @InternalAudience("staff")
+  async listSessions(@Req() req: InternalRequest) {
+    return {
+      data: await this.loginService.listSessions(req.user.userId, req.internalSession.id)
+    };
+  }
+
+  /** Cabut satu sesi (sessionId) atau semua sesi lain (tanpa sessionId). */
+  @Delete("sessions")
+  @SkipThrottle({ login: true })
+  @UseGuards(InternalSessionGuard, CsrfGuard)
+  @InternalAudience("staff")
+  async revokeSession(@Body() dto: InternalRevokeSessionDto, @Req() req: InternalRequest) {
+    if (dto.sessionId === req.internalSession.id) {
+      throw authError.validationFailed("Gunakan logout untuk mencabut sesi saat ini");
+    }
+    const revoked = dto.sessionId
+      ? await this.loginService.revokeSession(req.user.userId, dto.sessionId, req.internalSession.id)
+      : await this.loginService.revokeOthers(req.user.userId, req.internalSession.id);
+    return { message: "Sesi dicabut", revoked };
+  }
+
   @Post("logout")
   @SkipThrottle({ login: true })
   @UseGuards(CsrfGuard)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await performInternalLogout({
       sessions: this.sessions,
-      auditLogs: this.auditLogs,
       cookieHeader: req.headers?.cookie,
       res
     });

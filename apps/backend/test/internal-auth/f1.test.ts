@@ -73,6 +73,7 @@ function makeFake() {
   const assignments: FakeAssignment[] = [];
   const writes: string[] = [];
   const patients: Array<{ userId: string; hospitalId: string }> = [];
+  const audits: Array<Record<string, unknown>> = [];
 
   const selectFields = <T extends object>(row: T | null, _select?: unknown): T | null => row;
 
@@ -164,12 +165,13 @@ function makeFake() {
     auditLog: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
         writes.push("audit.create");
+        audits.push(data);
         return data;
       }
     },
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(prisma)
   };
-  return { users, sessions, assignments, patients, writes, prisma };
+  return { users, sessions, assignments, patients, writes, audits, prisma };
 }
 
 function config(values: Record<string, unknown> = {}): ConfigService {
@@ -580,17 +582,16 @@ describe("AT-17 — audit actorId lokal", () => {
     const user = addStaff(svc.fake, { id: "local-user-42", supabaseSub: null });
     const a = role("DOCTOR"); a.userId = user.id; svc.fake.assignments.push(a);
     const { token } = await sessionFor(svc.sessions, user);
-    let captured: Record<string, unknown> | null = null;
-    const audit = { create: async (input: Record<string, unknown>) => { captured = input; return input; } };
     const res = { appends: [] as string[], append(k: string, v: string) { this.appends.push(v); } };
+    // [F2/L1] audit ditulis di dalam $transaction service, bukan lewat argumen auditLogs.
     await performInternalLogout({
       sessions: svc.sessions,
-      auditLogs: audit as never,
       cookieHeader: STAFF_COOKIE(token),
       res
     });
+    const captured = svc.fake.audits.find((row) => row.action === "LOGOUT");
     expect(captured).not.toBeNull();
-    expect((captured as Record<string, unknown>).actorId).toBe("local-user-42");
+    expect(captured!.actorId).toBe("local-user-42");
     expect(JSON.stringify(captured)).not.toContain(token);
   });
 });

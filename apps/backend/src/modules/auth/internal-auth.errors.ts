@@ -24,7 +24,10 @@ export type InternalAuthCode =
   | "tenant-missing"
   | "insufficient-permissions"
   | "csrf-origin"
-  | "too-many-attempts";
+  | "too-many-attempts"
+  // [F2] Kode aditif untuk pintu internal (bukan namespace SSO).
+  | "invalid-current-password"
+  | "password-policy-violation";
 
 export type InternalAuthException = HttpException & { retryAfterSeconds?: number };
 
@@ -49,5 +52,18 @@ export const authError = {
   tenantMissing: () => internalAuthError(403, "tenant-missing", "Akun belum terhubung ke rumah sakit"),
   insufficientPermissions: () => internalAuthError(403, "insufficient-permissions", "Anda tidak memiliki akses"),
   csrfInvalid: () => internalAuthError(400, "csrf-invalid", "Permintaan tidak valid"),
-  csrfOrigin: () => internalAuthError(403, "csrf-origin", "Permintaan tidak valid")
+  csrfOrigin: () => internalAuthError(403, "csrf-origin", "Permintaan tidak valid"),
+  // [F2] Respons login SELALU generik untuk email tidak ada / password salah.
+  invalidCredentials: () => internalAuthError(401, "invalid-credentials", "Email atau password salah"),
+  tooManyAttempts: (retryAfterSeconds?: number) => {
+    const e = internalAuthError(429, "too-many-attempts", "Terlalu banyak percobaan");
+    if (retryAfterSeconds && retryAfterSeconds > 0) e.retryAfterSeconds = Math.ceil(retryAfterSeconds);
+    return e;
+  },
+  validationFailed: (message = "Permintaan tidak valid") =>
+    internalAuthError(400, "validation-failed", message),
+  invalidCurrentPassword: () =>
+    internalAuthError(403, "invalid-current-password", "Password saat ini tidak valid"),
+  passwordPolicyViolation: (reason: string) =>
+    internalAuthError(400, "password-policy-violation", `Kebijakan password tidak terpenuhi: ${reason}`)
 };
