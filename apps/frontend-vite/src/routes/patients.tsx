@@ -23,12 +23,22 @@ import type { Patient } from "@/lib/types";
 export default function PatientsListPage() {
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  // [Batch 2 / A] Pencarian exact via blind index di BE; hasil tetap masked.
+  const [nik, setNik] = useState("");
+  const [phone, setPhone] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Patient | null>(null);
 
-  const queryKey = useMemo(() => ["patients", { q }], [q]);
+  const queryKey = useMemo(() => ["patients", { q, nik, phone }], [q, nik, phone]);
   const patients = useQuery({
     queryKey,
-    queryFn: () => listPatients({ page: 1, limit: 20, q: q || undefined })
+    queryFn: () =>
+      listPatients({
+        page: 1,
+        limit: 20,
+        q: q || undefined,
+        nik: nik || undefined,
+        phone: phone || undefined
+      })
   });
 
   const del = useMutation({
@@ -52,7 +62,13 @@ export default function PatientsListPage() {
         cell: (row) => <span className="font-mono text-xs">{row.mrn}</span>
       },
       { id: "name", header: "Nama", sortable: true, cell: (row) => <span className="font-medium">{row.name}</span> },
-      { id: "phone", header: "Telepon", cell: (row) => row.phone ?? "-" },
+      { id: "nik", header: "NIK", cell: (row) => <span className="font-mono text-xs">{row.nikMasked ?? "-"}</span> },
+      { id: "phone", header: "Telepon", cell: (row) => row.phoneMasked ?? "-" },
+      {
+        id: "guarantor",
+        header: "Penjamin",
+        cell: (row) => row.guarantor?.name ?? "-"
+      },
       {
         id: "updatedAt",
         header: "Diperbarui",
@@ -83,6 +99,25 @@ export default function PatientsListPage() {
                 onChange={(event) => setQ(event.target.value)}
                 placeholder="Cari nama atau no. RM…"
                 value={q}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="patient-nik-search">Cari NIK</Label>
+              <Input
+                id="patient-nik-search"
+                inputMode="numeric"
+                onChange={(event) => setNik(event.target.value)}
+                placeholder="16 digit NIK"
+                value={nik}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="patient-phone-search">Cari telepon</Label>
+              <Input
+                id="patient-phone-search"
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="Nomor telepon"
+                value={phone}
               />
             </div>
             <Button

@@ -31,12 +31,10 @@ type UserListItem = {
   hospitalId?: string | null;
   departmentId?: string | null;
   roles: { role: { id: string; key: string; name: string } }[];
+  // [Batch 2 / A / A-T13] PHI tidak pernah ikut list user — cukup identitas dasar.
   patientProfile?: {
     id: string;
     mrn: string;
-    phone: string | null;
-    address: string | null;
-    birthDate: Date | null;
   } | null;
 };
 
@@ -56,12 +54,7 @@ export class UsersService {
     return {
       ...rest,
       roles: user.roles.map((r) => r.role),
-      patientProfile: patientProfile
-        ? {
-            ...patientProfile,
-            birthDate: patientProfile.birthDate?.toISOString() ?? null
-          }
-        : null
+      patientProfile: patientProfile ? { id: patientProfile.id, mrn: patientProfile.mrn } : null
     };
   }
 
@@ -116,8 +109,9 @@ export class UsersService {
         createdAt: true,
         updatedAt: true,
         roles: { select: { role: { select: { id: true, key: true, name: true } } } },
+        // [Batch 2 / A / A-T13] HP/alamat/tanggal lahir TIDAK lagi di-select ke list.
         patientProfile: {
-          select: { id: true, mrn: true, phone: true, address: true, birthDate: true }
+          select: { id: true, mrn: true }
         }
       }
     });

@@ -1,8 +1,9 @@
 /**
  * @file patients.controller.ts
  * @path apps/backend/src/modules/patients/patients.controller.ts
- * @description Controller REST API patients: endpoint HTTP. Manajemen pasien: MRN, data sensitif terenkripsi, blind index, CRUD.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description [Batch 2 / A] Controller REST pasien: list masked, detail penuh + audit,
+ *   CRUD tenant-scoped. DELETE memakai `patients.delete` (koreksi guard).
+ * @see plan/sa_simrs_0021_batch2.md §API/DB Contract
  */
 
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from "@nestjs/common";
@@ -13,12 +14,12 @@ import { ActorId } from "../../common/auth/actor-id.decorator";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
-import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { DoorResolutionGuard } from "../auth/door-resolution.guard";
 import { InternalAudience } from "../auth/internal-audience.decorator";
 import type { JwtPayload } from "../auth/types";
 
 import { CreatePatientDto } from "./dto/create-patient.dto";
+import { ListPatientsDto } from "./dto/list-patients.dto";
 import { UpdatePatientDto } from "./dto/update-patient.dto";
 import { PatientsService } from "./patients.service";
 
@@ -34,7 +35,7 @@ export class PatientsController {
 
   @RequirePermissions("patients.read")
   @Get()
-  async list(@CurrentUser() actor: JwtPayload, @Query() query: PaginationQueryDto) {
+  async list(@CurrentUser() actor: JwtPayload, @Query() query: ListPatientsDto) {
     const result = await this.patients.list(query, actor);
     return { success: true, data: result.data, meta: result.meta };
   }
@@ -47,32 +48,37 @@ export class PatientsController {
 
   @RequirePermissions("patients.read")
   @Get("by-user/:userId")
-  getByUser(@CurrentUser() actor: JwtPayload, @Param("userId") userId: string) {
-    return this.patients.getByUserId(userId, actor);
+  getByUser(@CurrentUser() actor: JwtPayload, @ActorId() actorId: string, @Param("userId") userId: string) {
+    return this.patients.getByUserId(userId, actor, actorId);
   }
 
   @RequirePermissions("patients.read")
   @Get(":id")
-  get(@Param("id") id: string) {
-    return this.patients.get(id);
+  get(@CurrentUser() actor: JwtPayload, @ActorId() actorId: string, @Param("id") id: string) {
+    return this.patients.get(id, actor, actorId);
   }
 
   @RequirePermissions("patients.write")
   @Post()
-  create(@ActorId() actorId: string, @Body() dto: CreatePatientDto) {
-    return this.patients.create(actorId, dto);
+  create(@CurrentUser() actor: JwtPayload, @ActorId() actorId: string, @Body() dto: CreatePatientDto) {
+    return this.patients.create(actor, actorId, dto);
   }
 
   @RequirePermissions("patients.write")
   @Put(":id")
-  update(@ActorId() actorId: string, @Param("id") id: string, @Body() dto: UpdatePatientDto) {
-    return this.patients.update(actorId, id, dto);
+  update(
+    @CurrentUser() actor: JwtPayload,
+    @ActorId() actorId: string,
+    @Param("id") id: string,
+    @Body() dto: UpdatePatientDto
+  ) {
+    return this.patients.update(actor, actorId, id, dto);
   }
 
-  @RequirePermissions("patients.write")
+  // [Batch 2 / A] Koreksi guard: hapus pasien butuh `patients.delete`, bukan `patients.write`.
+  @RequirePermissions("patients.delete")
   @Delete(":id")
-  remove(@ActorId() actorId: string, @Param("id") id: string) {
-    return this.patients.remove(actorId, id);
+  remove(@CurrentUser() actor: JwtPayload, @ActorId() actorId: string, @Param("id") id: string) {
+    return this.patients.remove(actor, actorId, id);
   }
 }
-

@@ -73,16 +73,43 @@ export type PatientRegistrationResult = {
   };
 };
 
+/**
+ * [Batch 2 / A] `Patient` = bentuk gabungan ringkas.
+ * - LIST memakai field `...Masked` (NIK/HP/alamat/kontak darurat disamarkan BE).
+ * - DETAIL memakai field penuh (`nik`, `phone`, ...) HANYA bila `patients.read` lolos.
+ * Tidak ada ciphertext yang pernah dikirim ke FE.
+ */
+export type Gender = "MALE" | "FEMALE" | "OTHER";
+export type BloodType = "A_POS" | "A_NEG" | "B_POS" | "B_NEG" | "AB_POS" | "AB_NEG" | "O_POS" | "O_NEG";
+
 export type Patient = {
   id: string;
   mrn: string;
   name: string;
-  phone?: string | null;
-  address?: string | null;
-  birthDate?: string | null;
   createdAt: string;
   updatedAt: string;
+  // Summary (list)
+  gender?: Gender;
+  age?: number | null;
+  bloodType?: BloodType | null;
+  allergies?: string[];
+  nikMasked?: string | null;
+  phoneMasked?: string | null;
+  addressMasked?: string | null;
+  emergencyContactMasked?: string | null;
+  guarantor?: GuarantorRef | null;
+  // Detail (penuh, terenkripsi di DB — butuh patients.read + audit)
+  nik?: string | null;
+  birthDate?: string | null;
+  emergencyContact?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  guarantorId?: string | null;
+  hospitalId?: string;
 };
+
+export type PatientSummary = Patient;
+export type PatientDetail = Patient;
 
 export type Doctor = {
   id: string;

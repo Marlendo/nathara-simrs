@@ -53,12 +53,10 @@ export type StaffUser = {
   departmentId?: string | null;
   roles: Array<{ id: string; key: string; name: string }>;
   createdAt: string;
+  // [Batch 2 / A / A-T13] `/users` hanya mengembalikan id + mrn; PHI via detail pasien.
   patientProfile?: {
     id: string;
     mrn: string;
-    phone?: string | null;
-    address?: string | null;
-    birthDate?: string | null;
   } | null;
 };
 

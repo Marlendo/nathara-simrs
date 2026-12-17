@@ -22,6 +22,8 @@ export type UserProfile = {
   status: string;
   roles: string[];
   permissions: string[];
+  /** [Batch 2 / A] hospitalId di form pasien HANYA untuk ADMIN_SSO. */
+  ssoPrincipal?: "ADMIN_SSO" | "STANDARD";
   hospitalId?: string | null;
   departmentId?: string | null;
   hospital?: { id: string; code: string; name: string } | null;
@@ -55,6 +57,7 @@ function fromActiveSession(user: AuthUser): UserProfile {
     status: user.status,
     roles: user.roles ?? [],
     permissions: user.permissions ?? [],
+    ssoPrincipal: user.ssoPrincipal,
     hospitalId: user.hospitalId,
     departmentId: user.departmentId,
     hospital: user.hospital,

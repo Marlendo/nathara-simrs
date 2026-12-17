@@ -52,7 +52,7 @@ import {
   updateHospitalStaff,
   type StaffUser
 } from "@/lib/hospital-admin-api";
-import { getApiErrorMessage } from "@/lib/simrs-api";
+import { getApiErrorMessage, getPatient } from "@/lib/simrs-api";
 
 const NONE_DEPARTMENT = "__none__";
 
@@ -96,13 +96,6 @@ function isPatientUser(user: StaffUser): boolean {
 
 function isProtectedStaffUser(user: StaffUser): boolean {
   return (user.roles ?? []).some((role) => role.key === "HOSPITAL_ADMIN" || role.key === "SYSTEM_ADMIN");
-}
-
-function formatBirthDateInput(value?: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toISOString().slice(0, 10);
 }
 
 export default function HospitalStaffPage() {
@@ -185,7 +178,9 @@ export default function HospitalStaffPage() {
     setDialogOpen(true);
   };
 
-  const openEditPatient = (user: StaffUser) => {
+  // [Batch 2 / A / A-T13] PHI tidak lagi diambil dari `patientProfile` list `/users`.
+  // Detail diambil lewat GET /patients/:id (patients.read + audit PATIENT_READ).
+  const openEditPatient = async (user: StaffUser) => {
     setEditingPatient(user);
     setEditingStaff(null);
     patientForm.reset({
@@ -193,11 +188,27 @@ export default function HospitalStaffPage() {
       email: user.email,
       status: user.status as "ACTIVE" | "DISABLED",
       mrn: user.patientProfile?.mrn ?? "",
-      phone: user.patientProfile?.phone ?? "",
-      address: user.patientProfile?.address ?? "",
-      birthDate: formatBirthDateInput(user.patientProfile?.birthDate)
+      phone: "",
+      address: "",
+      birthDate: ""
     });
     setDialogOpen(true);
+
+    if (!user.patientProfile?.id) return;
+    try {
+      const detail = await getPatient(user.patientProfile.id);
+      patientForm.reset({
+        name: user.name,
+        email: user.email,
+        status: user.status as "ACTIVE" | "DISABLED",
+        mrn: detail.mrn ?? user.patientProfile.mrn,
+        phone: detail.phone ?? "",
+        address: detail.address ?? "",
+        birthDate: detail.birthDate ? detail.birthDate.slice(0, 10) : ""
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    }
   };
 
   const saveStaffMutation = useMutation({

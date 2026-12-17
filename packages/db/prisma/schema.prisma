@@ -246,6 +246,8 @@ enum AuditAction {
   PATIENT_CREATE
   PATIENT_UPDATE
   PATIENT_DELETE
+  // [Batch 2 / A / K5] Jejak akses baca PHI (detail pasien) — audit strict fail-closed.
+  PATIENT_READ
   DIAGNOSIS_ADD
   MEDICAL_RECORD_UPDATE
   MEDICAL_RECORD_FINALIZE
@@ -387,6 +389,8 @@ model Guarantor {
   hospital Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
   visits   Visit[]
   invoices BillingInvoice[]
+  // [Batch 2 / A] Back-relation pasien (penjamin default = pasien).
+  patients Patient[]
 
   @@unique([code, hospitalId])
   @@index([hospitalId])
@@ -569,9 +573,11 @@ model Patient {
   birthDate               DateTime?
   bloodType               BloodType?
   phoneEncrypted          String?
+  phoneBlindIndex         String?
   phone                   String?
   addressEncrypted        String?
   address                 String?
+  emergencyContactEncrypted String?
   emergencyContact        String?
   allergies               String[]   @default([])
   createdAt               DateTime   @default(now())
@@ -584,14 +590,22 @@ model Patient {
   userId       String?     @unique
   userAccount  User?       @relation("UserPatient", fields: [userId], references: [id], onDelete: SetNull)
 
+  // [Batch 2 / A] Penjamin default = pasien; FK nullable, hospital-scope divalidasi service.
+  guarantorId String?
+  guarantor   Guarantor? @relation(fields: [guarantorId], references: [id], onDelete: SetNull)
+
   visits        Visit[]
   appointments  Appointment[]
   queueEntries  QueueEntry[]
   billings      Billing[]
 
+  // [Batch 2 / A / K2] NIK unik per RS; nullable → baris lama aman di Postgres.
+  @@unique([nikBlindIndex, hospitalId])
   @@unique([mrn, hospitalId])
   @@index([mrnBlindIndex])
   @@index([nikBlindIndex])
+  @@index([phoneBlindIndex])
+  @@index([guarantorId])
   @@index([hospitalId])
   @@index([name])
 }

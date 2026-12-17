@@ -103,7 +103,24 @@ export async function fetchMe() {
   return unwrap<AuthUser>(response.data);
 }
 
-export async function listPatients(params?: { page?: number; limit?: number; q?: string }) {
+/** [Batch 2 / A] Payload pasien — NIK + gender wajib saat create. */
+export type PatientPayload = {
+  mrn: string;
+  name: string;
+  nik: string;
+  gender: "MALE" | "FEMALE" | "OTHER";
+  birthDate?: string;
+  bloodType?: "A_POS" | "A_NEG" | "B_POS" | "B_NEG" | "AB_POS" | "AB_NEG" | "O_POS" | "O_NEG";
+  allergies?: string[];
+  emergencyContact?: string;
+  phone?: string;
+  address?: string;
+  guarantorId?: string;
+  /** Hanya untuk ADMIN_SSO — principal internal akan ditolak 403 oleh BE. */
+  hospitalId?: string;
+};
+
+export async function listPatients(params?: { page?: number; limit?: number; q?: string; nik?: string; phone?: string }) {
   const response = await api.get<ApiEnvelope<Patient[]>>("/patients", { params });
   return unwrapPaginated<Patient>(response.data as ApiEnvelope<Patient[]>);
 }
@@ -113,21 +130,12 @@ export async function getPatient(id: string) {
   return unwrap<Patient>(response.data);
 }
 
-export async function createPatient(input: {
-  mrn: string;
-  name: string;
-  phone?: string;
-  address?: string;
-  birthDate?: string;
-}) {
+export async function createPatient(input: PatientPayload) {
   const response = await api.post<ApiEnvelope<Patient>>("/patients", input);
   return unwrap<Patient>(response.data);
 }
 
-export async function updatePatient(
-  id: string,
-  input: Partial<{ mrn: string; name: string; phone?: string; address?: string; birthDate?: string }>
-) {
+export async function updatePatient(id: string, input: Partial<PatientPayload>) {
   const response = await api.put<ApiEnvelope<Patient>>(`/patients/${id}`, input);
   return unwrap<Patient>(response.data);
 }

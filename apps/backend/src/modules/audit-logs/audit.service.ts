@@ -385,6 +385,8 @@ export class AuditService {
       [AuditAction.PATIENT_CREATE]: 'Buat Pasien',
       [AuditAction.PATIENT_UPDATE]: 'Edit Pasien',
       [AuditAction.PATIENT_DELETE]: 'Hapus Pasien',
+      // [Batch 2 / A] Jejak akses baca PHI (bukan mutasi — sengaja tidak masuk hitungan aksi ubah).
+      [AuditAction.PATIENT_READ]: 'Baca Data Pasien',
       [AuditAction.DIAGNOSIS_ADD]: 'Tambah Diagnosa',
       [AuditAction.MEDICAL_RECORD_UPDATE]: 'Update Rekam Medis',
       [AuditAction.PRESCRIPTION_ADD]: 'Tambah Resep',
