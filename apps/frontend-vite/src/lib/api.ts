@@ -6,6 +6,10 @@
  *   Dibawa verbatim dari FE lama; HANYA env lama→import.meta.env + ensureSession()
  *   untuk beforeLoad SPA. 403 data TIDAK redirect global (SA §12.4 C): ErrorState
  *   inline per kartu; /403 penuh HANYA via ensureSession/requireSession (/v1/auth/me).
+ *   DEV-0029: 401 data TIDAK langsung redirect — probe `/v1/auth/internal/me`
+ *   dulu. Bila pintu internal masih sah, error diteruskan ke kartu (inline).
+ *   Redirect HANYA bila tidak ada sesi pintu manapun. Probe memakai fetch native
+ *   (bukan axios) agar tidak masuk interceptor ini / tidak loop.
  *   SA-SIMRS-0015: 429 = kuota throttle, BUKAN sesi invalid → SessionHttpError(429)
  *   (kartu cooldown), JANGAN null → redirect /login (self-sustaining loop).
  *   NOL refresh token lokal, NOL anon key, NOL secret di bundle.
@@ -73,7 +77,36 @@ api.interceptors.request.use((config) => {
 });
 
 const LOGIN_SKIP_PREFIXES = ["/login", "/auth/callback", "/403", "/maintenance", "/api/"];
+/** Probe sesi itu sendiri tidak boleh memicu probe lanjutan / redirect ganda. */
+const SESSION_PROBE_PATHS = ["/auth/internal/me", "/auth/me"];
 let sessionRedirecting = false;
+let internalDoorProbe: Promise<boolean> | null = null;
+
+/**
+ * DEV-0029: cek pintu internal berbasis COOKIE (bukan `activeDoor` di memori —
+ * state memori hilang saat reload). `fetch` native sengaja dipakai: tidak melalui
+ * interceptor axios ini, jadi tidak ada rekursi 401 → probe → 401.
+ * 200 = sesi internal sah; semua status lain = tidak ada pintu internal.
+ */
+function hasValidInternalDoor(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (internalDoorProbe) return internalDoorProbe;
+  internalDoorProbe = (async () => {
+    try {
+      const res = await fetch("/v1/auth/internal/me", {
+        method: "GET",
+        credentials: "include",
+        headers: { accept: "application/json" }
+      });
+      return res.status === 200;
+    } catch {
+      return false;
+    }
+  })().finally(() => {
+    internalDoorProbe = null;
+  });
+  return internalDoorProbe;
+}
 
 function sessionErrorReason(err: unknown): "session-expired" | "session-invalid" {
   const message = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
@@ -105,6 +138,16 @@ api.interceptors.response.use(
     const status = err?.response?.status;
     const original = err?.config;
     if (status === 401) {
+      const requestPath = String(original?.url ?? "").split("?")[0] || "<unknown>";
+      const isSessionProbe = SESSION_PROBE_PATHS.some((prefix) => requestPath.includes(prefix));
+      // DEV-0029: 401 DATA dengan pintu internal yang masih valid = kegagalan
+      // otorisasi/data, BUKAN sesi invalid. Lempar ke caller agar ErrorState
+      // inline per kartu tampil — JANGAN tendang user (penyebab loop login).
+      const internalDoorValid = !isSessionProbe && (await hasValidInternalDoor());
+      if (internalDoorValid) {
+        if (import.meta.env.DEV) console.warn("[api] 401 data, pintu internal aktif", requestPath);
+        throw err;
+      }
       redirectToLogin(sessionErrorReason(err));
       throw err;
     }

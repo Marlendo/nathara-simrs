@@ -13,7 +13,8 @@ import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 
 import { BillingService } from "./billing.service";
 import { BillingListQueryDto } from "./dto/billing-list-query.dto";
@@ -21,7 +22,8 @@ import { CreateInvoiceDto } from "./dto/create-invoice.dto";
 
 @ApiTags("billing")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 // SA-SIMRS-0015: data dashboard — bucket `login` (5/mnt) HANYA untuk kredensial SSO.
 @SkipThrottle({ login: true })
 @Controller("billing")
@@ -43,7 +45,7 @@ export class BillingController {
   }
 
   /**
-   * [F6 / AC-1] Status arsip jalur warisan. Guard yang sama (SupabaseSsoGuard +
+   * [F6 / AC-1] Status arsip jalur warisan. Guard yang sama (DoorResolutionGuard +
    * PermissionsGuard) — tidak ada endpoint tulis untuk Billing/BillingItemV2/Payment.
    */
   @RequirePermissions("billing.read")

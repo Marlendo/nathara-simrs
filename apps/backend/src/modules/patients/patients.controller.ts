@@ -14,7 +14,8 @@ import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 import type { JwtPayload } from "../auth/types";
 
 import { CreatePatientDto } from "./dto/create-patient.dto";
@@ -23,7 +24,8 @@ import { PatientsService } from "./patients.service";
 
 @ApiTags("patients")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 // SA-SIMRS-0015: data dashboard — bucket `login` (5/mnt) HANYA untuk kredensial SSO.
 @SkipThrottle({ login: true })
 @Controller("patients")

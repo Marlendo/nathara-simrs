@@ -8,15 +8,17 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 
 import { DepartmentsService } from "./departments.service";
 
 @ApiTags("departments")
 @Controller("departments")
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 export class DepartmentsController {
   constructor(private readonly departments: DepartmentsService) {}
 

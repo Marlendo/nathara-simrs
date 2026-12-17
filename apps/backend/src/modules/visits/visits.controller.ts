@@ -11,7 +11,8 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 
 import { CreateVisitDto } from "./dto/create-visit.dto";
 import { ListVisitsDto } from "./dto/list-visits.dto";
@@ -20,7 +21,8 @@ import { VisitsService } from "./visits.service";
 
 @ApiTags("visits")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 @Controller("visits")
 export class VisitsController {
   constructor(private readonly visits: VisitsService) {}

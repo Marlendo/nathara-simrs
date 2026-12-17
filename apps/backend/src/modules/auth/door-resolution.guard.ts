@@ -6,10 +6,18 @@
  *   TIDAK dipakai sebagai fallback walau SSO invalid (401). Internal hanya dipakai
  *   bila tidak ada penanda SSO. Tanpa penanda → 401 (R8).
  *
- *   CATATAN F1: guard ini DISIAPKAN dan di-unit-test, TIDAK dipasang ke controller
- *   klinis — memasangnya akan mengubah perilaku endpoint klinis (di luar scope F1:
- *   "JANGAN sentuh data klinis"). Pemasangan menyusul setelah approval human.
+ *   CATATAN F1 (riwayat): dulu TIDAK dipasang ke controller klinis karena di luar
+ *   scope F1 ("JANGAN sentuh data klinis"); pemasangan menyusul setelah approval.
+ *   DEV-0029: guard ini kini DIPASANG pada controller operasional yang dibuka
+ *   untuk internal staff (patients, doctors, medicines, queues, appointments,
+ *   billing, visits, departments, hospitals, laboratory, radiology, reports,
+ *   files, audit-logs) — urutan `DoorResolutionGuard, PermissionsGuard`.
+ *   Route SSO-only (/system-admin, /admin, users, roles, backup, settings,
+ *   permissions, system-logs, health) TIDAK diubah. Logika resolve TIDAK berubah;
+ *   principal internal tetap dievaluasi PermissionsGuard (tanpa short-circuit).
  * @see plan/sa_simrs_0020_f1_contract.md §2.3 R3/R4/R8, §10 AT-26
+ * @see plan/sa_simrs_0022_login_internal.md §Fix P1
+ * @see plan/dev_simrs_0029_guard_data_internal.md
  */
 
 import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";

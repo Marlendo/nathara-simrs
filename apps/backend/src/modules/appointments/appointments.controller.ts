@@ -14,7 +14,8 @@ import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 
 import { AppointmentsService } from "./appointments.service";
 import { CreateAppointmentDto } from "./dto/create-appointment.dto";
@@ -24,7 +25,8 @@ import { UpdateAppointmentDto } from "./dto/update-appointment.dto";
 
 @ApiTags("appointments")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 // SA-SIMRS-0015: data dashboard — bucket `login` (5/mnt) HANYA untuk kredensial SSO.
 @SkipThrottle({ login: true })
 @Controller("appointments")

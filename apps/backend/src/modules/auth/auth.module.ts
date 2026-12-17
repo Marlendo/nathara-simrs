@@ -2,7 +2,7 @@
  * @file auth.module.ts — migrasi SSO (K1): PassportModule/JwtModule DIHAPUS.
  * Pengganti: SupabaseSsoGuard (RS256 via JWKS prod + cache). Tanpa sesi Redis/MFA lokal.
  */
-import { Module } from "@nestjs/common";
+import { Global, Module } from "@nestjs/common";
 
 import { PrismaModule } from "../../shared/prisma/prisma.module";
 import { AdminModule } from "../admin/admin.module";
@@ -21,6 +21,12 @@ import { InternalSessionService } from "./internal-session.service";
 import { SsoExchangeService } from "./sso-exchange.service";
 import { SupabaseSsoGuard } from "./supabase-sso.guard";
 
+// DEV-0029: global HANYA untuk visibility DI guard (DoorResolutionGuard →
+// SupabaseSsoGuard + InternalSessionGuard + InternalSessionService). Modul
+// operasional memakai `@UseGuards(DoorResolutionGuard, ...)` tanpa import
+// AuthModule — menghindari cycle AuthModule ↔ AuditLogsModule. BUKAN pelonggaran
+// otorisasi: route tetap ditentukan decorator guard per controller.
+@Global()
 @Module({
   imports: [UsersModule, AuditLogsModule, PrismaModule, AdminModule],
   controllers: [AuthController, InternalAuthController],

@@ -12,7 +12,8 @@ import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 
 import { CreateLaboratoryOrderDto } from "./dto/create-laboratory-order.dto";
 import { CreateLaboratoryResultDto } from "./dto/create-laboratory-result.dto";
@@ -21,7 +22,8 @@ import { LaboratoryService } from "./laboratory.service";
 
 @ApiTags("laboratory")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 @Controller("laboratory/orders")
 export class LaboratoryController {
   constructor(private readonly laboratory: LaboratoryService) {}

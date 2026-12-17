@@ -13,7 +13,8 @@ import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 
 import { CreateQueueEntryDto } from "./dto/create-queue-entry.dto";
 import { SetQueueStatusDto } from "./dto/set-queue-status.dto";
@@ -21,7 +22,8 @@ import { QueuesService } from "./queues.service";
 
 @ApiTags("queues")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 // SA-SIMRS-0015: `/queues/dashboard` ikut burst dashboard — skip bucket login.
 @SkipThrottle({ login: true })
 @Controller("queues")

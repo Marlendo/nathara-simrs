@@ -15,14 +15,16 @@ import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { R2StorageService as MinioService } from "../../shared/storage/r2-storage.service";
-import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
+import { DoorResolutionGuard } from "../auth/door-resolution.guard";
+import { InternalAudience } from "../auth/internal-audience.decorator";
 // [migrasi R2] MinIO diganti R2StorageService (alias agar diff minimal).
 
 import { FilesService } from "./files.service";
 
 @ApiTags("files")
 @ApiBearerAuth()
-@UseGuards(SupabaseSsoGuard, PermissionsGuard)
+@UseGuards(DoorResolutionGuard, PermissionsGuard)
+@InternalAudience("staff")
 @Controller("files")
 export class FilesController {
   constructor(
