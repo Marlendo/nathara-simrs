@@ -81,14 +81,20 @@ function isSystemAdmin(roles: readonly string[]): boolean {
 
 export function canAccessPath(
   roles: readonly string[] | null | undefined,
-  pathname: string
+  pathname: string,
+  canonicalAdmin = false
 ): boolean {
   const list = safeRoles(roles);
   if (pathname.startsWith("/patient") || pathname.startsWith("/portal")) {
     return hasPatientRole(list);
   }
 
-  if (isSystemAdmin(list)) {
+  // DEV-SIMRS-0023: principal ADMIN_SSO kanonis (role=admin + scope=SIMRS yang
+  // sudah divalidasi guard BE) di-short-circuit PermissionsGuard → akses penuh,
+  // termasuk /system-admin dan /admin. Flag HANYA berasal dari
+  // /v1/auth/me.ssoPrincipal === "ADMIN_SSO" — TIDAK ditebak dari role lokal,
+  // sehingga principal non-kanonis tetap mengikuti aturan di bawah (default deny).
+  if (canonicalAdmin || isSystemAdmin(list)) {
     return true;
   }
 

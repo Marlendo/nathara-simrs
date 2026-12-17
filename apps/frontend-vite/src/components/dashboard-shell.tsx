@@ -28,7 +28,7 @@ import {
   Wallet
 } from "lucide-react";
 import { Link } from "@/lib/navigation";
-import { usePathname, useRouter } from "@/lib/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppSidebar } from "@/components/app-sidebar";
@@ -364,6 +364,10 @@ type DashboardShellProps = {
 export function DashboardShell({ children, prefix, title }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const search = useSearchParams().toString();
+  // DEV-SIMRS-0023: pertahankan halaman tujuan (pathname + search) saat guard
+  // memantul ke /login — pkce.safeNext tetap memvalidasi sebelum dipakai callback.
+  const nextPath = search ? `${pathname}?${search}` : pathname;
   const isPatientArea = prefix.startsWith("/patient");
   const [isHydrated, setIsHydrated] = useState(false);
   const sidebar = useSidebarPreference();
@@ -386,16 +390,28 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   useEffect(() => {
     if (!me.isError) return;
     clearAuthSession();
-    router.replace(resolveLoginPath(me.data?.roles ?? [], { preferPatient: isPatientArea }));
-  }, [me.isError, me.data?.roles, router, isPatientArea]);
+    router.replace(
+      resolveLoginPath(me.data?.roles ?? [], { preferPatient: isPatientArea }),
+      { next: nextPath }
+    );
+  }, [me.isError, me.data?.roles, router, isPatientArea, nextPath]);
 
   useEffect(() => {
     if (!me.isSuccess || me.isFetching || !me.data) return;
     roleStore.setRoles(me.data.roles);
-    if (!canAccessPath(me.data.roles ?? [], pathname)) {
-      router.replace(resolveLoginPath(me.data.roles ?? [], { preferPatient: isPatientArea }));
+    if (
+      !canAccessPath(
+        me.data.roles ?? [],
+        pathname,
+        me.data.ssoPrincipal === "ADMIN_SSO"
+      )
+    ) {
+      router.replace(
+        resolveLoginPath(me.data.roles ?? [], { preferPatient: isPatientArea }),
+        { next: nextPath }
+      );
     }
-  }, [me.isSuccess, me.isFetching, me.data, pathname, router, isPatientArea]);
+  }, [me.isSuccess, me.isFetching, me.data, pathname, nextPath, router, isPatientArea]);
 
   const navItems = useMemo(
     () => (me.data ? getNavItems(prefix, me.data.roles) : []),

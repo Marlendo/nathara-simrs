@@ -102,7 +102,7 @@ export class AuthService {
   }
 
   /** Profil read-only dari mapping + klaim SSO (K10). Update via IdP/admin. */
-  async me(userId: string) {
+  async me(userId: string, principal?: { role?: string; scope?: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, name: true, status: true, hospitalId: true, departmentId: true, lastLoginAt: true }
@@ -115,8 +115,51 @@ export class AuthService {
     // "Pengguna SIMRS". Nama asli dikembalikan apa adanya (read-only).
     const displayName =
       !name || name === SSO_NAME_FALLBACK || (syntheticEmail && name === syntheticPrefix) ? "" : name;
+
+    // DEV-SIMRS-0023: FE guard memerlukan roles/permissions dari /me. Principal
+    // ADMIN_SSO kanonis (role=admin + scope=SIMRS, sudah divalidasi exact-match
+    // SupabaseSsoGuard) di-short-circuit PermissionsGuard → full operasional RS.
+    // Wakili dengan peran kanonis SYSTEM_ADMIN + wildcard "*" sebagai PENANDA
+    // short-circuit — BUKAN row Permission/seed, TANPA mengarang data DB.
+    const canonicalAdmin = principal?.role === "admin" && principal?.scope === "SIMRS";
+    let roles: string[] = [];
+    let permissions: string[] = [];
+    if (canonicalAdmin) {
+      roles = ["SYSTEM_ADMIN"];
+      permissions = ["*"];
+    } else {
+      // Principal lain (defensif untuk guard masa depan): baca mapping RBAC lokal.
+      // Kosong = array kosong = default deny (tidak ada fallback ke kanonis).
+      const assignments = await this.prisma.userRole
+        .findMany({
+          where: { userId },
+          select: {
+            role: {
+              select: {
+                key: true,
+                permissions: { select: { permission: { select: { key: true } } } }
+              }
+            }
+          }
+        })
+        .catch(() => [] as Array<{
+          role: { key: string; permissions: Array<{ permission: { key: string } }> };
+        }>);
+      const roleKeys = new Set<string>();
+      const permissionKeys = new Set<string>();
+      for (const assignment of assignments) {
+        roleKeys.add(assignment.role.key);
+        for (const grant of assignment.role.permissions) permissionKeys.add(grant.permission.key);
+      }
+      roles = [...roleKeys];
+      permissions = [...permissionKeys];
+    }
+
     return {
       ...user,
+      roles,
+      permissions,
+      ssoPrincipal: canonicalAdmin ? "ADMIN_SSO" : "STANDARD",
       displayName,
       // Email sintetis disimpan internal (unique), TIDAK untuk tampilan profil.
       hasUsableEmail: !syntheticEmail,

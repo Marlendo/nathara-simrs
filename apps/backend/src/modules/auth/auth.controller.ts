@@ -89,7 +89,9 @@ export class AuthController {
     // SA-SIMRS-0018: `sub` SSO BUKAN User.id lokal — jangan dipakai sebagai fallback.
     const localUserId = req.user.localUserId;
     if (!localUserId) throw new UnauthorizedException("Identitas lokal tidak tersedia — silakan login ulang");
-    return this.auth.me(localUserId);
+    // DEV-SIMRS-0023: klaim role/scope SSO ikut ke /me agar FE guard bisa
+    // merepresentasikan principal kanonis yang di-short-circuit PermissionsGuard.
+    return this.auth.me(localUserId, { role: req.user.role, scope: req.user.scope });
   }
 
   @Post("sso/logout")

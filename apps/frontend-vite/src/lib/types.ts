@@ -38,6 +38,8 @@ export type AuthUser = {
   status: "ACTIVE" | "DISABLED";
   roles: string[];
   permissions: string[];
+  /** DEV-SIMRS-0023: penanda principal kanonis dari /v1/auth/me (guard BE admin+SIMRS). */
+  ssoPrincipal?: "ADMIN_SSO" | "STANDARD";
   hospitalId?: string | null;
   departmentId?: string | null;
   hospital?: { id: string; code: string; name: string } | null;

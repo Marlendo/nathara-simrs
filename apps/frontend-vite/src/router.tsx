@@ -77,6 +77,7 @@ import StaffRadiologyOrdersPage from "@/routes/staff-radiology-orders";
 
 import SystemAdminHomePage from "@/routes/system-admin-home";
 import SystemAdminHealthPage from "@/routes/system-admin-health";
+import SystemAdminLogsSystemPage from "@/routes/system-admin-logs-system";
 import SystemAdminUsersPage from "@/routes/system-admin-users";
 import SystemAdminBackupPage from "@/routes/system-admin-backup";
 import SystemAdminSettingsPage from "@/routes/system-admin-settings";
@@ -266,6 +267,10 @@ const systemAdminLayoutRoute = createRoute({
 });
 const systemAdminIndexRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "/", component: SystemAdminHomePage });
 const systemAdminHealthRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "health", component: SystemAdminHealthPage });
+// DEV-SIMRS-0023: dua route yang sebelumnya hanya ada di sidebar → 404.
+// Audit log memakai komponen existing; system log mengikat API + tabel existing.
+const systemAdminLogsSystemRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "logs/system", component: SystemAdminLogsSystemPage });
+const systemAdminLogsAuditRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "logs/audit", component: AdminActivityLogPage });
 const systemAdminUsersRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "users", component: SystemAdminUsersPage });
 const systemAdminBackupRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "backup", component: SystemAdminBackupPage });
 const systemAdminSettingsRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "settings", component: SystemAdminSettingsPage });
@@ -343,6 +348,8 @@ const routeTree = rootRoute.addChildren([
   systemAdminLayoutRoute.addChildren([
     systemAdminIndexRoute,
     systemAdminHealthRoute,
+    systemAdminLogsSystemRoute,
+    systemAdminLogsAuditRoute,
     systemAdminUsersRoute,
     systemAdminBackupRoute,
     systemAdminSettingsRoute

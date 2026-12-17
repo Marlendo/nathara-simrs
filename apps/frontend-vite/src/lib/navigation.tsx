@@ -29,7 +29,12 @@ export function useRouter() {
   const router = useRouterInternal();
   const navigate = useNavigate();
   return {
-    replace: (to: string) => navigate({ to: to as never, replace: true }),
+    // DEV-SIMRS-0023: search opsional agar guard bisa meneruskan `next` saat
+    // memantul ke /login (callback SSO memakai pola navigate+search yang sama).
+    replace: (to: string, search?: Record<string, string>) =>
+      search
+        ? navigate({ to: to as never, search: search as never, replace: true })
+        : navigate({ to: to as never, replace: true }),
     push: (to: string) => navigate({ to: to as never }),
     back: () => router.history.back(),
     refresh: () => router.invalidate()
