@@ -6,11 +6,13 @@
  */
 
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 // [migrasi SSO] bcrypt DIHAPUS — users HANYA mapping SSO, NOL password lokal.
 import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import { accountTokenOnce, issueAccountToken, persistAccountToken } from "../auth/account-token";
 import type { JwtPayload } from "../auth/types";
 
 import { CreateUserDto } from "./dto/create-user.dto";
@@ -20,6 +22,9 @@ import {
   HOSPITAL_ASSIGNABLE_ROLES,
   shouldPreserveRolesForHospitalAdmin
 } from "./hospital-staff.roles";
+
+/** Status kredensial — TANPA hash/token/supabaseSub yang dikirim ke klien. */
+export type CredentialStatus = "PENDING" | "SET" | "SSO";
 
 type UserListItem = {
   id: string;
@@ -36,23 +41,33 @@ type UserListItem = {
     id: string;
     mrn: string;
   } | null;
+  // Dipakai HANYA untuk turunan `credentialStatus`, tidak pernah di-serialize.
+  passwordHash?: string | null;
+  supabaseSub?: string | null;
 };
 
 @Injectable()
 export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditLogsService
+    private readonly audit: AuditLogsService,
+    private readonly config: ConfigService
   ) {}
+
+  private appUrl(): string {
+    return this.config.get<string>("APP_URL", "https://simrs.nathara.ac.id");
+  }
 
   findById(id: string) {
     return this.prisma.user.findUnique({ where: { id } });
   }
 
   private toPublicUser(user: UserListItem) {
-    const { patientProfile, ...rest } = user;
+    const { patientProfile, passwordHash, supabaseSub, ...rest } = user;
+    const credentialStatus: CredentialStatus = supabaseSub ? "SSO" : passwordHash ? "SET" : "PENDING";
     return {
       ...rest,
+      credentialStatus,
       roles: user.roles.map((r) => r.role),
       patientProfile: patientProfile ? { id: patientProfile.id, mrn: patientProfile.mrn } : null
     };
@@ -68,6 +83,9 @@ export class UsersService {
         status: true,
         createdAt: true,
         updatedAt: true,
+        // [Batch 2 / C2] Dipilih untuk turunan status, dibuang di toPublicUser.
+        passwordHash: true,
+        supabaseSub: true,
         roles: { select: { role: { select: { id: true, key: true, name: true } } } }
       }
     });
@@ -108,6 +126,9 @@ export class UsersService {
         departmentId: true,
         createdAt: true,
         updatedAt: true,
+        // [Batch 2 / C2] Dipilih untuk turunan status, dibuang di toPublicUser.
+        passwordHash: true,
+        supabaseSub: true,
         roles: { select: { role: { select: { id: true, key: true, name: true } } } },
         // [Batch 2 / A / A-T13] HP/alamat/tanggal lahir TIDAK lagi di-select ke list.
         patientProfile: {
@@ -148,33 +169,51 @@ export class UsersService {
       }
     }
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email,
-        name: input.name,
-        status: "ACTIVE",
-        hospitalId,
-        departmentId
-      }
-    });
+    // [Batch 2 / C2-a] SATU transaksi: user + role + token aktivasi + audit.
+    // passwordHash sengaja null — TIDAK ada password default. Token mentah
+    // hanya dikembalikan sekali di response, tidak disimpan/tidak di-log.
+    const now = new Date();
+    const issued = issueAccountToken(this.appUrl(), "ACTIVATION", now);
 
-    if (roleKeys?.length) {
-      const roles = await this.prisma.role.findMany({ where: { key: { in: roleKeys } } });
-      await this.prisma.userRole.createMany({
-        data: roles.map((r: any) => ({ userId: user.id, roleId: r.id })),
-        skipDuplicates: true
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          email: input.email,
+          name: input.name,
+          status: "ACTIVE",
+          hospitalId,
+          departmentId,
+          passwordHash: null
+        }
       });
-    }
 
-    await this.audit.create({
-      actorId,
-      action: AuditAction.USER_CREATE,
-      entity: "User",
-      entityId: user.id,
-      metadata: { email: user.email }
+      const roles = roleKeys?.length
+        ? await tx.role.findMany({ where: { key: { in: roleKeys } }, select: { id: true, key: true } })
+        : [];
+      if (roles.length) {
+        await tx.userRole.createMany({
+          data: roles.map((role) => ({ userId: created.id, roleId: role.id })),
+          skipDuplicates: true
+        });
+      }
+
+      await persistAccountToken(tx.userAuthToken, created.id, "ACTIVATION", issued, actorId ?? null);
+      await tx.auditLog.create({
+        data: {
+          action: AuditAction.USER_CREATE,
+          module: AuditModule.USER_MANAGEMENT,
+          entity: "User",
+          entityId: created.id,
+          actorId: actorId ?? null,
+          status: AuditStatus.SUCCESS,
+          // Tanpa email/PII: cukup daftar role + tenant.
+          metadata: { roles: roles.map((role) => role.key), hospitalId } as Prisma.InputJsonValue
+        }
+      });
+      return created;
     });
 
-    return this.get(user.id);
+    return { ...(await this.get(user.id)), activation: accountTokenOnce(issued) };
   }
 
   private async assertCanManageUser(actor: JwtPayload | undefined, userId: string) {

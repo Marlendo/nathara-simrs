@@ -342,6 +342,9 @@ export type ResetPasswordResult = {
   reset: AuthTokenOnce;
 };
 
+/** [Batch 2 / C2] Turunan server-side, TANPA hash/token/supabaseSub mentah. */
+export type UserCredentialStatus = "PENDING" | "SET" | "SSO";
+
 export type User = {
   id: string;
   email: string;
@@ -353,6 +356,8 @@ export type User = {
   /** [Batch 2] RS tempat user internal; dapat diubah hanya oleh ADMIN_SSO. */
   hospitalId?: string | null;
   departmentId?: string | null;
+  /** PENDING = belum pernah aktivasi / belum ada password; SSO = akun IdP. */
+  credentialStatus?: UserCredentialStatus;
 };
 
 export type FileObject = {

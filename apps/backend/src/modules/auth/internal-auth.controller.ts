@@ -5,6 +5,8 @@
  *   GET  /v1/auth/internal/me                 — principal ringkas (F1)
  *   POST /v1/auth/internal/login              — login generik + cookie (F2)
  *   POST /v1/auth/internal/activate           — token aktivasi/reset + password (F4)
+ *   POST /v1/auth/internal/password/forgot    — [C2-b] HOSPITAL_ADMIN minta tautan reset staf RS-nya
+ *   POST /v1/auth/internal/password/reset     — [C2-b] pakai token RESET + password baru (publik)
  *   POST /v1/auth/internal/refresh            — rotasi token + CSRF (F2)
  *   POST /v1/auth/internal/password/change    — ganti password + revoke (F2)
  *   GET/DELETE /v1/auth/internal/sessions     — list / cabut sesi sendiri (F2)
@@ -17,12 +19,15 @@ import { Body, Controller, Delete, Get, Post, Req, Res, UseGuards } from "@nestj
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
+import { RequirePermissions } from "../../common/auth/permissions.decorator";
+import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import type { InternalRequestUser } from "../../common/auth/principal";
 import { AdminUsersService } from "../admin/admin-users.service";
 import { InternalActivateDto } from "../admin/dto/admin-activate.dto";
 
 import { CsrfGuard } from "./csrf.guard";
 import { InternalChangePasswordDto } from "./dto/internal-change-password.dto";
+import { InternalForgotPasswordDto } from "./dto/internal-forgot-password.dto";
 import { InternalLoginDto } from "./dto/internal-login.dto";
 import { InternalRevokeSessionDto } from "./dto/internal-revoke-session.dto";
 import { InternalAudience } from "./internal-audience.decorator";
@@ -119,6 +124,50 @@ export class InternalAuthController {
       ip: req.ip,
       userAgent: typeof req.headers?.["user-agent"] === "string" ? req.headers["user-agent"] : undefined
     });
+  }
+
+  /**
+   * [Batch 2 / C2-b] Pintu internal HOSPITAL_ADMIN: minta tautan reset untuk
+   * staf RS-nya sendiri. Izin `users.write` + tenant DARI SESII (bukan body).
+   * /admin TETAP SSO-only — endpoint ini TIDAK membuka /admin untuk internal.
+   * Token lama (aktivasi/reset) langsung dicabut; TANPA email/SMTP.
+   */
+  @Post("password/forgot")
+  @Throttle({ login: { limit: 5, ttl: 60000 } })
+  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard)
+  @RequirePermissions("users.write")
+  @InternalAudience("staff")
+  async forgotPassword(@Body() dto: InternalForgotPasswordDto, @Req() req: InternalRequest) {
+    const principal = req.user;
+    return this.adminUsers.resetPasswordForStaff(
+      { userId: dto.userId },
+      {
+        actorId: principal.localUserId ?? principal.userId,
+        ip: req.ip,
+        userAgent: typeof req.headers?.["user-agent"] === "string" ? req.headers["user-agent"] : undefined,
+        hospitalId: principal.hospitalId,
+        permissions: principal.permissions
+      }
+    );
+  }
+
+  /**
+   * [Batch 2 / C2-b] Publik tapi terikat token: HANYA token `RESET` yang bisa
+   * dipakai di jalur ini (token `ACTIVATION` tetap lewat /activate). Throttle +
+   * CSRF sama seperti /activate; token tidak dicatat di log.
+   */
+  @Post("password/reset")
+  @Throttle({ login: { limit: 10, ttl: 60000 } })
+  @UseGuards(CsrfGuard)
+  async resetWithToken(@Body() dto: InternalActivateDto, @Req() req: Request) {
+    return this.adminUsers.activate(
+      dto,
+      {
+        ip: req.ip,
+        userAgent: typeof req.headers?.["user-agent"] === "string" ? req.headers["user-agent"] : undefined
+      },
+      ["RESET"]
+    );
   }
 
   /** Rotasi token sesi + CSRF; reuse token lama → 401 session-revoked. */

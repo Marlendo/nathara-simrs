@@ -266,6 +266,18 @@ export default function AdminPage() {
         cell: (row) => <StatusBadge status={row.status} />
       },
       {
+        id: "credentialStatus",
+        header: "Kredensial",
+        sortable: true,
+        value: (row) => row.credentialStatus ?? "SET",
+        cell: (row) => {
+          const credential = row.credentialStatus ?? "SET";
+          if (credential === "PENDING") return <Badge variant="warning">Belum aktivasi</Badge>;
+          if (credential === "SSO") return <Badge variant="outline">SSO</Badge>;
+          return <Badge variant="success">Password aktif</Badge>;
+        }
+      },
+      {
         id: "actions",
         header: "Aksi",
         cell: (row) => (
@@ -297,7 +309,7 @@ export default function AdminPage() {
                 resetMutation.mutate(row.id);
               }}
             >
-              Reset password
+              {row.credentialStatus === "PENDING" ? "Kirim tautan aktivasi" : "Reset password"}
             </Button>
           </div>
         )
@@ -361,7 +373,8 @@ export default function AdminPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              Semua sesi lama telah dicabut. Tautan hanya tampil sekali dan berlaku 24 jam.
+              Semua sesi lama telah dicabut dan tautan sebelumnya sudah tidak berlaku. Tautan hanya tampil sekali
+              dan berlaku 24 jam.
             </p>
             <code className="block break-all rounded-md bg-muted p-3 text-xs">{resetResult.reset.link}</code>
           </CardContent>

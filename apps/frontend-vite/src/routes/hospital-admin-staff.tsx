@@ -45,6 +45,7 @@ import {
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import {
   createHospitalStaff,
+  type CreateHospitalStaffResult,
   listAssignableStaffRoles,
   listDepartments,
   listHospitalStaff,
@@ -104,6 +105,8 @@ export default function HospitalStaffPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffUser | null>(null);
   const [editingPatient, setEditingPatient] = useState<StaffUser | null>(null);
+  // [Batch 2 / C2-a] Token aktivasi tampil SEKALI setelah POST /users.
+  const [activationResult, setActivationResult] = useState<CreateHospitalStaffResult | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ["hospital-staff"],
@@ -212,7 +215,7 @@ export default function HospitalStaffPage() {
   };
 
   const saveStaffMutation = useMutation({
-    mutationFn: async (values: StaffFormValues) => {
+    mutationFn: async (values: StaffFormValues): Promise<StaffUser | CreateHospitalStaffResult> => {
       const departmentId =
         values.departmentId && values.departmentId !== NONE_DEPARTMENT ? values.departmentId : null;
 
@@ -237,8 +240,17 @@ export default function HospitalStaffPage() {
         departmentId: departmentId ?? undefined
       });
     },
-    onSuccess: () => {
-      toast.success(editingStaff ? "Staff diperbarui" : "Staff ditambahkan");
+    onSuccess: (result) => {
+      // HANYA jalur create (POST /users) yang mengembalikan token sekali tampil.
+      const hasActivation = !editingStaff && "activation" in result;
+      setActivationResult(hasActivation ? (result as CreateHospitalStaffResult) : null);
+      toast.success(
+        hasActivation
+          ? "Staff ditambahkan — salin tautan aktivasi sekarang"
+          : editingStaff
+            ? "Staff diperbarui"
+            : "Staff ditambahkan"
+      );
       setDialogOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["hospital-staff"] });
     },
@@ -313,6 +325,23 @@ export default function HospitalStaffPage() {
           Pasien ({patientUsers.length})
         </Button>
       </div>
+
+      {activationResult?.activation ? (
+        <Card className="border-primary">
+          <CardHeader>
+            <CardTitle className="text-base">Tautan aktivasi — tampil sekali</CardTitle>
+            <CardDescription>
+              Salin sekarang. Tautan tidak ditampilkan lagi dan kedaluwarsa dalam 24 jam. Tidak ada password
+              default — staf menetapkan passwordnya sendiri.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <code className="block break-all rounded-md bg-muted p-3 text-xs">
+              {activationResult.activation.link}
+            </code>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

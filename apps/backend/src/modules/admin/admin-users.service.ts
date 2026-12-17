@@ -14,8 +14,18 @@ import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 
 import { RESERVED_INTERNAL_ROLE_KEYS } from "../../common/auth/principal";
 import { PrismaService } from "../../shared/prisma/prisma.service";
+import {
+  accountTokenOnce,
+  invalidateOpenAccountTokens,
+  issueAccountToken,
+  persistAccountToken
+} from "../auth/account-token";
 import { normalizeRoleKey } from "../auth/auth-role.util";
-import { assertAuthTokenUsable, issueAuthToken } from "../auth/internal-auth-token.util";
+import {
+  assertAuthTokenUsable,
+  AUTH_TOKEN_KINDS,
+  type AuthTokenKind
+} from "../auth/internal-auth-token.util";
 import { authError, internalAuthError } from "../auth/internal-auth.errors";
 import { hashInternalPassword, validateInternalPasswordPolicy } from "../auth/internal-password.util";
 import { hashOpaqueToken } from "../auth/internal-session-cookie.util";
@@ -74,7 +84,7 @@ export class AdminUsersService {
     if (roles.length !== roleKeys.length) throw authError.validationFailed("Ada peran yang tidak dikenal");
 
     const now = new Date();
-    const issued = issueAuthToken(this.appUrl(), "ACTIVATION", now);
+    const issued = issueAccountToken(this.appUrl(), "ACTIVATION", now);
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -92,15 +102,7 @@ export class AdminUsersService {
         },
         select: { id: true, email: true, name: true, hospitalId: true }
       });
-      await tx.userAuthToken.create({
-        data: {
-          userId: created.id,
-          kind: "ACTIVATION",
-          tokenHash: issued.tokenHash,
-          expiresAt: issued.expiresAt,
-          createdBy: actor.actorId ?? null
-        }
-      });
+      await persistAccountToken(tx.userAuthToken, created.id, "ACTIVATION", issued, actor.actorId ?? null);
       await tx.auditLog.create({
         data: {
           action: AuditAction.USER_CREATE,
@@ -125,41 +127,35 @@ export class AdminUsersService {
       hospitalId: user.hospitalId,
       roles: roles.map((role) => role.key).sort(),
       // Token/link mentah HANYA tampil di sini — sekali, TIDAK disimpan/log.
-      activation: { token: issued.token, link: issued.link, expiresAt: issued.expiresAt.toISOString() }
+      activation: accountTokenOnce(issued)
     };
   }
 
-  /** Reset password: token sekali pakai + revoke SEMUA sesi (S6) + audit. */
-  async resetPassword(id: string, actor: Actor = {}) {
+  /** Inti reset: token lama (ACTIVATION/RESET) dicabut, sesi dicabut, token baru. */
+  private async issuePasswordReset(
+    id: string,
+    actor: Actor,
+    reason: "admin-reset" | "hospital-admin-reset"
+  ) {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, email: true, name: true, supabaseSub: true }
+      select: { id: true, supabaseSub: true }
     });
     if (!user) throw new NotFoundException("User not found");
     // Akun SSO tidak punya password lokal — tidak boleh di-reset lewat pintu ini.
     if (user.supabaseSub != null) throw authError.ssoAccount();
 
     const now = new Date();
-    const issued = issueAuthToken(this.appUrl(), "RESET", now);
+    const issued = issueAccountToken(this.appUrl(), "RESET", now);
     const revokedSessions = await this.prisma.$transaction(async (tx) => {
-      // Satu token RESET aktif per user: yang lama dicabut sebelum yang baru dibuat.
-      const invalidated = await tx.userAuthToken.updateMany({
-        where: { userId: id, kind: "RESET", usedAt: null },
-        data: { usedAt: now }
-      });
+      // [Batch 2 / C2] Regenerasi = token lama tak terpakai, termasuk token
+      // aktivasi yang belum dipakai (akun dari POST /v1/users).
+      const invalidated = await invalidateOpenAccountTokens(tx.userAuthToken, id, ["ACTIVATION", "RESET"], now);
       const sessions = await tx.userSession.updateMany({
         where: { userId: id, revokedAt: null },
         data: { revokedAt: now }
       });
-      await tx.userAuthToken.create({
-        data: {
-          userId: id,
-          kind: "RESET",
-          tokenHash: issued.tokenHash,
-          expiresAt: issued.expiresAt,
-          createdBy: actor.actorId ?? null
-        }
-      });
+      await persistAccountToken(tx.userAuthToken, id, "RESET", issued, actor.actorId ?? null);
       await tx.auditLog.create({
         data: {
           action: AuditAction.RESET_PASSWORD,
@@ -169,9 +165,9 @@ export class AdminUsersService {
           actorId: actor.actorId ?? null,
           status: AuditStatus.SUCCESS,
           metadata: {
-            reason: "admin-reset",
+            reason,
             revokedSessions: sessions.count,
-            invalidatedTokens: invalidated.count
+            invalidatedTokens: invalidated
           } as Prisma.InputJsonValue,
           ip: actor.ip,
           userAgent: actor.userAgent
@@ -183,8 +179,42 @@ export class AdminUsersService {
     return {
       userId: id,
       revokedSessions,
-      reset: { token: issued.token, link: issued.link, expiresAt: issued.expiresAt.toISOString() }
+      reset: accountTokenOnce(issued)
     };
+  }
+
+  /** [F4] Reset oleh ADMIN_SSO lewat /admin/users/:id/reset-password. */
+  async resetPassword(id: string, actor: Actor = {}) {
+    return this.issuePasswordReset(id, actor, "admin-reset");
+  }
+
+  /**
+   * [Batch 2 / C2-b] Reset oleh HOSPITAL_ADMIN untuk staf RS-nya sendiri.
+   * Pintu = InternalSessionGuard + izin `users.write`; tenant SELALU dari sesi.
+   * Target beda RS / tanpa RS → 404 (anti-enumerasi); akun SSO → 403;
+   * target SYSTEM_ADMIN → 403. TIDAK membuka /admin untuk principal internal.
+   */
+  async resetPasswordForStaff(
+    input: { userId?: string },
+    actor: Actor & { hospitalId?: string | null; permissions?: string[] }
+  ) {
+    if (!actor.permissions?.includes("users.write")) throw authError.insufficientPermissions();
+    if (!actor.hospitalId) throw authError.tenantMissing();
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: (input.userId ?? "").trim() },
+      select: {
+        id: true,
+        supabaseSub: true,
+        hospitalId: true,
+        roles: { select: { role: { select: { key: true } } } }
+      }
+    });
+    if (!target || target.hospitalId !== actor.hospitalId) throw new NotFoundException("User not found");
+    if (target.supabaseSub != null) throw authError.ssoAccount();
+    if (target.roles.some((grant) => grant.role.key === "SYSTEM_ADMIN")) throw authError.roleReserved();
+
+    return this.issuePasswordReset(target.id, actor, "hospital-admin-reset");
   }
 
   /**
@@ -192,11 +222,15 @@ export class AdminUsersService {
    * Claim token dilakukan dengan `updateMany({usedAt:null})` di dalam transaksi
    * → sekali pakai walau dua request bersamaan.
    */
-  async activate(input: InternalActivateDto, actor: Actor = {}) {
+  async activate(
+    input: InternalActivateDto,
+    actor: Actor = {},
+    allowedKinds: readonly AuthTokenKind[] = AUTH_TOKEN_KINDS
+  ) {
     const tokenHash = hashOpaqueToken((input.token ?? "").trim());
     const now = new Date();
     const row = await this.prisma.userAuthToken.findUnique({ where: { tokenHash } });
-    assertAuthTokenUsable(row, ["ACTIVATION", "RESET"], now);
+    assertAuthTokenUsable(row, allowedKinds, now);
 
     const user = await this.prisma.user.findUnique({
       where: { id: row.userId },

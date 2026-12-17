@@ -7,6 +7,7 @@
 
 import { api } from "./api";
 import type { DashboardStat } from "@/components/dashboard-overview";
+import type { AuthTokenOnce, ResetPasswordResult } from "./types";
 
 type ApiEnvelope<T> = { success?: boolean; data?: T };
 
@@ -156,13 +157,25 @@ export async function listAssignableStaffRoles(): Promise<AssignableRole[]> {
   return unwrap(response.data);
 }
 
+/** [Batch 2 / C2-a] POST /users juga mengembalikan token aktivasi sekali tampil. */
+export type CreateHospitalStaffResult = StaffUser & { activation: AuthTokenOnce };
+
 export async function createHospitalStaff(input: {
   email: string;
   name: string;
   roleKeys: string[];
   departmentId?: string;
-}): Promise<StaffUser> {
-  const response = await api.post<ApiEnvelope<StaffUser>>("/users", input);
+}): Promise<CreateHospitalStaffResult> {
+  const response = await api.post<ApiEnvelope<CreateHospitalStaffResult>>("/users", input);
+  return unwrap(response.data);
+}
+
+/**
+ * [Batch 2 / C2-b] Pintu internal HOSPITAL_ADMIN: minta tautan reset staf
+ * RS sendiri. Izin `users.write` + tenant dicek server dari sesi cookie.
+ */
+export async function forgotHospitalStaffPassword(userId: string): Promise<ResetPasswordResult> {
+  const response = await api.post<ApiEnvelope<ResetPasswordResult>>("/auth/internal/password/forgot", { userId });
   return unwrap(response.data);
 }
 
