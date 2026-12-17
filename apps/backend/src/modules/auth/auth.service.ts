@@ -7,9 +7,12 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { AuditAction, AuditModule, AuditStatus } from "@prisma/client";
 
+import { RESERVED_SSO_ROLE_KEYS } from "../../common/auth/principal";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 
+import { normalizeRoleKey } from "./auth-role.util";
+import { authError } from "./internal-auth.errors";
 import {
   SSO_NAME_FALLBACK,
   SSO_SYNTHETIC_EMAIL_SUFFIX,
@@ -22,6 +25,45 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService
   ) {}
+
+  /**
+   * I7 / §1.1 / AT-23: linking by-email HANYA untuk akun tanpa penanda internal.
+   * Penanda internal = passwordHash non-null ATAU punya UserSession ATAU punya
+   * UserRole dengan Role.key di luar reserved SSO {SYSTEM_ADMIN, admin}.
+   * Akun sudah ter-link ke sub lain JUGA ditolak (anti account-takeover).
+   * Berlaku untuk SEMUA jalur: Bearer, cookie, dan exchange — tanpa pengecualian.
+   * TIDAK ada update supabaseSub/hospitalId/role di sini (fail-closed).
+   */
+  private async assertSsoLinkable(userId: string): Promise<void> {
+    const row = await this.prisma.user
+      .findUnique({
+        where: { id: userId },
+        select: {
+          supabaseSub: true,
+          passwordHash: true,
+          sessions: { select: { id: true }, take: 1 },
+          roles: { select: { role: { select: { key: true } } } }
+        }
+      })
+      .catch(() => null);
+    const hasInternalMarker =
+      !!row?.passwordHash ||
+      (row?.sessions?.length ?? 0) > 0 ||
+      (row?.roles ?? []).some((r) => !RESERVED_SSO_ROLE_KEYS.has(normalizeRoleKey(r.role.key)));
+    if (row?.supabaseSub != null || hasInternalMarker) {
+      await this.auditLogs
+        .create({
+          action: AuditAction.LOGIN_FAILED,
+          module: AuditModule.AUTH,
+          entity: "User",
+          status: AuditStatus.FAILED,
+          description: "SSO provisioning ditolak: akun internal",
+          metadata: { reason: "sso-account-conflict" }
+        })
+        .catch(() => undefined);
+      throw authError.ssoAccountConflict();
+    }
+  }
 
   /** Upsert mapping lokal dari klaim SSO terverifikasi guard. */
   async ssoLogin(sso: SsoUser) {
@@ -54,6 +96,8 @@ export class AuthService {
       } else if (email) {
         const byEmail = await this.prisma.user.findUnique({ where: { email } }).catch(() => null);
         if (byEmail) {
+          // I7: jangan pernah meng-claim akun internal lewat fallback email.
+          await this.assertSsoLinkable((byEmail as { id: string }).id);
           user = await this.prisma.user.update({
             where: { id: (byEmail as { id: string }).id },
             data: { supabaseSub: sso.sub, ...nameUpdate, lastLoginAt: new Date() }
@@ -80,7 +124,12 @@ export class AuthService {
       // Fallback bila kolom supabaseSub belum termigrate: baca by email saja
       if (email) {
         const fallback = await this.prisma.user.findUnique({ where: { email } }).catch(() => null);
-        if (fallback) user = fallback as unknown as { id: string; name: string };
+        // I7: jalur fallback exception juga TIDAK boleh mengembalikan akun
+        // internal sebagai principal ADMIN_SSO (response memuat supabaseSub baru).
+        if (fallback) {
+          await this.assertSsoLinkable((fallback as { id: string }).id);
+          user = fallback as unknown as { id: string; name: string };
+        }
       }
       if (!user) throw new ForbiddenException("Provisioning SSO gagal — hubungi admin");
     }

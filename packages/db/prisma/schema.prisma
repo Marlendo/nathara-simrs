@@ -488,6 +488,11 @@ model RolePermission {
 }
 
 // [migrasi SSO] UserSession DEPRECATED tahap-1 (JANGAN drop tahap ini; hapus tahap-2 setelah SSO hijau).
+// [F1 internal auth] Dipakai ulang untuk sesi pintu internal:
+//   refreshToken = SHA-256 hex token opaque (BUKAN token mentah),
+//   expiresAt    = idle expiry (sliding),
+//   absoluteExpiresAt = batas absolut (TIDAK sliding),
+//   lastUsedAt   = throttle penulisan sliding (maks 1x / INTERNAL_SESSION_TOUCH_THROTTLE_S).
 model UserSession {
   id           String    @id @default(cuid())
   userId       String
@@ -498,11 +503,15 @@ model UserSession {
   expiresAt    DateTime
   createdAt    DateTime  @default(now())
   revokedAt    DateTime?
+  // [F1 internal auth] ADITIF nullable — kompat PG16→18, tanpa backfill.
+  lastUsedAt        DateTime?
+  absoluteExpiresAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([refreshToken])
+  @@index([expiresAt])
 }
 
 model Notification {

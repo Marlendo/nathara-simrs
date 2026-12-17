@@ -10,13 +10,27 @@ import { UsersModule } from "../users/users.module";
 
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import { CsrfGuard } from "./csrf.guard";
+import { DoorResolutionGuard } from "./door-resolution.guard";
+import { InternalAuthController } from "./internal-auth.controller";
+import { InternalSessionGuard } from "./internal-session.guard";
+import { InternalSessionService } from "./internal-session.service";
 import { SsoExchangeService } from "./sso-exchange.service";
 import { SupabaseSsoGuard } from "./supabase-sso.guard";
 
 @Module({
   imports: [UsersModule, AuditLogsModule, PrismaModule],
-  controllers: [AuthController],
-  providers: [AuthService, SupabaseSsoGuard, SsoExchangeService],
-  exports: [AuthService, SupabaseSsoGuard, SsoExchangeService]
+  controllers: [AuthController, InternalAuthController],
+  providers: [
+    AuthService,
+    SupabaseSsoGuard,
+    SsoExchangeService,
+    // [F1] Pintu internal — guard kanonis SSO TIDAK diubah.
+    InternalSessionService,
+    InternalSessionGuard,
+    CsrfGuard,
+    DoorResolutionGuard
+  ],
+  exports: [AuthService, SupabaseSsoGuard, SsoExchangeService, InternalSessionService, InternalSessionGuard, CsrfGuard, DoorResolutionGuard]
 })
 export class AuthModule {}

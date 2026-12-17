@@ -1,0 +1,53 @@
+/**
+ * @file internal-auth.errors.ts
+ * @path apps/backend/src/modules/auth/internal-auth.errors.ts
+ * @description [F1 internal auth] Pemetaan error kode stabil (kontrak §6.2).
+ *   Pesan generik anti-enumerasi; `code` dibaca GlobalExceptionFilter dari payload
+ *   HttpException. TIDAK ada stack/Prisma error yang dikirim ke klien.
+ * @see plan/sa_simrs_0020_f1_contract.md §6.2
+ */
+
+import { HttpException } from "@nestjs/common";
+
+export type InternalAuthCode =
+  | "csrf-invalid"
+  | "validation-failed"
+  | "unauthenticated"
+  | "session-expired"
+  | "session-revoked"
+  | "invalid-credentials"
+  | "account-locked"
+  | "account-disabled"
+  | "sso-account"
+  | "sso-account-conflict"
+  | "role-reserved"
+  | "tenant-missing"
+  | "insufficient-permissions"
+  | "csrf-origin"
+  | "too-many-attempts";
+
+export type InternalAuthException = HttpException & { retryAfterSeconds?: number };
+
+export function internalAuthError(status: number, code: InternalAuthCode, message: string): InternalAuthException {
+  return new HttpException({ code, message }, status) as InternalAuthException;
+}
+
+export const authError = {
+  unauthenticated: () => internalAuthError(401, "unauthenticated", "Silakan masuk"),
+  sessionExpired: () => internalAuthError(401, "session-expired", "Sesi berakhir — silakan masuk ulang"),
+  sessionRevoked: () => internalAuthError(401, "session-revoked", "Sesi tidak berlaku lagi"),
+  accountLocked: (retryAfterSeconds?: number) => {
+    const e = internalAuthError(403, "account-locked", "Akun terkunci sementara");
+    if (retryAfterSeconds && retryAfterSeconds > 0) e.retryAfterSeconds = Math.ceil(retryAfterSeconds);
+    return e;
+  },
+  accountDisabled: () => internalAuthError(403, "account-disabled", "Akun tidak aktif — hubungi admin"),
+  ssoAccount: () => internalAuthError(403, "sso-account", "Akun ini masuk lewat SSO"),
+  ssoAccountConflict: () =>
+    internalAuthError(403, "sso-account-conflict", "Akun tidak dapat dihubungkan dengan SSO — hubungi admin"),
+  roleReserved: () => internalAuthError(403, "role-reserved", "Akses ditolak — hubungi admin SIMRS"),
+  tenantMissing: () => internalAuthError(403, "tenant-missing", "Akun belum terhubung ke rumah sakit"),
+  insufficientPermissions: () => internalAuthError(403, "insufficient-permissions", "Anda tidak memiliki akses"),
+  csrfInvalid: () => internalAuthError(400, "csrf-invalid", "Permintaan tidak valid"),
+  csrfOrigin: () => internalAuthError(403, "csrf-origin", "Permintaan tidak valid")
+};

@@ -34,6 +34,10 @@ export const envSchema = z.object({
   // Opsional di schema agar boot/health tetap hijau; HILANG = fail-closed saat
   // terbitkan/verifikasi sesi (401/503 jujur, NOL fallback cookie mentah).
   SSO_SESSION_SECRET: emptyToUndefined(z.string().trim().min(1).optional()),
+  // [F1 internal auth] TTL sesi internal — NAMA + default numerik, BUKAN secret.
+  INTERNAL_SESSION_IDLE_TTL_S: z.coerce.number().int().positive().default(1800),
+  INTERNAL_SESSION_ABSOLUTE_TTL_S: z.coerce.number().int().positive().default(28800),
+  INTERNAL_SESSION_TOUCH_THROTTLE_S: z.coerce.number().int().positive().default(60),
   // Storage R2 PROD (bucket nathara-simrs; TANPA nilai asli di code/log)
   R2_ENDPOINT: z.string().trim().min(1),
   R2_ACCESS_KEY_ID: z.string().trim().min(1),

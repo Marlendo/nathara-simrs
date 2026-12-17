@@ -38,6 +38,11 @@ export type SsoUser = {
   role: string;
   scope: string;
   localUserId?: string;
+  /**
+   * [F1] Penanda principal kanonis. HANYA guard SSO yang men-set ini;
+   * PermissionsGuard short-circuit HANYA bila penanda ini ada (I1/R5/AT-05).
+   */
+  principalKind: "ADMIN_SSO";
 };
 
 type JwksCache = { keys: { kty: string; kid?: string }[]; fetchedAt: number };
@@ -214,7 +219,8 @@ export class SupabaseSsoGuard implements CanActivate {
       if (!token) throw new UnauthorizedException("Token SSO hilang");
       const { sub, email, name, hasRealName, role, scope } = await this.verifyAccessToken(token);
       const localUserId = await this.resolveLocalUserId(sub);
-      req.user = { sub, email, name, hasRealName, role, scope, localUserId };
+      // I1: penanda ADMIN_SSO HANYA diproduksi pintu SSO setelah verifikasi lengkap.
+      req.user = { sub, email, name, hasRealName, role, scope, localUserId, principalKind: "ADMIN_SSO" };
       return true;
     }
     const cookieRaw = req.cookies?.[SSO_COOKIE_NAME] ?? this.readSessionCookie(req);
@@ -227,7 +233,17 @@ export class SupabaseSsoGuard implements CanActivate {
     const session = verifySsoSessionCookie(cookieRaw, secrets, Number.isSafeInteger(skew) ? skew : 60);
     // SA-SIMRS-0018: cookie menyimpan `uid` = User.id lokal yang ditandatangani
     // saat exchange/login — sudah merupakan identitas lokal yang valid untuk FK.
-    req.user = { sub: session.sub, email: "", name: "", hasRealName: false, role: session.role, scope: session.scope, localUserId: session.uid };
+    // I1: cookie SSO tervalidasi (signature + exact admin/SIMRS via verify) → ADMIN_SSO.
+    req.user = {
+      sub: session.sub,
+      email: "",
+      name: "",
+      hasRealName: false,
+      role: session.role,
+      scope: session.scope,
+      localUserId: session.uid,
+      principalKind: "ADMIN_SSO"
+    };
     // M1 sliding H2: setiap request ber-cookie valid memperbarui iat/exp + Max-Age.
     // Tanda tangani SELALU dengan secret aktif — cookie lama (grace) otomatis
     // bermigrasi tanpa tendangan. Bearer tidak menyentuh cookie.
@@ -310,6 +326,7 @@ export class SupabaseSsoGuard implements CanActivate {
     // (prefix = sub = UUID yang bocor ke UI). Fallback last resort saja.
     const emailPrefix = email && !email.endsWith(SSO_SYNTHETIC_EMAIL_SUFFIX) ? (email.split("@")[0] ?? "") : "";
     const name: string = rawName || emailPrefix || SSO_NAME_FALLBACK;
-    return { sub, email, name, hasRealName, role: mapped.role, scope: mapped.scope };
+    // verifyToken hanya lolos setelah exact-match admin+SIMRS → principal ADMIN_SSO.
+    return { sub, email, name, hasRealName, role: mapped.role, scope: mapped.scope, principalKind: "ADMIN_SSO" };
   }
 }
