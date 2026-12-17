@@ -5,6 +5,7 @@
 import { Module } from "@nestjs/common";
 
 import { PrismaModule } from "../../shared/prisma/prisma.module";
+import { AdminModule } from "../admin/admin.module";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
 import { UsersModule } from "../users/users.module";
 
@@ -21,7 +22,7 @@ import { SsoExchangeService } from "./sso-exchange.service";
 import { SupabaseSsoGuard } from "./supabase-sso.guard";
 
 @Module({
-  imports: [UsersModule, AuditLogsModule, PrismaModule],
+  imports: [UsersModule, AuditLogsModule, PrismaModule, AdminModule],
   controllers: [AuthController, InternalAuthController],
   providers: [
     AuthService,

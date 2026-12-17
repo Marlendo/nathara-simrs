@@ -27,7 +27,10 @@ export type InternalAuthCode =
   | "too-many-attempts"
   // [F2] Kode aditif untuk pintu internal (bukan namespace SSO).
   | "invalid-current-password"
-  | "password-policy-violation";
+  | "password-policy-violation"
+  // [F4] Token aktivasi/reset sekali pakai.
+  | "token-invalid"
+  | "token-expired";
 
 export type InternalAuthException = HttpException & { retryAfterSeconds?: number };
 
@@ -65,5 +68,8 @@ export const authError = {
   invalidCurrentPassword: () =>
     internalAuthError(403, "invalid-current-password", "Password saat ini tidak valid"),
   passwordPolicyViolation: (reason: string) =>
-    internalAuthError(400, "password-policy-violation", `Kebijakan password tidak terpenuhi: ${reason}`)
+    internalAuthError(400, "password-policy-violation", `Kebijakan password tidak terpenuhi: ${reason}`),
+  // [F4] Pesan generik: tidak membedakan token tidak ada / sudah dipakai / salah akun.
+  tokenInvalid: () => internalAuthError(400, "token-invalid", "Tautan tidak valid atau sudah digunakan"),
+  tokenExpired: () => internalAuthError(400, "token-expired", "Tautan sudah kedaluwarsa — minta tautan baru")
 };

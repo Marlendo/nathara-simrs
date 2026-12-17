@@ -285,6 +285,36 @@ export type UserRoleRef = {
   name: string;
 };
 
+/** [F4] Opsi rumah sakit untuk undangan akun internal. */
+export type HospitalRef = {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+};
+
+/** [F4] Hasil invite/reset: token mentah tampil SEKALI, tidak disimpan FE. */
+export type AuthTokenOnce = {
+  token: string;
+  link: string;
+  expiresAt: string;
+};
+
+export type InviteUserResult = {
+  id: string;
+  email: string;
+  name: string;
+  hospitalId: string | null;
+  roles: string[];
+  activation: AuthTokenOnce;
+};
+
+export type ResetPasswordResult = {
+  userId: string;
+  revokedSessions: number;
+  reset: AuthTokenOnce;
+};
+
 export type User = {
   id: string;
   email: string;

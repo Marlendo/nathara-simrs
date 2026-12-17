@@ -13,7 +13,8 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
-    "db:seed": "node -e \"console.error('[seed] DILARANG \u2014 seed demo dimatikan (K11)');process.exit(1)\""
+    "db:seed": "node -e \"console.error('[seed] DILARANG \u2014 seed demo dimatikan (K11)');process.exit(1)\"",
+    "rbac:seed": "tsx ./prisma/rbac-seed.ts"
   },
   "prisma": {
     "schema": "./prisma/schema.prisma",

@@ -17,6 +17,7 @@ import { AccessControlModule } from "./common/auth/access-control.module";
 import { MacGuard } from "./common/auth/mac.guard";
 import { AuthThrottlerGuard } from "./common/http/auth-throttler.guard";
 import { validateEnv } from "./config/env.schema";
+import { AdminModule } from "./modules/admin/admin.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AppointmentsModule } from "./modules/appointments/appointments.module";
 import { AuditLoggingInterceptor } from "./modules/audit-logs/audit-logging.interceptor";
@@ -97,6 +98,8 @@ import { StorageModule } from "./shared/storage/storage.module";
     EncryptionModule,
     StorageModule,
     AuthModule,
+    // [F4] Admin akun/peran internal — pintu SSO + permission eksplisit.
+    AdminModule,
     CaptchaModule,
     UsersModule,
     RolesModule,

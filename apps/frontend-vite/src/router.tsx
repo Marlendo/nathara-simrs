@@ -24,6 +24,8 @@ import LoginPage from "@/routes/login";
 import CallbackPage from "@/routes/callback";
 import ForbiddenPage from "@/routes/forbidden";
 import MaintenancePage from "@/routes/maintenance";
+// [F4] Publik: aktivasi/reset password akun internal via token sekali pakai.
+import { ActivatePage, ResetPasswordPage } from "@/routes/account-token";
 
 import DashboardPage from "@/routes/dashboard";
 import AdminPage from "@/routes/admin";
@@ -181,6 +183,9 @@ const callbackRoute = createRoute({
 });
 const forbiddenRoute = createRoute({ getParentRoute: () => rootRoute, path: "403", component: ForbiddenPage });
 const maintenanceRoute = createRoute({ getParentRoute: () => rootRoute, path: "maintenance", component: MaintenancePage });
+// Token dibaca komponen dari query string; TIDAK ada guard sesi (endpoint publik F4).
+const activateRoute = createRoute({ getParentRoute: () => rootRoute, path: "activate", component: ActivatePage });
+const resetPasswordRoute = createRoute({ getParentRoute: () => rootRoute, path: "reset-password", component: ResetPasswordPage });
 
 // ---- NON-AKTIF permanen (fail-closed) ----
 const signupRoute = createRoute({ getParentRoute: () => rootRoute, path: "signup", beforeLoad: disabledBeforeLoad });
@@ -298,6 +303,8 @@ const routeTree = rootRoute.addChildren([
   callbackRoute,
   forbiddenRoute,
   maintenanceRoute,
+  activateRoute,
+  resetPasswordRoute,
   signupRoute,
   patientLoginRoute,
   portalRoute,

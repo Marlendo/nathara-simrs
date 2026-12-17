@@ -18,6 +18,8 @@ import type {
   DailyOrderSummary,
   Doctor,
   FileObject,
+  HospitalRef,
+  InviteUserResult,
   LaboratoryOrder,
   Medicine,
   Paginated,
@@ -26,6 +28,7 @@ import type {
   QueueEntry,
   QueueStatus,
   RadiologyOrder,
+  ResetPasswordResult,
   Role,
   User,
   Visit
@@ -407,6 +410,56 @@ export async function setRolePermissions(roleId: string, permissionKeys: string[
 export async function listPermissions() {
   const response = await api.get<ApiEnvelope<Permission[]>>("/permissions");
   return unwrap<Permission[]>(response.data);
+}
+
+// ─────────────────────────── [F4] admin users & roles ───────────────────────────
+
+/** Daftar RS untuk select undangan; admin SSO tidak perlu punya hospitalId sendiri. */
+export async function listHospitals(): Promise<HospitalRef[]> {
+  const response = await api.get<ApiEnvelope<HospitalRef[]>>("/hospitals");
+  return unwrap<HospitalRef[]>(response.data);
+}
+
+/** Undang staf internal: TANPA password default; token aktivasi dikembalikan sekali. */
+export async function inviteUser(input: {
+  email: string;
+  name: string;
+  roleKeys: string[];
+  hospitalId?: string;
+}): Promise<InviteUserResult> {
+  const response = await api.post<ApiEnvelope<InviteUserResult>>("/admin/users/invite", input);
+  return unwrap<InviteUserResult>(response.data);
+}
+
+/** Reset password: token sekali pakai + semua sesi user dicabut BE. */
+export async function resetUserPassword(userId: string): Promise<ResetPasswordResult> {
+  const response = await api.post<ApiEnvelope<ResetPasswordResult>>(`/admin/users/${userId}/reset-password`);
+  return unwrap<ResetPasswordResult>(response.data);
+}
+
+export async function listAdminRoles(): Promise<Role[]> {
+  const response = await api.get<ApiEnvelope<Role[]>>("/admin/roles");
+  return unwrap<Role[]>(response.data);
+}
+
+export async function createAdminRole(input: {
+  key: string;
+  name: string;
+  description?: string;
+}): Promise<Role> {
+  const response = await api.post<ApiEnvelope<Role>>("/admin/roles", input);
+  return unwrap<Role>(response.data);
+}
+
+export async function setAdminRolePermissions(roleId: string, permissionKeys: string[]): Promise<Role> {
+  const response = await api.put<ApiEnvelope<Role>>(`/admin/roles/${roleId}/permissions`, { permissionKeys });
+  return unwrap<Role>(response.data);
+}
+
+/** Publik: pakai token aktivasi/reset untuk menetapkan password internal. */
+export async function activateInternalAccount(token: string, newPassword: string): Promise<{ message: string }> {
+  const response = await api.post<ApiEnvelope<{ message: string }>>("/auth/internal/activate", { token, newPassword });
+  return unwrap<{ message: string }>(response.data);
 }
 
 export async function listFiles(params?: { page?: number; limit?: number; q?: string }) {

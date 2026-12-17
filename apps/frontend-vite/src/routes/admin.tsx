@@ -1,15 +1,16 @@
 /**
- * @file page.tsx
- * @path apps/frontend/src/app/(app)/admin/page.tsx
- * @description Pengguna & peran — design system Nathara SIMRS (FASE 6).
- * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
- *
- * Schema, role key, dan payload API TIDAK diubah. Autentikasi tetap SSO.
+ * @file admin.tsx
+ * @path apps/frontend-vite/src/routes/admin.tsx
+ * @description [F4] Pengguna & Peran — admin SSO mengundang staf internal
+ *   (hospital select + role multi-select), melihat tautan aktivasi SEKALI,
+ *   mereset password, dan mengelola master peran + matriks permission.
+ *   TIDAK ada password default, TIDAK ada user demo, TIDAK ada token di JS storage.
+ * @see plan/sa_simrs_0020_f1_contract.md §5, §6.1, §7
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -23,98 +24,172 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  createRole,
-  createUser,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
+import {
+  createAdminRole,
   getApiErrorMessage,
+  inviteUser,
+  listAdminRoles,
+  listHospitals,
   listPermissions,
-  listRoles,
   listUsers,
-  setRolePermissions
+  resetUserPassword,
+  setAdminRolePermissions
 } from "@/lib/simrs-api";
-import type { Role, User } from "@/lib/types";
+import type {
+  InviteUserResult,
+  Permission,
+  ResetPasswordResult,
+  Role,
+  User
+} from "@/lib/types";
 
-const createUserSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(2),
-  roleKeys: z.string().optional()
+/** Reserved milik principal SSO — tidak bisa dibuat/dihapus lewat UI. */
+const RESERVED_ROLE_KEYS = new Set(["SYSTEM_ADMIN", "ADMIN"]);
+
+const inviteSchema = z.object({
+  email: z.string().email("Email tidak valid"),
+  name: z.string().min(2, "Nama minimal 2 karakter"),
+  hospitalId: z.string().optional()
 });
 
 const createRoleSchema = z.object({
-  key: z.string().min(2),
-  name: z.string().min(2),
+  key: z.string().min(2, "Kunci minimal 2 karakter"),
+  name: z.string().min(2, "Nama minimal 2 karakter"),
   description: z.string().optional()
 });
 
-const setPermissionSchema = z.object({
-  roleId: z.string().min(1),
-  permissionKeys: z.string().min(1)
-});
-
-type CreateUserFormValues = z.infer<typeof createUserSchema>;
+type InviteFormValues = z.infer<typeof inviteSchema>;
 type CreateRoleFormValues = z.infer<typeof createRoleSchema>;
-type SetPermissionFormValues = z.infer<typeof setPermissionSchema>;
 
-function splitCsv(value: string) {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
+function permissionsOf(role: Role | undefined): string[] {
+  return (role?.permissions ?? []).map((grant) => grant.permission.key).sort();
+}
+
+function ToggleList({
+  items,
+  selected,
+  onToggle,
+  emptyLabel
+}: {
+  items: Array<{ key: string; label: string }>;
+  selected: string[];
+  onToggle: (key: string) => void;
+  emptyLabel: string;
+}) {
+  if (items.length === 0) return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
+  return (
+    <div className="flex max-h-52 flex-wrap gap-2 overflow-y-auto rounded-md border p-3">
+      {items.map((item) => (
+        <label key={item.key} className="flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4"
+            checked={selected.includes(item.key)}
+            onChange={() => onToggle(item.key)}
+          />
+          <span>{item.label}</span>
+        </label>
+      ))}
+    </div>
+  );
 }
 
 export default function AdminPage() {
   const qc = useQueryClient();
 
   const users = useQuery({ queryKey: ["admin", "users"], queryFn: listUsers });
-  const roles = useQuery({ queryKey: ["admin", "roles"], queryFn: listRoles });
+  const roles = useQuery({ queryKey: ["admin", "roles"], queryFn: listAdminRoles });
   const permissions = useQuery({ queryKey: ["admin", "permissions"], queryFn: listPermissions });
+  const hospitals = useQuery({ queryKey: ["admin", "hospitals"], queryFn: listHospitals });
 
-  const userForm = useForm<CreateUserFormValues>({
-    resolver: zodResolver(createUserSchema),
-    defaultValues: { email: "", name: "", roleKeys: "staff" }
+  const [inviteRoles, setInviteRoles] = useState<string[]>([]);
+  const [newRolePermissions, setNewRolePermissions] = useState<string[]>([]);
+  const [selectedRoleId, setSelectedRoleId] = useState("");
+  const [assignedPermissions, setAssignedPermissions] = useState<string[]>([]);
+  const [inviteResult, setInviteResult] = useState<InviteUserResult | null>(null);
+  const [resetResult, setResetResult] = useState<ResetPasswordResult | null>(null);
+
+  const inviteForm = useForm<InviteFormValues>({
+    resolver: zodResolver(inviteSchema),
+    defaultValues: { email: "", name: "", hospitalId: "" }
   });
-
   const roleForm = useForm<CreateRoleFormValues>({
     resolver: zodResolver(createRoleSchema),
     defaultValues: { key: "", name: "", description: "" }
   });
 
-  const rolePermForm = useForm<SetPermissionFormValues>({
-    resolver: zodResolver(setPermissionSchema),
-    defaultValues: { roleId: "", permissionKeys: "patients.read,patients.write" }
-  });
+  const roleOptions = useMemo(
+    () => (roles.data ?? []).filter((role) => !RESERVED_ROLE_KEYS.has(role.key.toUpperCase())),
+    [roles.data]
+  );
+  const activeRoleId = selectedRoleId || roleOptions[0]?.id || "";
 
-  const createUserMutation = useMutation({
-    mutationFn: (values: CreateUserFormValues) =>
-      createUser({
+  useEffect(() => {
+    const role = (roles.data ?? []).find((item) => item.id === activeRoleId);
+    setAssignedPermissions(permissionsOf(role));
+  }, [activeRoleId, roles.data]);
+
+  const toggle = (list: string[], value: string) =>
+    list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+
+  const refreshUsers = async () => {
+    await qc.invalidateQueries({ queryKey: ["admin", "users"] });
+  };
+
+  const inviteMutation = useMutation({
+    mutationFn: (values: InviteFormValues) =>
+      inviteUser({
         email: values.email,
         name: values.name,
-        roleKeys: values.roleKeys ? splitCsv(values.roleKeys) : undefined
+        roleKeys: inviteRoles,
+        ...(values.hospitalId ? { hospitalId: values.hospitalId } : {})
       }),
-    onSuccess: async () => {
-      toast.success("Pengguna berhasil ditambahkan");
-      userForm.reset({ email: "", name: "", roleKeys: "staff" });
-      await qc.invalidateQueries({ queryKey: ["admin", "users"] });
+    onSuccess: async (result) => {
+      setInviteResult(result);
+      setInviteRoles([]);
+      inviteForm.reset({ email: "", name: "", hospitalId: "" });
+      toast.success("Undangan dibuat — salin tautan aktivasi sekarang");
+      await refreshUsers();
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
-  const createRoleMutation = useMutation({
-    mutationFn: createRole,
+  const resetMutation = useMutation({
+    mutationFn: (userId: string) => resetUserPassword(userId),
+    onSuccess: async (result) => {
+      setResetResult(result);
+      toast.success(`Password direset — ${result.revokedSessions} sesi dicabut`);
+      await refreshUsers();
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error))
+  });
+
+  const roleMutation = useMutation({
+    mutationFn: async (values: CreateRoleFormValues) => {
+      const created = await createAdminRole(values);
+      if (newRolePermissions.length) await setAdminRolePermissions(created.id, newRolePermissions);
+      return created;
+    },
     onSuccess: async () => {
-      toast.success("Peran berhasil ditambahkan");
+      setNewRolePermissions([]);
       roleForm.reset({ key: "", name: "", description: "" });
+      toast.success("Peran dan izinnya disimpan");
       await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
-  const setRolePermMutation = useMutation({
-    mutationFn: (values: SetPermissionFormValues) =>
-      setRolePermissions(values.roleId, splitCsv(values.permissionKeys)),
+  const assignMutation = useMutation({
+    mutationFn: () => setAdminRolePermissions(activeRoleId, assignedPermissions),
     onSuccess: async () => {
-      toast.success("Izin peran berhasil diperbarui");
+      toast.success("Izin peran diperbarui (default deny untuk yang tidak dicentang)");
       await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -131,14 +206,39 @@ export default function AdminPage() {
         cell: (row) => (
           <div className="flex flex-wrap gap-1">
             {row.roles.map((role) => (
-              <Badge key={role.key} variant="outline">{role.key}</Badge>
+              <Badge key={role.key} variant="outline">
+                {role.key}
+              </Badge>
             ))}
           </div>
         )
       },
-      { id: "status", header: "Status", sortable: true, value: (row) => row.status, cell: (row) => <StatusBadge status={row.status} /> }
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        value: (row) => row.status,
+        cell: (row) => <StatusBadge status={row.status} />
+      },
+      {
+        id: "actions",
+        header: "Aksi",
+        cell: (row) => (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={resetMutation.isPending}
+            onClick={() => {
+              setInviteResult(null);
+              resetMutation.mutate(row.id);
+            }}
+          >
+            Reset password
+          </Button>
+        )
+      }
     ],
-    []
+    [resetMutation]
   );
 
   const roleColumns = useMemo<DataTableColumn<Role>[]>(
@@ -156,14 +256,52 @@ export default function AdminPage() {
     []
   );
 
-  const adminError =
-    users.isError || roles.isError || permissions.isError
-      ? [users, roles, permissions].find((query) => query.isError)
-      : undefined;
+  const permissionItems = (permissions.data ?? []).map((permission: Permission) => ({
+    key: permission.key,
+    label: permission.key
+  }));
+  const roleItems = roleOptions.map((role) => ({ key: role.key, label: `${role.name} (${role.key})` }));
+  const hospitalItems = hospitals.data ?? [];
+  const adminError = [users, roles, permissions, hospitals].find((query) => query.isError);
 
   return (
     <PageContainer>
-      <PageHeader title="Pengguna & Peran" description="Kelola akun, peran, dan izin akses SIMRS." />
+      <PageHeader
+        title="Pengguna & Peran"
+        description="Undang staf internal, kelola peran dan izin akses Nathara SIMRS."
+      />
+
+      {inviteResult ? (
+        <Card className="mb-4 border-primary">
+          <CardHeader>
+            <CardTitle className="text-base">Tautan aktivasi — tampil sekali</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Salin tautan di bawah sekarang. Tautan tidak akan ditampilkan lagi dan kedaluwarsa dalam 24 jam.
+            </p>
+            <code className="block break-all rounded-md bg-muted p-3 text-xs">{inviteResult.activation.link}</code>
+            <p className="text-xs text-muted-foreground">
+              Akun: {inviteResult.email} · RS: {inviteResult.hospitalId ?? "default"} · peran:{" "}
+              {inviteResult.roles.join(", ") || "(tanpa peran)"}
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {resetResult ? (
+        <Card className="mb-4 border-primary">
+          <CardHeader>
+            <CardTitle className="text-base">Tautan reset password — tampil sekali</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Semua sesi lama telah dicabut. Tautan hanya tampil sekali dan berlaku 24 jam.
+            </p>
+            <code className="block break-all rounded-md bg-muted p-3 text-xs">{resetResult.reset.link}</code>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -171,23 +309,50 @@ export default function AdminPage() {
             <CardTitle className="text-base">Tambah pengguna</CardTitle>
           </CardHeader>
           <CardContent>
-            <Form {...userForm}>
-              <form onSubmit={userForm.handleSubmit((values) => createUserMutation.mutate(values))}>
+            <Form {...inviteForm}>
+              <form onSubmit={inviteForm.handleSubmit((values) => inviteMutation.mutate(values))}>
                 <FormSection title="Data akun" columns={1}>
-                  <FormField control={userForm.control} name="email" label="Email" required>
+                  <FormField control={inviteForm.control} name="email" label="Email" required>
                     {(field) => <Input {...field} type="email" />}
                   </FormField>
-                  <FormField control={userForm.control} name="name" label="Nama" required>
+                  <FormField control={inviteForm.control} name="name" label="Nama" required>
                     {(field) => <Input {...field} />}
                   </FormField>
-                  <FormField control={userForm.control} name="roleKeys" label="Kunci peran (dipisah koma)">
-                    {(field) => <Input {...field} value={field.value ?? ""} placeholder="staff, nurse" />}
+                  <FormField
+                    control={inviteForm.control}
+                    name="hospitalId"
+                    label="Rumah sakit"
+                    description="Kosongkan untuk memakai rumah sakit aktif pertama"
+                  >
+                    {(field) => (
+                      <Select value={field.value || undefined} onValueChange={field.onChange}>
+                        <SelectTrigger id="invite-hospital">
+                          <SelectValue placeholder="RS aktif pertama (default)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {hospitalItems.map((hospital) => (
+                            <SelectItem key={hospital.id} value={hospital.id}>
+                              {hospital.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
                   </FormField>
                 </FormSection>
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm font-medium">Peran (pilih satu atau lebih)</p>
+                  <ToggleList
+                    items={roleItems}
+                    selected={inviteRoles}
+                    onToggle={(key) => setInviteRoles((current) => toggle(current, key))}
+                    emptyLabel="Belum ada peran yang bisa dipilih."
+                  />
+                </div>
                 <div className="mt-6">
                   <FormActions>
-                    <Button disabled={createUserMutation.isPending} type="submit">
-                      {createUserMutation.isPending ? "Menyimpan…" : "Tambah pengguna"}
+                    <Button disabled={inviteMutation.isPending} type="submit">
+                      {inviteMutation.isPending ? "Mengirim…" : "Tambah pengguna"}
                     </Button>
                   </FormActions>
                 </div>
@@ -202,22 +367,31 @@ export default function AdminPage() {
           </CardHeader>
           <CardContent>
             <Form {...roleForm}>
-              <form onSubmit={roleForm.handleSubmit((values) => createRoleMutation.mutate(values))}>
+              <form onSubmit={roleForm.handleSubmit((values) => roleMutation.mutate(values))}>
                 <FormSection title="Data peran" columns={1}>
                   <FormField control={roleForm.control} name="key" label="Kunci peran" required>
-                    {(field) => <Input {...field} placeholder="nurse" />}
+                    {(field) => <Input {...field} placeholder="DOCTOR" />}
                   </FormField>
                   <FormField control={roleForm.control} name="name" label="Nama peran" required>
-                    {(field) => <Input {...field} placeholder="Perawat" />}
+                    {(field) => <Input {...field} placeholder="Dokter" />}
                   </FormField>
                   <FormField control={roleForm.control} name="description" label="Deskripsi">
                     {(field) => <Input {...field} value={field.value ?? ""} />}
                   </FormField>
                 </FormSection>
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm font-medium">Izin awal (tidak dicentang = default deny)</p>
+                  <ToggleList
+                    items={permissionItems}
+                    selected={newRolePermissions}
+                    onToggle={(key) => setNewRolePermissions((current) => toggle(current, key))}
+                    emptyLabel="Belum ada katalog izin."
+                  />
+                </div>
                 <div className="mt-6">
                   <FormActions>
-                    <Button disabled={createRoleMutation.isPending} type="submit">
-                      {createRoleMutation.isPending ? "Menyimpan…" : "Tambah peran"}
+                    <Button disabled={roleMutation.isPending} type="submit">
+                      {roleMutation.isPending ? "Menyimpan…" : "Tambah peran"}
                     </Button>
                   </FormActions>
                 </div>
@@ -227,43 +401,40 @@ export default function AdminPage() {
         </Card>
       </div>
 
-      <Card>
+      <Card className="mt-4">
         <CardHeader>
-          <CardTitle className="text-base">Berikan izin peran</CardTitle>
+          <CardTitle className="text-base">Ubah izin peran</CardTitle>
         </CardHeader>
-        <CardContent>
-          <Form {...rolePermForm}>
-            <form onSubmit={rolePermForm.handleSubmit((values) => setRolePermMutation.mutate(values))}>
-              <FormSection title="Izin akses" columns={3}>
-                <FormField control={rolePermForm.control} name="roleId" label="Peran" required>
-                  {(field) => (
-                    <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <SelectTrigger id="roleId">
-                        <SelectValue placeholder="Pilih peran" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(roles.data ?? []).map((role) => (
-                          <SelectItem key={role.id} value={role.id}>{role.key}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </FormField>
-                <FormField control={rolePermForm.control} name="permissionKeys" label="Kunci izin (dipisah koma)" required>
-                  {(field) => <Input id="permissionKeys" {...field} />}
-                </FormField>
-                <div className="flex items-end">
-                  <Button disabled={setRolePermMutation.isPending} type="submit">
-                    {setRolePermMutation.isPending ? "Menyimpan…" : "Terapkan"}
-                  </Button>
-                </div>
-              </FormSection>
-            </form>
-          </Form>
+        <CardContent className="space-y-4">
+          <Select value={activeRoleId || undefined} onValueChange={setSelectedRoleId}>
+            <SelectTrigger id="assign-role">
+              <SelectValue placeholder="Pilih peran" />
+            </SelectTrigger>
+            <SelectContent>
+              {roleOptions.map((role) => (
+                <SelectItem key={role.id} value={role.id}>
+                  {role.key}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <ToggleList
+            items={permissionItems}
+            selected={assignedPermissions}
+            onToggle={(key) => setAssignedPermissions((current) => toggle(current, key))}
+            emptyLabel="Belum ada katalog izin."
+          />
+          <Button
+            disabled={assignMutation.isPending || !activeRoleId}
+            onClick={() => assignMutation.mutate()}
+            type="button"
+          >
+            {assignMutation.isPending ? "Menyimpan…" : "Terapkan izin"}
+          </Button>
         </CardContent>
       </Card>
 
-      {users.isLoading || roles.isLoading || permissions.isLoading ? (
+      {users.isLoading || roles.isLoading || permissions.isLoading || hospitals.isLoading ? (
         <LoadingState label="Memuat data administrasi…" />
       ) : null}
       {adminError ? (
@@ -273,12 +444,13 @@ export default function AdminPage() {
             void users.refetch();
             void roles.refetch();
             void permissions.refetch();
+            void hospitals.refetch();
           }}
         />
       ) : null}
 
       {users.data && roles.data && permissions.data ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Pengguna</CardTitle>
@@ -306,19 +478,6 @@ export default function AdminPage() {
                 getRowId={(row) => row.id}
                 searchPlaceholder="Cari peran…"
               />
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle className="text-base">Katalog izin</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {(permissions.data ?? []).map((permission) => (
-                  <Badge key={permission.id} variant="outline">{permission.key}</Badge>
-                ))}
-              </div>
             </CardContent>
           </Card>
         </div>

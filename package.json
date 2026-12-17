@@ -20,6 +20,7 @@
     "db:migrate": "bun --filter @simrs/db db:migrate",
     "db:migrate:dev": "bun --filter @simrs/db db:migrate:dev",
     "db:seed": "node -e \"console.error('[seed] DILARANG');process.exit(1)\"",
+    "rbac:seed": "bun --filter @simrs/db rbac:seed",
     "db:setup": "bash scripts/db-setup.sh",
     "db:reset": "bash scripts/db-reset.sh",
     "setup": "bash scripts/setup-local.sh",

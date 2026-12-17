@@ -134,15 +134,20 @@ export class UsersService {
 
   async create(actorId: string | undefined, input: CreateUserDto, actor?: JwtPayload) {
     // [migrasi SSO] password lokal DIHAPUS dari DTO — identitas via SSO supabase_sub.
-    let hospitalId = input.hospitalId;
+    let hospitalId: string | null | undefined = input.hospitalId;
     let departmentId = input.departmentId;
     let roleKeys = input.roleKeys;
 
     if (actor && !this.isSystemAdmin(actor)) {
-      if (!actor.hospitalId) {
-        throw new ForbiddenException("Akun admin rumah sakit belum terhubung ke rumah sakit");
+      // [F4] Admin SSO kanonis = SYSTEM_ADMIN, TIDAK bergantung pada `actor.hospitalId`.
+      // Fallback: tenant dari actor bila ada, atau hospital AKTIF pertama.
+      if (!hospitalId) {
+        const firstActive = await this.prisma.hospital.findFirst({
+          where: { status: "ACTIVE" },
+          orderBy: { createdAt: "asc" }
+        });
+        hospitalId = actor.hospitalId ?? firstActive?.id ?? null;
       }
-      hospitalId = actor.hospitalId;
       roleKeys = filterHospitalAssignableRoles(roleKeys ?? []);
       if (roleKeys.length === 0) {
         throw new ForbiddenException("Pilih minimal satu role staff yang valid");
