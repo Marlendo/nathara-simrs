@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- sec_simrs_0035: token reset/aktivasi di query TIDAK boleh ikut sebagai Referer
+         saat SPA POST same-origin ke backend (dicegah masuk SystemLogs). PKCE tidak
+         bergantung pada Referer, jadi aman untuk callback SSO. -->
+    <meta name="referrer" content="no-referrer" />
     <meta name="description" content="Sistem Informasi Manajemen Rumah Sakit" />
     <meta name="theme-color" content="#0f766e" />
     <title>Nathara SIMRS</title>

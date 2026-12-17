@@ -46,7 +46,11 @@ export async function createNestApp() {
     credentials: corsCredentials
   });
 
-  app.use(helmet());
+  // sec_simrs_0035: defense-in-depth — sekalian kirim response header
+  // `Referrer-Policy: no-referrer`. Meta tag di FE index.html sudah menutup
+  // jalur Referer dari halaman /activate?token= & /reset-password?token=.
+  // PKCE tidak memakai Referer (verifier dikirim di body), jadi callback SSO aman.
+  app.use(helmet({ referrerPolicy: { policy: "no-referrer" } }));
   app.use(compression());
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: "1" });

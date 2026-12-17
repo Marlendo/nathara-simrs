@@ -27,6 +27,34 @@ type RequestWithUser = Request & {
   };
 };
 
+/**
+ * Kunci field sensitif yang TIDAK boleh masuk AuditLog.metadata.body.
+ * Dinormalisasi (huruf kecil, tanpa pemisah) agar `newPassword`,
+ * `new_password`, `NEW-PASSWORD`, dsb. semua ter-redact.
+ *
+ * [migrasi SSO] code/verifier sekali pakai = kredensial sementara: JANGAN masuk log/audit.
+ * sec_simrs_0035: perluasan untuk password reset/aktivasi (newPassword dsb.).
+ */
+const REDACTED = "***REDACTED***";
+const SENSITIVE_FIELD_KEYS = new Set([
+  "password",
+  "newpassword",
+  "currentpassword",
+  "confirmpassword",
+  "token",
+  "activationtoken",
+  "accesstoken",
+  "refreshtoken",
+  "authtoken",
+  "secret",
+  "clientsecret",
+  "apikey",
+  "code",
+  "authcode",
+  "codeverifier",
+  "verifier",
+]);
+
 @Injectable()
 export class AuditLoggingInterceptor implements NestInterceptor {
   constructor(private readonly auditService: AuditService) {}
@@ -320,20 +348,38 @@ export class AuditLoggingInterceptor implements NestInterceptor {
       : undefined;
   }
 
+  /**
+   * Redaksi mendalam (deep, case-insensitive, termasuk object bersarang &
+   * array) sebelum body ditulis ke AuditLog.metadata.body.
+   * sec_simrs_0035: `newPassword` dkk. harus ter-redact — password baru
+   * kredensial aktif TIDAK boleh tersimpan plaintext di tabel audit.
+   */
   private sanitizeBody(body: any): any {
     if (!body) return undefined;
-    const sanitized = { ...body };
-    // [migrasi SSO] code/verifier sekali pakai = kredensial sementara: JANGAN masuk log/audit.
-    const sensitiveFields = [
-      'password', 'token', 'secret', 'apiKey',
-      'code', 'auth_code', 'codeVerifier', 'code_verifier',
-      'access_token', 'refresh_token', 'apikey'
-    ];
-    sensitiveFields.forEach((field) => {
-      if (field in sanitized) {
-        sanitized[field] = '***REDACTED***';
-      }
-    });
+    return this.redactSensitive(body, new WeakSet<object>());
+  }
+
+  private redactSensitive(value: any, seen: WeakSet<object>): any {
+    if (value === null || value === undefined) return value;
+    if (typeof value !== "object") return value;
+    if (seen.has(value)) return "[Circular]";
+    seen.add(value);
+
+    if (Array.isArray(value)) {
+      return value.map((item) => this.redactSensitive(item, seen));
+    }
+
+    const sanitized: Record<string, any> = {};
+    for (const [key, nested] of Object.entries(value)) {
+      sanitized[key] = this.isSensitiveField(key)
+        ? REDACTED
+        : this.redactSensitive(nested, seen);
+    }
     return sanitized;
+  }
+
+  private isSensitiveField(key: string): boolean {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return SENSITIVE_FIELD_KEYS.has(normalized);
   }
 }
