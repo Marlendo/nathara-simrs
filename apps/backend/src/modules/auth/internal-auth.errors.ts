@@ -30,7 +30,14 @@ export type InternalAuthCode =
   | "password-policy-violation"
   // [F4] Token aktivasi/reset sekali pakai.
   | "token-invalid"
-  | "token-expired";
+  | "token-expired"
+  // [SA-SIMRS-0024] Pembatasan undangan SYSTEM_ADMIN + toggle peran RS.
+  | "hospital-required"
+  | "role-required"
+  | "role-not-assignable"
+  | "role-not-found"
+  | "role-pinned"
+  | "role-in-use";
 
 export type InternalAuthException = HttpException & { retryAfterSeconds?: number };
 
@@ -71,5 +78,14 @@ export const authError = {
     internalAuthError(400, "password-policy-violation", `Kebijakan password tidak terpenuhi: ${reason}`),
   // [F4] Pesan generik: tidak membedakan token tidak ada / sudah dipakai / salah akun.
   tokenInvalid: () => internalAuthError(400, "token-invalid", "Tautan tidak valid atau sudah digunakan"),
-  tokenExpired: () => internalAuthError(400, "token-expired", "Tautan sudah kedaluwarsa — minta tautan baru")
+  tokenExpired: () => internalAuthError(400, "token-expired", "Tautan sudah kedaluwarsa — minta tautan baru"),
+  // [SA-SIMRS-0024] Error stabil — TIDAK ada silent default ke RS pertama.
+  hospitalRequired: () => internalAuthError(400, "hospital-required", "Rumah sakit wajib dipilih"),
+  roleRequired: () => internalAuthError(400, "role-required", "Peran wajib dipilih"),
+  roleNotAssignable: () =>
+    internalAuthError(403, "role-not-assignable", "Hanya peran Admin Rumah Sakit yang dapat ditetapkan"),
+  roleNotFound: () => internalAuthError(404, "role-not-found", "Peran tidak tersedia di rumah sakit ini"),
+  rolePinned: () => internalAuthError(400, "role-pinned", "Peran Admin Rumah Sakit tidak dapat dinonaktifkan"),
+  roleInUse: (count: number) =>
+    internalAuthError(409, "role-in-use", `Peran masih digunakan oleh ${count} akun di rumah sakit ini`)
 };

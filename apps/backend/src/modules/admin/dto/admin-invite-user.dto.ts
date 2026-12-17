@@ -21,7 +21,7 @@ export class AdminInviteUserDto {
   @IsString({ each: true })
   roleKeys?: string[];
 
-  /** Opsional — kosong → hospital AKTIF pertama (admin SSO TIDAK dipaksa punya hospitalId). */
+  /** [SA-SIMRS-0024] WAJIB untuk undangan HOSPITAL_ADMIN — service menolak bila kosong (tanpa silent default). */
   @IsOptional()
   @IsString()
   hospitalId?: string;

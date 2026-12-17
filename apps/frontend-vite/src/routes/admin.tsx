@@ -1,35 +1,29 @@
 /**
  * @file admin.tsx
  * @path apps/frontend-vite/src/routes/admin.tsx
- * @description [F4] Pengguna & Peran — admin SSO mengundang staf internal
- *   (hospital select + role multi-select), melihat tautan aktivasi SEKALI,
- *   mereset password, dan mengelola master peran + matriks permission.
- *   TIDAK ada password default, TIDAK ada user demo, TIDAK ada token di JS storage.
- * @see plan/sa_simrs_0020_f1_contract.md §5, §6.1, §7
+ * @description [F4 + SA-SIMRS-0024] Pengguna & Peran — admin SSO mengundang
+ *   HANYA `HOSPITAL_ADMIN` dengan RS WAJIB, melihat tautan aktivasi SEKALI di
+ *   dalam modal, mereset password, dan mengelola katalog peran + matriks izin
+ *   GLOBAL (tetap SYSTEM_ADMIN). Semua kartu aksi → ActionDialog/useActionModal
+ *   (idle/loading/success/error). TANPA password default, user demo, storage,
+ *   history, atau console untuk tautan sekali-tampil.
+ * @see plan/sa_simrs_0024_hospital_admin_defaults.md §4, §FE
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { PageContainer, PageHeader } from "@/components/shared";
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
-import { ErrorState, LoadingState, StatusBadge, toast } from "@/components/shared/feedback";
-import { FormActions, FormField, FormSection } from "@/components/shared/form";
+import { ActionDialog, ErrorState, LoadingState, StatusBadge, toast } from "@/components/shared/feedback";
+import { FormField, FormSection } from "@/components/shared/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
+import { useActionModal } from "@/hooks/use-action-modal";
 import {
   createAdminRole,
   fetchMe,
@@ -53,13 +48,7 @@ import {
   setAdminRolePermissions,
   updateUser
 } from "@/lib/simrs-api";
-import type {
-  InviteUserResult,
-  Permission,
-  ResetPasswordResult,
-  Role,
-  User
-} from "@/lib/types";
+import type { Permission, Role, User } from "@/lib/types";
 
 type EditingUser = {
   id: string;
@@ -69,13 +58,17 @@ type EditingUser = {
   hospitalId: string;
 };
 
+type ResetTarget = { id: string; name: string; email: string };
+
 /** Reserved milik principal SSO — tidak bisa dibuat/dihapus lewat UI. */
 const RESERVED_ROLE_KEYS = new Set(["SYSTEM_ADMIN", "ADMIN"]);
+/** [SA-SIMRS-0024] SATU-SATUNYA peran yang bisa dibuat admin SSO. */
+const SSO_INVITE_ROLE_KEY = "HOSPITAL_ADMIN";
 
 const inviteSchema = z.object({
   email: z.string().email("Email tidak valid"),
   name: z.string().min(2, "Nama minimal 2 karakter"),
-  hospitalId: z.string().optional()
+  hospitalId: z.string().min(1, "Rumah sakit wajib dipilih")
 });
 
 const createRoleSchema = z.object({
@@ -86,10 +79,6 @@ const createRoleSchema = z.object({
 
 type InviteFormValues = z.infer<typeof inviteSchema>;
 type CreateRoleFormValues = z.infer<typeof createRoleSchema>;
-
-function permissionsOf(role: Role | undefined): string[] {
-  return (role?.permissions ?? []).map((grant) => grant.permission.key).sort();
-}
 
 function ToggleList({
   items,
@@ -106,12 +95,12 @@ function ToggleList({
   return (
     <div className="flex max-h-52 flex-wrap gap-2 overflow-y-auto rounded-md border p-3">
       {items.map((item) => (
-        <label key={item.key} className="flex cursor-pointer items-center gap-2 text-sm">
+        <label className="flex cursor-pointer items-center gap-2 text-sm" key={item.key}>
           <input
-            type="checkbox"
-            className="size-4"
             checked={selected.includes(item.key)}
+            className="size-4"
             onChange={() => onToggle(item.key)}
+            type="checkbox"
           />
           <span>{item.label}</span>
         </label>
@@ -131,13 +120,12 @@ export default function AdminPage() {
   /** [Batch 2 / K7] Select RS di halaman edit HANYA untuk principal ADMIN_SSO. */
   const isSsoAdmin = me.data?.ssoPrincipal === "ADMIN_SSO";
 
-  const [inviteRoles, setInviteRoles] = useState<string[]>([]);
   const [newRolePermissions, setNewRolePermissions] = useState<string[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState("");
   const [assignedPermissions, setAssignedPermissions] = useState<string[]>([]);
-  const [inviteResult, setInviteResult] = useState<InviteUserResult | null>(null);
-  const [resetResult, setResetResult] = useState<ResetPasswordResult | null>(null);
   const [editingUser, setEditingUser] = useState<EditingUser | null>(null);
+  const [resetTarget, setResetTarget] = useState<ResetTarget | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const inviteForm = useForm<InviteFormValues>({
     resolver: zodResolver(inviteSchema),
@@ -153,86 +141,94 @@ export default function AdminPage() {
     [roles.data]
   );
   const activeRoleId = selectedRoleId || roleOptions[0]?.id || "";
-
-  useEffect(() => {
-    const role = (roles.data ?? []).find((item) => item.id === activeRoleId);
-    setAssignedPermissions(permissionsOf(role));
-  }, [activeRoleId, roles.data]);
-
-  const toggle = (list: string[], value: string) =>
-    list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  const activeHospitals = (hospitals.data ?? []).filter((hospital) => hospital.status === "ACTIVE");
+  const preselectHospitalId = activeHospitals.length === 1 ? activeHospitals[0]!.id : "";
 
   const refreshUsers = async () => {
     await qc.invalidateQueries({ queryKey: ["admin", "users"] });
   };
 
-  const inviteMutation = useMutation({
-    mutationFn: (values: InviteFormValues) =>
+  // ── [SA-SIMRS-0024] Semua aksi memakai SATU state machine modal ──────────
+  const inviteModal = useActionModal(
+    (values: InviteFormValues) =>
       inviteUser({
         email: values.email,
         name: values.name,
-        roleKeys: inviteRoles,
-        ...(values.hospitalId ? { hospitalId: values.hospitalId } : {})
+        roleKeys: [SSO_INVITE_ROLE_KEY],
+        hospitalId: values.hospitalId
       }),
-    onSuccess: async (result) => {
-      setInviteResult(result);
-      setInviteRoles([]);
-      inviteForm.reset({ email: "", name: "", hospitalId: "" });
-      toast.success("Undangan dibuat — salin tautan aktivasi sekarang");
-      await refreshUsers();
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
+    { onSuccess: refreshUsers }
+  );
+  const resetModal = useActionModal((userId: string) => resetUserPassword(userId), {
+    onSuccess: refreshUsers
   });
-
-  const resetMutation = useMutation({
-    mutationFn: (userId: string) => resetUserPassword(userId),
-    onSuccess: async (result) => {
-      setResetResult(result);
-      toast.success(`Password direset — ${result.revokedSessions} sesi dicabut`);
-      await refreshUsers();
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
-  });
-
-  const editMutation = useMutation({
-    mutationFn: (value: EditingUser) =>
+  const editModal = useActionModal(
+    (value: EditingUser) =>
       updateUser(value.id, {
         name: value.name,
         email: value.email,
         status: value.status,
         ...(isSsoAdmin && value.hospitalId ? { hospitalId: value.hospitalId } : {})
       }),
-    onSuccess: async () => {
-      toast.success("Pengguna diperbarui — sesi lama dicabut bila RS diubah");
-      setEditingUser(null);
-      await refreshUsers();
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
-  });
-
-  const roleMutation = useMutation({
-    mutationFn: async (values: CreateRoleFormValues) => {
+    {
+      onSuccess: async () => {
+        toast.success("Pengguna diperbarui — sesi lama dicabut bila RS diubah");
+        setEditingUser(null);
+        await refreshUsers();
+      }
+    }
+  );
+  const roleModal = useActionModal(
+    async (values: CreateRoleFormValues) => {
       const created = await createAdminRole(values);
       if (newRolePermissions.length) await setAdminRolePermissions(created.id, newRolePermissions);
       return created;
     },
-    onSuccess: async () => {
-      setNewRolePermissions([]);
-      roleForm.reset({ key: "", name: "", description: "" });
-      toast.success("Peran dan izinnya disimpan");
-      await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
-  });
+    {
+      onSuccess: async () => {
+        setNewRolePermissions([]);
+        roleForm.reset({ key: "", name: "", description: "" });
+        toast.success("Peran dan izinnya disimpan");
+        await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
+      }
+    }
+  );
+  const assignModal = useActionModal(
+    (_: void) => setAdminRolePermissions(activeRoleId, assignedPermissions),
+    {
+      onSuccess: async () => {
+        toast.success("Izin peran diperbarui (default deny untuk yang tidak dicentang)");
+        await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
+      },
+      // Aksi ini tidak punya modal sendiri — error tetap terbaca via toast.
+      onError: (error) => toast.error(getApiErrorMessage(error))
+    }
+  );
 
-  const assignMutation = useMutation({
-    mutationFn: () => setAdminRolePermissions(activeRoleId, assignedPermissions),
-    onSuccess: async () => {
-      toast.success("Izin peran diperbarui (default deny untuk yang tidak dicentang)");
-      await qc.invalidateQueries({ queryKey: ["admin", "roles"] });
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
-  });
+  const showInvite = () => {
+    setCopied(false);
+    inviteForm.reset({ email: "", name: "", hospitalId: preselectHospitalId });
+    inviteModal.show();
+  };
+  const showReset = (user: User) => {
+    setResetTarget({ id: user.id, name: user.name, email: user.email });
+    resetModal.show();
+  };
+  const showEdit = (user: User) => {
+    setEditingUser({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      status: user.status as "ACTIVE" | "DISABLED",
+      hospitalId: user.hospitalId ?? ""
+    });
+    editModal.show();
+  };
+  const showRole = () => {
+    setNewRolePermissions([]);
+    roleForm.reset({ key: "", name: "", description: "" });
+    roleModal.show();
+  };
 
   const userColumns = useMemo<DataTableColumn<User>[]>(
     () => [
@@ -283,39 +279,18 @@ export default function AdminPage() {
         cell: (row) => (
           <div className="flex flex-wrap justify-end gap-2">
             {isSsoAdmin ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={editMutation.isPending}
-                onClick={() =>
-                  setEditingUser({
-                    id: row.id,
-                    name: row.name,
-                    email: row.email,
-                    status: row.status,
-                    hospitalId: row.hospitalId ?? ""
-                  })
-                }
-              >
+              <Button disabled={editModal.isPending} onClick={() => showEdit(row)} size="sm" variant="outline">
                 Ubah
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={resetMutation.isPending}
-              onClick={() => {
-                setInviteResult(null);
-                resetMutation.mutate(row.id);
-              }}
-            >
+            <Button disabled={resetModal.isPending} onClick={() => showReset(row)} size="sm" variant="outline">
               {row.credentialStatus === "PENDING" ? "Kirim tautan aktivasi" : "Reset password"}
             </Button>
           </div>
         )
       }
     ],
-    [resetMutation, editMutation.isPending, hospitals.data, isSsoAdmin]
+    [editModal.isPending, resetModal.isPending, hospitals.data, isSsoAdmin]
   );
 
   const roleColumns = useMemo<DataTableColumn<Role>[]>(
@@ -337,105 +312,27 @@ export default function AdminPage() {
     key: permission.key,
     label: permission.key
   }));
-  const roleItems = roleOptions.map((role) => ({ key: role.key, label: `${role.name} (${role.key})` }));
-  const hospitalItems = hospitals.data ?? [];
+  const hospitalItems = activeHospitals;
   const adminError = [users, roles, permissions, hospitals].find((query) => query.isError);
 
   return (
     <PageContainer>
       <PageHeader
+        description="Undang Admin Rumah Sakit, kelola katalog peran dan izin akses Nathara SIMRS."
         title="Pengguna & Peran"
-        description="Undang staf internal, kelola peran dan izin akses Nathara SIMRS."
       />
-
-      {inviteResult ? (
-        <Card className="mb-4 border-primary">
-          <CardHeader>
-            <CardTitle className="text-base">Tautan aktivasi — tampil sekali</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <p className="text-sm text-muted-foreground">
-              Salin tautan di bawah sekarang. Tautan tidak akan ditampilkan lagi dan kedaluwarsa dalam 24 jam.
-            </p>
-            <code className="block break-all rounded-md bg-muted p-3 text-xs">{inviteResult.activation.link}</code>
-            <p className="text-xs text-muted-foreground">
-              Akun: {inviteResult.email} · RS: {inviteResult.hospitalId ?? "default"} · peran:{" "}
-              {inviteResult.roles.join(", ") || "(tanpa peran)"}
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {resetResult ? (
-        <Card className="mb-4 border-primary">
-          <CardHeader>
-            <CardTitle className="text-base">Tautan reset password — tampil sekali</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <p className="text-sm text-muted-foreground">
-              Semua sesi lama telah dicabut dan tautan sebelumnya sudah tidak berlaku. Tautan hanya tampil sekali
-              dan berlaku 24 jam.
-            </p>
-            <code className="block break-all rounded-md bg-muted p-3 text-xs">{resetResult.reset.link}</code>
-          </CardContent>
-        </Card>
-      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Tambah pengguna</CardTitle>
           </CardHeader>
-          <CardContent>
-            <Form {...inviteForm}>
-              <form onSubmit={inviteForm.handleSubmit((values) => inviteMutation.mutate(values))}>
-                <FormSection title="Data akun" columns={1}>
-                  <FormField control={inviteForm.control} name="email" label="Email" required>
-                    {(field) => <Input {...field} type="email" />}
-                  </FormField>
-                  <FormField control={inviteForm.control} name="name" label="Nama" required>
-                    {(field) => <Input {...field} />}
-                  </FormField>
-                  <FormField
-                    control={inviteForm.control}
-                    name="hospitalId"
-                    label="Rumah sakit"
-                    description="Kosongkan untuk memakai rumah sakit aktif pertama"
-                  >
-                    {(field) => (
-                      <Select value={field.value || undefined} onValueChange={field.onChange}>
-                        <SelectTrigger id="invite-hospital">
-                          <SelectValue placeholder="RS aktif pertama (default)" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {hospitalItems.map((hospital) => (
-                            <SelectItem key={hospital.id} value={hospital.id}>
-                              {hospital.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </FormField>
-                </FormSection>
-                <div className="mt-4 space-y-2">
-                  <p className="text-sm font-medium">Peran (pilih satu atau lebih)</p>
-                  <ToggleList
-                    items={roleItems}
-                    selected={inviteRoles}
-                    onToggle={(key) => setInviteRoles((current) => toggle(current, key))}
-                    emptyLabel="Belum ada peran yang bisa dipilih."
-                  />
-                </div>
-                <div className="mt-6">
-                  <FormActions>
-                    <Button disabled={inviteMutation.isPending} type="submit">
-                      {inviteMutation.isPending ? "Mengirim…" : "Tambah pengguna"}
-                    </Button>
-                  </FormActions>
-                </div>
-              </form>
-            </Form>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Admin sistem hanya dapat membuat akun <strong>Admin Rumah Sakit</strong> yang terikat satu rumah sakit.
+              Peran klinis dikelola admin RS di area rumah sakit.
+            </p>
+            <Button onClick={showInvite} type="button">Tambah pengguna</Button>
           </CardContent>
         </Card>
 
@@ -443,38 +340,11 @@ export default function AdminPage() {
           <CardHeader>
             <CardTitle className="text-base">Tambah peran</CardTitle>
           </CardHeader>
-          <CardContent>
-            <Form {...roleForm}>
-              <form onSubmit={roleForm.handleSubmit((values) => roleMutation.mutate(values))}>
-                <FormSection title="Data peran" columns={1}>
-                  <FormField control={roleForm.control} name="key" label="Kunci peran" required>
-                    {(field) => <Input {...field} placeholder="DOCTOR" />}
-                  </FormField>
-                  <FormField control={roleForm.control} name="name" label="Nama peran" required>
-                    {(field) => <Input {...field} placeholder="Dokter" />}
-                  </FormField>
-                  <FormField control={roleForm.control} name="description" label="Deskripsi">
-                    {(field) => <Input {...field} value={field.value ?? ""} />}
-                  </FormField>
-                </FormSection>
-                <div className="mt-4 space-y-2">
-                  <p className="text-sm font-medium">Izin awal (tidak dicentang = default deny)</p>
-                  <ToggleList
-                    items={permissionItems}
-                    selected={newRolePermissions}
-                    onToggle={(key) => setNewRolePermissions((current) => toggle(current, key))}
-                    emptyLabel="Belum ada katalog izin."
-                  />
-                </div>
-                <div className="mt-6">
-                  <FormActions>
-                    <Button disabled={roleMutation.isPending} type="submit">
-                      {roleMutation.isPending ? "Menyimpan…" : "Tambah peran"}
-                    </Button>
-                  </FormActions>
-                </div>
-              </form>
-            </Form>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Katalog peran global dikelola admin sistem. Role baru otomatis tersedia di semua rumah sakit.
+            </p>
+            <Button onClick={showRole} type="button">Tambah peran</Button>
           </CardContent>
         </Card>
       </div>
@@ -484,7 +354,7 @@ export default function AdminPage() {
           <CardTitle className="text-base">Ubah izin peran</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Select value={activeRoleId || undefined} onValueChange={setSelectedRoleId}>
+          <Select onValueChange={setSelectedRoleId} value={activeRoleId || undefined}>
             <SelectTrigger id="assign-role">
               <SelectValue placeholder="Pilih peran" />
             </SelectTrigger>
@@ -497,17 +367,17 @@ export default function AdminPage() {
             </SelectContent>
           </Select>
           <ToggleList
-            items={permissionItems}
-            selected={assignedPermissions}
-            onToggle={(key) => setAssignedPermissions((current) => toggle(current, key))}
             emptyLabel="Belum ada katalog izin."
+            items={permissionItems}
+            onToggle={(key) => setAssignedPermissions((current) =>
+              current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
+            )}
+            selected={assignedPermissions}
           />
-          <Button
-            disabled={assignMutation.isPending || !activeRoleId}
-            onClick={() => assignMutation.mutate()}
-            type="button"
-          >
-            {assignMutation.isPending ? "Menyimpan…" : "Terapkan izin"}
+          <Button disabled={assignModal.isPending || !activeRoleId} onClick={() => {
+            void assignModal.run(undefined).catch(() => undefined);
+          }} type="button">
+            {assignModal.isPending ? "Menyimpan…" : "Terapkan izin"}
           </Button>
         </CardContent>
       </Card>
@@ -561,59 +431,66 @@ export default function AdminPage() {
         </div>
       ) : null}
 
-      <Dialog open={Boolean(editingUser)} onOpenChange={(open) => { if (!open) setEditingUser(null); }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Ubah Pengguna</DialogTitle>
-            <DialogDescription>
-              Memindahkan RS mencabut semua sesi pengguna tersebut. Perubahan RS hanya tersedia untuk admin SSO.
-            </DialogDescription>
-          </DialogHeader>
-          {editingUser ? (
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <Label htmlFor="edit-user-name">Nama</Label>
-                <Input
-                  id="edit-user-name"
-                  value={editingUser.name}
-                  onChange={(event) => setEditingUser({ ...editingUser, name: event.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-user-email">Email</Label>
-                <Input
-                  id="edit-user-email"
-                  type="email"
-                  value={editingUser.email}
-                  onChange={(event) => setEditingUser({ ...editingUser, email: event.target.value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="edit-user-status">Status</Label>
-                <Select
-                  value={editingUser.status}
-                  onValueChange={(value) =>
-                    setEditingUser({ ...editingUser, status: value as "ACTIVE" | "DISABLED" })
-                  }
-                >
-                  <SelectTrigger id="edit-user-status">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ACTIVE">AKTIF</SelectItem>
-                    <SelectItem value="DISABLED">NONAKTIF</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {isSsoAdmin ? (
-                <div className="space-y-1">
-                  <Label htmlFor="edit-user-hospital">Rumah Sakit</Label>
-                  <Select
-                    value={editingUser.hospitalId || undefined}
-                    onValueChange={(value) => setEditingUser({ ...editingUser, hospitalId: value })}
-                  >
-                    <SelectTrigger id="edit-user-hospital">
-                      <SelectValue placeholder="Tanpa RS" />
+      {/* Undang HOSPITAL_ADMIN — RS wajib, tautan hanya di memory modal. */}
+      <ActionDialog
+        cancelLabel="Batal"
+        description="Akun Admin Rumah Sakit harus terikat satu rumah sakit. Tautan aktivasi tampil sekali."
+        onCancel={() => { setCopied(false); inviteModal.close(); }}
+        onOpenChange={(open) => { if (!open) { setCopied(false); inviteModal.close(); } }}
+        onSubmit={inviteForm.handleSubmit((values) => {
+          void inviteModal.run(values).catch(() => undefined);
+        })}
+        open={inviteModal.open}
+        phase={inviteModal.phase}
+        submitLabel="Tambah pengguna"
+        success={
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Salin tautan sekarang. Tautan tidak ditampilkan lagi setelah modal ditutup dan berlaku 24 jam.
+            </p>
+            <code className="block break-all rounded-md bg-muted p-3 text-xs">{inviteModal.result?.activation.link}</code>
+            <p className="text-xs text-muted-foreground">
+              Akun: {inviteModal.result?.email} · RS: {inviteModal.result?.hospitalId ?? "—"} · peran:{" "}
+              {inviteModal.result?.roles.join(", ") || "—"}
+            </p>
+            <Button
+              disabled={!inviteModal.result?.activation.link}
+              onClick={() => {
+                const link = inviteModal.result?.activation.link;
+                if (link) void navigator.clipboard.writeText(link).then(() => setCopied(true));
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {copied ? "Tersalin" : "Salin tautan"}
+            </Button>
+          </div>
+        }
+        title="Tambah pengguna"
+      >
+        <Form {...inviteForm}>
+          <form onSubmit={inviteForm.handleSubmit((values) => {
+            void inviteModal.run(values).catch(() => undefined);
+          })}>
+            <FormSection columns={1} title="Data akun">
+              <FormField control={inviteForm.control} label="Email" name="email" required>
+                {(field) => <Input {...field} type="email" />}
+              </FormField>
+              <FormField control={inviteForm.control} label="Nama" name="name" required>
+                {(field) => <Input {...field} />}
+              </FormField>
+              <FormField
+                control={inviteForm.control}
+                description="Wajib dipilih — tidak ada rumah sakit default."
+                label="Rumah sakit"
+                name="hospitalId"
+                required
+              >
+                {(field) => (
+                  <Select onValueChange={field.onChange} value={field.value || undefined}>
+                    <SelectTrigger id="invite-hospital">
+                      <SelectValue placeholder="Pilih rumah sakit" />
                     </SelectTrigger>
                     <SelectContent>
                       {hospitalItems.map((hospital) => (
@@ -623,21 +500,171 @@ export default function AdminPage() {
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button onClick={() => setEditingUser(null)} variant="secondary">Batal</Button>
+                )}
+              </FormField>
+            </FormSection>
+            <fieldset className="mt-4">
+              <legend className="text-sm font-medium">Peran</legend>
+              <p className="mt-1 text-sm text-muted-foreground">Admin Rumah Sakit ({SSO_INVITE_ROLE_KEY}) — terkunci.</p>
+            </fieldset>
+          </form>
+        </Form>
+      </ActionDialog>
+
+      {/* Reset password / kirim ulang tautan aktivasi. */}
+      <ActionDialog
+        cancelLabel="Batal"
+        description="Semua sesi lama dicabut dan tautan sebelumnya tidak berlaku. Tautan baru tampil sekali."
+        onCancel={() => { setCopied(false); resetModal.close(); }}
+        onOpenChange={(open) => { if (!open) { setCopied(false); resetModal.close(); } }}
+        onSubmit={() => {
+          if (resetTarget) void resetModal.run(resetTarget.id).catch(() => undefined);
+        }}
+        open={resetModal.open}
+        phase={resetModal.phase}
+        submitLabel="Buat tautan"
+        success={
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Tautan reset untuk {resetTarget?.name ?? "pengguna"} — tampil sekali. Tutup modal untuk menghapusnya.
+            </p>
+            <code className="block break-all rounded-md bg-muted p-3 text-xs">{resetModal.result?.reset.link}</code>
             <Button
-              disabled={editMutation.isPending || !editingUser?.name || !editingUser?.email}
-              onClick={() => { if (editingUser) editMutation.mutate(editingUser); }}
+              disabled={!resetModal.result?.reset.link}
+              onClick={() => {
+                const link = resetModal.result?.reset.link;
+                if (link) void navigator.clipboard.writeText(link).then(() => setCopied(true));
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
             >
-              {editMutation.isPending ? "Menyimpan…" : "Simpan"}
+              {copied ? "Tersalin" : "Salin tautan"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        }
+        title="Reset password"
+      >
+        {resetTarget ? (
+          <p className="text-sm text-muted-foreground">Target: {resetTarget.name} · {resetTarget.email}</p>
+        ) : null}
+      </ActionDialog>
+
+      {/* Ubah pengguna (pindah RS hanya ADMIN_SSO). */}
+      <ActionDialog
+        cancelLabel="Batal"
+        description="Memindahkan RS mencabut semua sesi pengguna tersebut. Perubahan RS hanya tersedia untuk admin SSO."
+        onCancel={() => { setEditingUser(null); editModal.close(); }}
+        onOpenChange={(open) => { if (!open) { setEditingUser(null); editModal.close(); } }}
+        onSubmit={() => {
+          if (editingUser) void editModal.run(editingUser).catch(() => undefined);
+        }}
+        open={editModal.open}
+        phase={editModal.phase}
+        submitLabel="Simpan"
+        title="Ubah pengguna"
+      >
+        {editingUser ? (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="edit-user-name">Nama</Label>
+              <Input
+                id="edit-user-name"
+                onChange={(event) => setEditingUser({ ...editingUser, name: event.target.value })}
+                value={editingUser.name}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="edit-user-email">Email</Label>
+              <Input
+                id="edit-user-email"
+                onChange={(event) => setEditingUser({ ...editingUser, email: event.target.value })}
+                type="email"
+                value={editingUser.email}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="edit-user-status">Status</Label>
+              <Select
+                onValueChange={(value) => setEditingUser({ ...editingUser, status: value as "ACTIVE" | "DISABLED" })}
+                value={editingUser.status}
+              >
+                <SelectTrigger id="edit-user-status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ACTIVE">AKTIF</SelectItem>
+                  <SelectItem value="DISABLED">NONAKTIF</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {isSsoAdmin ? (
+              <div className="space-y-1">
+                <Label htmlFor="edit-user-hospital">Rumah Sakit</Label>
+                <Select
+                  onValueChange={(value) => setEditingUser({ ...editingUser, hospitalId: value })}
+                  value={editingUser.hospitalId || undefined}
+                >
+                  <SelectTrigger id="edit-user-hospital">
+                    <SelectValue placeholder="Tanpa RS" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {hospitalItems.map((hospital) => (
+                      <SelectItem key={hospital.id} value={hospital.id}>
+                        {hospital.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ActionDialog>
+
+      {/* Tambah peran global. */}
+      <ActionDialog
+        cancelLabel="Batal"
+        description="Peran baru tersedia di semua rumah sakit. Izin tidak dicentang = default deny."
+        onCancel={() => { setNewRolePermissions([]); roleModal.close(); }}
+        onOpenChange={(open) => { if (!open) { setNewRolePermissions([]); roleModal.close(); } }}
+        onSubmit={roleForm.handleSubmit((values) => {
+          void roleModal.run(values).catch(() => undefined);
+        })}
+        open={roleModal.open}
+        phase={roleModal.phase}
+        submitLabel="Tambah peran"
+        title="Tambah peran"
+      >
+        <Form {...roleForm}>
+          <form onSubmit={roleForm.handleSubmit((values) => {
+            void roleModal.run(values).catch(() => undefined);
+          })}>
+            <FormSection columns={1} title="Data peran">
+              <FormField control={roleForm.control} label="Kunci peran" name="key" required>
+                {(field) => <Input {...field} placeholder="DOCTOR" />}
+              </FormField>
+              <FormField control={roleForm.control} label="Nama peran" name="name" required>
+                {(field) => <Input {...field} placeholder="Dokter" />}
+              </FormField>
+              <FormField control={roleForm.control} label="Deskripsi" name="description">
+                {(field) => <Input {...field} value={field.value ?? ""} />}
+              </FormField>
+            </FormSection>
+            <div className="mt-4 space-y-2">
+              <p className="text-sm font-medium">Izin awal</p>
+              <ToggleList
+                emptyLabel="Belum ada katalog izin."
+                items={permissionItems}
+                onToggle={(key) => setNewRolePermissions((current) =>
+                  current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
+                )}
+                selected={newRolePermissions}
+              />
+            </div>
+          </form>
+        </Form>
+      </ActionDialog>
     </PageContainer>
   );
 }

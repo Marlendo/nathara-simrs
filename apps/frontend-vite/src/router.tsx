@@ -58,6 +58,7 @@ import HospitalAdminOccupancyPage from "@/routes/hospital-admin-occupancy";
 import HospitalAdminQualityPage from "@/routes/hospital-admin-quality";
 import HospitalAdminReportsDailyPage from "@/routes/hospital-admin-reports-daily";
 import HospitalAdminRoleMatrixPage from "@/routes/hospital-admin-role-matrix";
+import HospitalAdminRolesPage from "@/routes/hospital-admin-roles";
 import HospitalAdminRoomsPage from "@/routes/hospital-admin-rooms";
 import HospitalAdminSettingsPage from "@/routes/hospital-admin-settings";
 import HospitalAdminStaffPage from "@/routes/hospital-admin-staff";
@@ -293,6 +294,8 @@ const hospitalAdminOccupancyRoute = createRoute({ getParentRoute: () => hospital
 const hospitalAdminQualityRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "quality", component: HospitalAdminQualityPage });
 const hospitalAdminReportsDailyRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "reports/daily", component: HospitalAdminReportsDailyPage });
 const hospitalAdminRoleMatrixRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "role-matrix", component: HospitalAdminRoleMatrixPage });
+// [SA-SIMRS-0024 / P1] Ketersediaan peran RS (internal HOSPITAL_ADMIN).
+const hospitalAdminRolesRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "roles", component: HospitalAdminRolesPage });
 const hospitalAdminRoomsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "rooms", component: HospitalAdminRoomsPage });
 const hospitalAdminSettingsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "settings", component: HospitalAdminSettingsPage });
 const hospitalAdminStaffRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "staff", component: HospitalAdminStaffPage });
@@ -388,6 +391,7 @@ const routeTree = rootRoute.addChildren([
     hospitalAdminQualityRoute,
     hospitalAdminReportsDailyRoute,
     hospitalAdminRoleMatrixRoute,
+    hospitalAdminRolesRoute,
     hospitalAdminRoomsRoute,
     hospitalAdminSettingsRoute,
     hospitalAdminStaffRoute,

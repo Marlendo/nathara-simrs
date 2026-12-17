@@ -13,6 +13,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 
 import { RESERVED_INTERNAL_ROLE_KEYS } from "../../common/auth/principal";
+import { ensureHospitalRoleDefaults } from "../../shared/hospital-role/hospital-role.defaults";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { normalizeRoleKey } from "../auth/auth-role.util";
 import { authError, internalAuthError } from "../auth/internal-auth.errors";
@@ -58,6 +59,11 @@ export class AdminRolesService {
           isSystem: false
         }
       });
+      // [SA-SIMRS-0024 / AT-1.8] Role baru otomatis tersedia di semua RS.
+      const hospitals = await tx.hospital.findMany({ select: { id: true } });
+      for (const hospital of hospitals) {
+        await ensureHospitalRoleDefaults(tx, hospital.id, actor.actorId ?? null);
+      }
       await tx.auditLog.create({
         data: {
           action: AuditAction.ROLE_CHANGE,

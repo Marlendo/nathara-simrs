@@ -6,6 +6,7 @@
  */
 
 import { api } from "./api";
+import { internalMutationHeaders } from "./internal-auth-api";
 import type { DashboardStat } from "@/components/dashboard-overview";
 import type { AuthTokenOnce, ResetPasswordResult } from "./types";
 
@@ -179,6 +180,39 @@ export async function listHospitalStaff(params?: {
 
 export async function listAssignableStaffRoles(): Promise<AssignableRole[]> {
   const response = await api.get<ApiEnvelope<AssignableRole[]>>("/auth/internal/staff/assignable-roles");
+  return unwrap(response.data);
+}
+
+/**
+ * [SA-SIMRS-0024 / P1] Ketersediaan peran RS milik sesi. FE TIDAK mengirim
+ * hospitalId — tenant ditentukan BE dari cookie pintu internal.
+ */
+export type HospitalRoleItem = {
+  /** Role.id GLOBAL — dipakai sebagai `roleId` pada PUT. */
+  id: string;
+  key: string;
+  name: string;
+  enabled: boolean;
+  assignable: boolean;
+  pinned: boolean;
+  assignedCount: number;
+};
+
+export async function listHospitalRoles(): Promise<HospitalRoleItem[]> {
+  const response = await api.get<ApiEnvelope<HospitalRoleItem[]>>("/auth/internal/hospital-roles");
+  return unwrap(response.data);
+}
+
+/** Toggle ketersediaan satu peran di RS sesi (filter komposit di BE). */
+export async function setHospitalRoleEnabled(
+  roleId: string,
+  enabled: boolean
+): Promise<{ ok: true; enabled: boolean }> {
+  const response = await api.put<ApiEnvelope<{ ok: true; enabled: boolean }>>(
+    `/auth/internal/hospital-roles/${encodeURIComponent(roleId)}`,
+    { enabled },
+    { headers: internalMutationHeaders() }
+  );
   return unwrap(response.data);
 }
 

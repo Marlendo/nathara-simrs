@@ -18,6 +18,9 @@ import { resolve } from "node:path";
 import { PrismaClient } from "@prisma/client";
 
 /** Referensi katalog permission — disalin dari seed.demo.DISABLED.ts (tanpa user). */
+/** [SA-SIMRS-0024] Reserved TIDAK pernah masuk HospitalRole (case-insensitive). */
+const RESERVED_ROLE_KEYS = new Set(["SYSTEM_ADMIN", "ADMIN"]);
+
 const PERMISSION_KEYS = [
   "users.read", "users.write", "users.delete", "users.manage-roles", "users.force-logout",
   "roles.read", "roles.write", "permissions.read",
@@ -193,6 +196,27 @@ async function apply(): Promise<void> {
           .filter((id): id is string => Boolean(id))
           .map((permissionId) => ({ roleId: role.id, permissionId }));
         if (grants.length) await tx.rolePermission.createMany({ data: grants, skipDuplicates: true });
+      }
+
+      // [SA-SIMRS-0024] Fan-out ketersediaan peran (aditif + idempotent).
+      // Hanya menambah baris yang belum ada; TIDAK menghidupkan ulang enabled=false.
+      const hospitals = await tx.hospital.findMany({ select: { id: true } });
+      const nonReservedSeeds = ROLE_SEEDS.filter(
+        (seed) => !RESERVED_ROLE_KEYS.has(seed.key.toUpperCase())
+      );
+      const provisioned = nonReservedSeeds.length
+        ? await tx.role.findMany({
+            where: { key: { in: nonReservedSeeds.map((seed) => seed.key) } },
+            select: { id: true }
+          })
+        : [];
+      if (hospitals.length && provisioned.length) {
+        await tx.hospitalRole.createMany({
+          data: hospitals.flatMap((hospital) =>
+            provisioned.map((role) => ({ hospitalId: hospital.id, roleId: role.id, createdBy: null }))
+          ),
+          skipDuplicates: true
+        });
       }
     });
     console.log("[rbac:seed] APPLY selesai — role/permission/matriks tersinkron (idempotent).");

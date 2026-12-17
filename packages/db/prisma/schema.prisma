@@ -349,6 +349,8 @@ model Hospital {
   medicalActionCatalogs MedicalActionCatalog[]
   // [F7 / M9] Katalog penunjang ekstensibel (kategori = data, bukan enum per tipe).
   supportExamCatalogs   SupportExamCatalog[]
+  // [SA-SIMRS-0024] Ketersediaan peran per RS (aditif; Role tetap GLOBAL).
+  roleAvailability      HospitalRole[]
 }
 
 model Department {
@@ -455,6 +457,27 @@ model Role {
 
   users       UserRole[]
   permissions RolePermission[]
+  // [SA-SIMRS-0024] Relasi balik ketersediaan per RS (aditif).
+  hospitalRoles HospitalRole[]
+}
+
+/// [SA-SIMRS-0024] Ketersediaan peran per RS. Role TETAP GLOBAL (tanpa hospitalId);
+/// tabel ini hanya memetakan role mana yang aktif/tersedia untuk satu RS.
+/// Baris reserved (SYSTEM_ADMIN/admin) DILARANG ada. `HOSPITAL_ADMIN` pinned.
+model HospitalRole {
+  hospitalId String
+  roleId     String
+  enabled    Boolean  @default(true)
+  createdBy  String?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  role     Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([hospitalId, roleId])
+  @@index([roleId])
 }
 
 model Permission {

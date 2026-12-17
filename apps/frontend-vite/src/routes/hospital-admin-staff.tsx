@@ -11,11 +11,11 @@
  * @see plan/sa_simrs_0023_staff_listing_internal.md §8.1, §8.2, KEPUTUSAN PM
  */
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { KeyRound, Loader2, UserCog } from "lucide-react";
 import { useState } from "react";
 
-import { ErrorState, LoadingState, toast } from "@/components/shared/feedback";
+import { ActionDialog, ErrorState, LoadingState, toast } from "@/components/shared/feedback";
 import { PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import {
   listHospitalStaff,
   type InternalStaffUser
 } from "@/lib/hospital-admin-api";
+import { useActionModal } from "@/hooks/use-action-modal";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
 const PAGE_SIZE = 20;
@@ -50,7 +51,29 @@ const CREDENTIAL_LABELS: Record<string, string> = {
 export default function HospitalStaffPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [resetResult, setResetResult] = useState<{ name: string; link: string } | null>(null);
+  const [target, setTarget] = useState<InternalStaffUser | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  /** [SA-SIMRS-0024] Tautan reset HANYA di memory modal, tidak dipersist/dicatat. */
+  const modal = useActionModal(
+    (user: InternalStaffUser) => forgotHospitalStaffPassword(user.id),
+    {
+      onSuccess: async () => {
+        toast.success("Tautan reset password dibuat — salin sekarang");
+      }
+    }
+  );
+
+  const close = () => {
+    setTarget(null);
+    setCopied(false);
+    modal.close();
+  };
+
+  const submit = () => {
+    if (!target) return;
+    void modal.run(target).catch(() => undefined);
+  };
 
   const staffQuery = useQuery({
     queryKey: ["hospital-staff-internal", page, search],
@@ -61,16 +84,6 @@ export default function HospitalStaffPage() {
   const rolesQuery = useQuery({
     queryKey: ["hospital-assignable-roles"],
     queryFn: listAssignableStaffRoles
-  });
-
-  const resetMutation = useMutation({
-    mutationFn: (user: InternalStaffUser) => forgotHospitalStaffPassword(user.id),
-    onSuccess: (result, user) => {
-      // Token/link tampil SEKALI di UI, tidak disimpan, tidak dicatat di log.
-      setResetResult({ name: user.name, link: result.reset.link });
-      toast.success("Tautan reset password dibuat — salin sekarang");
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
   if (staffQuery.isLoading || rolesQuery.isLoading) {
@@ -84,7 +97,6 @@ export default function HospitalStaffPage() {
   const staff = staffQuery.data ?? [];
   const roles = rolesQuery.data ?? [];
   const hasNext = staff.length === PAGE_SIZE;
-  const isBusy = resetMutation.isPending;
 
   return (
     <div className="space-y-4">
@@ -112,20 +124,6 @@ export default function HospitalStaffPage() {
           )}
         </CardContent>
       </Card>
-
-      {resetResult ? (
-        <Card className="border-primary">
-          <CardHeader>
-            <CardTitle className="text-base">Tautan reset — tampil sekali</CardTitle>
-            <CardDescription>
-              Tautan untuk {resetResult.name} tidak ditampilkan lagi setelah halaman ini ditutup.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <code className="block break-all rounded-md bg-muted p-3 text-xs">{resetResult.link}</code>
-          </CardContent>
-        </Card>
-      ) : null}
 
       <Card>
         <CardHeader>
@@ -178,10 +176,14 @@ export default function HospitalStaffPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={isBusy || user.credentialStatus === "SSO"}
-                  onClick={() => resetMutation.mutate(user)}
+                  disabled={modal.isPending || user.credentialStatus === "SSO"}
+                  onClick={() => {
+                    setTarget(user);
+                    setCopied(false);
+                    modal.show();
+                  }}
                 >
-                  {isBusy && resetMutation.variables?.id === user.id ? (
+                  {modal.isPending && target?.id === user.id ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   ) : (
                     <KeyRound className="mr-2 h-4 w-4" />
@@ -203,6 +205,45 @@ export default function HospitalStaffPage() {
           </div>
         </CardContent>
       </Card>
+
+      <ActionDialog
+        cancelLabel="Batal"
+        description="Semua sesi staf akan dicabut. Tautan hanya tampil sekali di modal ini."
+        onCancel={close}
+        onSubmit={submit}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        open={modal.open}
+        phase={modal.phase}
+        submitLabel="Buat tautan"
+        successLabel="Tutup"
+        success={
+          <div className="space-y-2">
+            <p>Tautan reset untuk {target?.name ?? "staf"} — tampil sekali. Tutup modal untuk menghapusnya.</p>
+            <code className="block break-all rounded-md bg-muted p-3 text-xs">{modal.result?.reset.link}</code>
+            <Button
+              disabled={!modal.result?.reset.link}
+              onClick={() => {
+                const link = modal.result?.reset.link;
+                if (link) void navigator.clipboard.writeText(link).then(() => setCopied(true));
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {copied ? "Tersalin" : "Salin tautan"}
+            </Button>
+          </div>
+        }
+        title="Reset password staf"
+      >
+        {target ? (
+          <p className="text-sm text-muted-foreground">
+            Target: {target.name} · {target.email} · {target.roles.map((role) => role.key).join(", ") || "tanpa peran"}
+          </p>
+        ) : null}
+      </ActionDialog>
     </div>
   );
 }
