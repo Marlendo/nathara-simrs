@@ -264,6 +264,9 @@ export class UsersService {
     const roleKeys = normalizeSsoRoleKeys(input.roleKeys);
     let hospitalId: string | null | undefined = input.hospitalId;
     const departmentId = input.departmentId;
+    // [DEV-0039 / AC-0024] ADMIN_SSO punya `roles` kosong (I2) — `isSystemAdmin`
+    // tidak bisa dipakai sebagai penanda admin SSO. Pakai principal kanonis.
+    const isAdminSso = actor?.principalKind === "ADMIN_SSO";
 
     if (roleKeys?.length) {
       if (!hospitalId?.trim()) throw authError.hospitalRequired();
@@ -272,8 +275,13 @@ export class UsersService {
         throw authError.validationFailed("Rumah sakit tidak ditemukan atau tidak aktif");
       }
       hospitalId = hospital.id;
-    } else if (actor && !this.isSystemAdmin(actor) && !hospitalId) {
-      // Hanya jalur TANPA peran yang masih memakai fallback tenant lama.
+    } else if (isAdminSso && !hospitalId?.trim()) {
+      // [DEV-0039] Tanpa roleKeys TIDAK boleh jatuh ke fallback RS aktif pertama.
+      // "Tanpa silent default" untuk admin SSO — hospitalId wajib eksplisit.
+      throw authError.hospitalRequired("hospitalId wajib untuk ADMIN_SSO");
+    } else if (actor && !isAdminSso && !this.isSystemAdmin(actor) && !hospitalId) {
+      // Jalur internal staff (non-admin): tenant dari sesi. Fallback lama tetap
+      // dipertahankan untuk non-admin (SA-SIMRS-0024:285), BUKAN untuk ADMIN_SSO.
       const firstActive = await this.prisma.hospital.findFirst({
         where: { status: "ACTIVE" },
         orderBy: { createdAt: "asc" }
