@@ -204,14 +204,14 @@ export class PatientsService {
     if (!row) throw new NotFoundException("Profil pasien tidak ditemukan");
 
     const detail = toPatientDetail(row, this.encryption);
-    if (!isAdminSso(actor)) {
-      await this.auditPatientRead({
-        actorId: actorId ?? actor?.localUserId ?? null,
-        hospitalId: row.hospitalId,
-        entityId: row.id,
-        metadata: { fields: [...PHI_FIELDS] } as Prisma.InputJsonValue
-      });
-    }
+    // SSOT A.4: hanya getMine yang dikecualikan audit. Detail by-user WAJIB diaudit
+    // fail-closed juga untuk ADMIN_SSO — actorId lokal tersedia via @ActorId().
+    await this.auditPatientRead({
+      actorId: actorId ?? actor?.localUserId ?? null,
+      hospitalId: row.hospitalId,
+      entityId: row.id,
+      metadata: { fields: [...PHI_FIELDS] } as Prisma.InputJsonValue
+    });
     return detail;
   }
 

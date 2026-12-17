@@ -356,6 +356,38 @@ describe("Batch 2 / A — read path, masking & audit", () => {
     await expect(fake.service.get(created.id, staffActor(HOSPITAL_A), "local-staff-1")).rejects.toThrow();
   });
 
+  it("A-T06c: ADMIN_SSO by-user → tepat 1 PATIENT_READ dengan actorId lokal (tanpa nilai PHI)", async () => {
+    const fake = makeFake();
+    const created = await fake.service.create(ssoActor(), "local-admin-1", validCreate);
+    fake.patients[0].userId = "user-fiktif-by-user";
+
+    const detail = await fake.service.getByUserId("user-fiktif-by-user", ssoActor(), "local-admin-1");
+    expect(detail.nik).toBe(NIK_1);
+
+    const reads = fake.audits.filter((a) => a.action === "PATIENT_READ");
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toMatchObject({
+      entity: "Patient",
+      entityId: created.id,
+      actorId: "local-admin-1",
+      hospitalId: HOSPITAL_A,
+      module: "PATIENT"
+    });
+    expect(JSON.stringify(reads[0])).not.toContain(NIK_1);
+    expect(JSON.stringify(reads[0])).not.toContain("081234567891");
+  });
+
+  it("A-T06d: audit by-user gagal → ADMIN_SSO tidak mendapat detail (fail-closed)", async () => {
+    const fake = makeFake();
+    await fake.service.create(ssoActor(), "local-admin-1", validCreate);
+    fake.patients[0].userId = "user-fiktif-audit-gagal";
+    fake.setAuditFail(true);
+
+    await expect(
+      fake.service.getByUserId("user-fiktif-audit-gagal", ssoActor(), "local-admin-1")
+    ).rejects.toThrow("audit-write-failed");
+  });
+
   it("A-T09: cari NIK exact via blind index → ketemu + audit search-nik tanpa nilai", async () => {
     const fake = makeFake();
     await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", validCreate);
