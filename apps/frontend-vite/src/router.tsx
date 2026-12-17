@@ -10,7 +10,8 @@ import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@t
 
 import { Providers } from "@/providers";
 import { SessionCooldownCard } from "@/components/session-cooldown-card";
-import { ensureSession, SessionHttpError } from "@/lib/api";
+import { ensureActiveSession } from "@/lib/auth-session";
+import { SessionHttpError } from "@/lib/api";
 
 import AppLayout from "@/routes/layouts/app-layout";
 import DoctorLayout from "@/routes/layouts/doctor-layout";
@@ -116,10 +117,15 @@ const rootRoute = createRootRoute({
   )
 });
 
-/** Guard UX pengganti middleware 307 — 401/403/503 jujur dari BE. */
-async function requireSession(location: { href: string }) {
+/**
+ * Guard UX pengganti middleware 307 — 401/403/503 jujur dari BE.
+ * [F3] Dua pintu dipisah: `requireSsoSession` (admin+SIMRS, /system-admin)
+ * dan `requireInternalSession` (operasional; SSO menang dulu, baru internal).
+ * Keduanya default deny bila tidak ada sesi sah di pintu yang diizinkan.
+ */
+async function requireDoor(location: { href: string }, ssoOnly: boolean) {
   try {
-    const me = await ensureSession();
+    const me = await ensureActiveSession({ ssoOnly });
     if (!me) {
       throw redirect({ to: "/login", search: { next: location.href, error: "session-invalid" } });
     }
@@ -133,6 +139,16 @@ async function requireSession(location: { href: string }) {
     }
     throw error;
   }
+}
+
+/** SSO-only: halaman administrasi sistem (default deny untuk internal). */
+async function requireSsoSession(location: { href: string }) {
+  return requireDoor(location, true);
+}
+
+/** Halaman operasional: SSO bila ada, otherwise sesi internal staff. */
+async function requireInternalSession(location: { href: string }) {
+  return requireDoor(location, false);
 }
 
 const disabledBeforeLoad = () => {
@@ -186,7 +202,7 @@ const patientProfileRoute = createRoute({ getParentRoute: () => rootRoute, path:
 const appLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "appLayout",
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: ({ location }) => requireInternalSession(location),
   component: () => <AppLayout><Outlet /></AppLayout>
 });
 const dashboardRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard", component: DashboardPage });
@@ -209,7 +225,7 @@ const radiologyRoute = createRoute({ getParentRoute: () => appLayoutRoute, path:
 const doctorLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "doctor",
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: ({ location }) => requireInternalSession(location),
   component: () => <DoctorLayout><Outlet /></DoctorLayout>
 });
 const doctorIndexRoute = createRoute({ getParentRoute: () => doctorLayoutRoute, path: "/", component: DoctorHomePage });
@@ -220,7 +236,7 @@ const doctorScheduleRoute = createRoute({ getParentRoute: () => doctorLayoutRout
 const hospitalAdminLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "hospital-admin",
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: ({ location }) => requireInternalSession(location),
   component: () => <HospitalAdminLayout><Outlet /></HospitalAdminLayout>
 });
 const hospitalAdminIndexRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "/", component: HospitalAdminHomePage });
@@ -243,7 +259,7 @@ const hospitalAdminVisitResumeRoute = createRoute({ getParentRoute: () => hospit
 const staffLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "staff",
-  beforeLoad: ({ location }) => requireSession(location),
+  beforeLoad: ({ location }) => requireInternalSession(location),
   component: () => <StaffLayout><Outlet /></StaffLayout>
 });
 const staffIndexRoute = createRoute({ getParentRoute: () => staffLayoutRoute, path: "/", component: StaffHomePage });
@@ -262,7 +278,8 @@ const staffRadiologyOrdersRoute = createRoute({ getParentRoute: () => staffLayou
 const systemAdminLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "system-admin",
-  beforeLoad: ({ location }) => requireSession(location),
+  // DEV-SIMRS-0026 (F3): SSO-only tetap dipertahankan — internal DENY.
+  beforeLoad: ({ location }) => requireSsoSession(location),
   component: () => <SystemAdminLayout><Outlet /></SystemAdminLayout>
 });
 const systemAdminIndexRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "/", component: SystemAdminHomePage });

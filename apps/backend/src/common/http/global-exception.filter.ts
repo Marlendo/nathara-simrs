@@ -31,6 +31,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     let code: string | undefined;
     let maintenanceScope: string | undefined;
     let maintenanceEndsAt: string | null | undefined;
+    // [F3 wiring] account-locked / too-many-attempts mengirim sisa tunggu agar
+    // FE bisa menampilkan cooldown. Bukan secret, bukan PII.
+    let retryAfterSeconds: number | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -44,6 +47,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           maintenanceEndsAt =
             payload.endsAt === null ? null : String(payload.endsAt);
         }
+      }
+      const retry = (exception as HttpException & { retryAfterSeconds?: unknown }).retryAfterSeconds;
+      if (typeof retry === "number" && Number.isFinite(retry) && retry > 0) {
+        retryAfterSeconds = Math.ceil(retry);
       }
     } else if (exception instanceof Error && "code" in exception) {
       // SA-SIMRS-0018: pesan Prisma mentah (nama field/kolom/FK) TIDAK pernah
@@ -67,6 +74,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       message = exception.message;
     }
 
+    if (retryAfterSeconds && retryAfterSeconds > 0) {
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+    }
     res.status(status).json({
       success: false,
       error: {

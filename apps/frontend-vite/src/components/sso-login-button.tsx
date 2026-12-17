@@ -7,10 +7,21 @@
  */
 import { useEffect, useState } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants, type ButtonProps } from "@/components/ui/button";
 import { initiateSso } from "@/lib/sso/pkce";
 
-export function SsoLoginButton({ next, cooldownSeconds = 0 }: { next: string; cooldownSeconds?: number }) {
+export function SsoLoginButton({
+  next,
+  cooldownSeconds = 0,
+  label = "Masuk via SSO Nathara",
+  variant = "default"
+}: {
+  next: string;
+  cooldownSeconds?: number;
+  /** F3: halaman login memakai "Masuk dengan SSO" (default lama dipertahankan). */
+  label?: string;
+  variant?: ButtonProps["variant"];
+}) {
   const [pending, setPending] = useState(false);
   const [remaining, setRemaining] = useState(Math.max(0, Math.floor(cooldownSeconds)));
 
@@ -33,16 +44,16 @@ export function SsoLoginButton({ next, cooldownSeconds = 0 }: { next: string; co
   }, [pending]);
 
   const blocked = pending || remaining > 0;
-  const label = pending
+  const buttonLabel = pending
     ? "Mengarahkan ke SSO Nathara…"
     : remaining > 0
       ? `Coba lagi dalam ${remaining} detik`
-      : "Masuk via SSO Nathara";
+      : label;
 
   return (
     <button
       type="button"
-      className={buttonVariants({ className: "w-full" })}
+      className={buttonVariants({ variant, className: "w-full" })}
       disabled={blocked}
       aria-disabled={blocked}
       onClick={() => {
@@ -51,7 +62,7 @@ export function SsoLoginButton({ next, cooldownSeconds = 0 }: { next: string; co
         void initiateSso(next).catch(() => setPending(false));
       }}
     >
-      {label}
+      {buttonLabel}
     </button>
   );
 }

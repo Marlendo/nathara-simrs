@@ -2,8 +2,8 @@
  * @file dashboard-shell.tsx
  * @path apps/frontend/src/components/dashboard-shell.tsx
  * @description Shell layout dashboard role-based: sidebar enterprise 4 grup,
- *   header dengan breadcrumb/konteks, bottom-nav mobile. Guard/SSO/routing
- *   existing dipertahankan apa adanya.
+ *   header dengan breadcrumb/konteks, bottom-nav mobile. F3: sesi diambil lewat
+ *   resolver pintu (SSO dulu, internal untuk operasional), logout per pintu.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
@@ -37,7 +37,7 @@ import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
-import { clearAuthSession, logoutSso } from "@/lib/auth-session";
+import { clearAuthSession, fetchActiveSession, logoutActiveSession } from "@/lib/auth-session";
 import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
 import { displayName } from "@/lib/display-name";
 import { roleStore } from "@/lib/role-store";
@@ -48,7 +48,6 @@ import {
   type ShellNavItem
 } from "@/lib/shell/navigation";
 import { useSidebarPreference } from "@/lib/shell/sidebar-preference";
-import { fetchMe } from "@/lib/simrs-api";
 import { cn } from "@/lib/utils";
 
 export type NavItem = ShellNavItem;
@@ -380,7 +379,8 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
 
   const me = useQuery({
     queryKey: ["auth-me"],
-    queryFn: fetchMe,
+    // F3: /system-admin SSO-only; grup operasional boleh sesi internal staff.
+    queryFn: () => fetchActiveSession(prefix === "/system-admin"),
     retry: false,
     enabled: isHydrated,
     staleTime: 0,
@@ -429,7 +429,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   const queryClient = useQueryClient();
   const handleLogout = () => {
     // SA-SIMRS-0014: POST logout dulu → cookie httpOnly dihapus BE → baru redirect.
-    void logoutSso(queryClient).then((ok) => {
+    void logoutActiveSession(queryClient).then((ok) => {
       if (!ok) {
         toast.error("Logout gagal — sesi masih aktif. Coba lagi.");
         return;
@@ -451,7 +451,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   if (me.isError || !me.data) {
     return (
       <div className="p-6">
-        <ErrorState message="Sesi berakhir, mengalihkan ke masuk SSO…" />
+        <ErrorState message="Sesi berakhir, mengalihkan ke halaman masuk…" />
       </div>
     );
   }

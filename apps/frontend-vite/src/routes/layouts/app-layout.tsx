@@ -15,7 +15,7 @@ import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
-import { clearAuthSession, logoutSso } from "@/lib/auth-session";
+import { clearAuthSession, fetchActiveSession, logoutActiveSession } from "@/lib/auth-session";
 import { resolveDashboardPath } from "@/lib/dashboard-routes";
 import { displayName } from "@/lib/display-name";
 import { hasPatientRole } from "@/lib/role-utils";
@@ -25,7 +25,6 @@ import {
   roleLabel
 } from "@/lib/shell/navigation";
 import { useSidebarPreference } from "@/lib/shell/sidebar-preference";
-import { fetchMe } from "@/lib/simrs-api";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -38,7 +37,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const handleLogout = () => {
     // SA-SIMRS-0014: POST logout dulu → cookie httpOnly dihapus BE → baru redirect.
-    void logoutSso(queryClient).then((ok) => {
+    void logoutActiveSession(queryClient).then((ok) => {
       if (!ok) {
         toast.error("Logout gagal — sesi masih aktif. Coba lagi.");
         return;
@@ -56,7 +55,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const me = useQuery({
     queryKey: ["auth-me"],
-    queryFn: fetchMe,
+    // F3: resolver yang sama dengan guard router (SSO dulu, lalu internal).
+    queryFn: () => fetchActiveSession(),
     retry: false,
     enabled: isHydrated
   });
@@ -87,7 +87,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (me.isError) {
     return (
       <div className="p-6">
-        <ErrorState message="Sesi berakhir, mengalihkan ke masuk SSO…" />
+        <ErrorState message="Sesi berakhir, mengalihkan ke halaman masuk…" />
       </div>
     );
   }
