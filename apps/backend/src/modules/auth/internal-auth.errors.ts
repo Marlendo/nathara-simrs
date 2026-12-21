@@ -80,9 +80,7 @@ export const authError = {
   tokenInvalid: () => internalAuthError(400, "token-invalid", "Tautan tidak valid atau sudah digunakan"),
   tokenExpired: () => internalAuthError(400, "token-expired", "Tautan sudah kedaluwarsa — minta tautan baru"),
   // [SA-SIMRS-0024] Error stabil — TIDAK ada silent default ke RS pertama.
-  // [DEV-0039] Pesan bisa diperketat untuk jalur ADMIN_SSO (tanpa mengubah code/status).
-  hospitalRequired: (message = "Rumah sakit wajib dipilih") =>
-    internalAuthError(400, "hospital-required", message),
+  hospitalRequired: () => internalAuthError(400, "hospital-required", "Rumah sakit wajib dipilih"),
   roleRequired: () => internalAuthError(400, "role-required", "Peran wajib dipilih"),
   roleNotAssignable: () =>
     internalAuthError(403, "role-not-assignable", "Hanya peran Admin Rumah Sakit yang dapat ditetapkan"),

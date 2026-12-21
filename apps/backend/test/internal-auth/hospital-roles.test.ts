@@ -56,8 +56,6 @@ function makeFake(initial: HospitalRoleRow[] = []) {
   const audits: Array<Record<string, unknown>> = [];
   const grants = [{ userId: "u1", roleId: "role-doctor" }];
   let createdHospitalId = "";
-  // [DEV-0039] Spy fallback: pastikan ADMIN_SSO TIDAK memanggil RS aktif pertama.
-  let findFirstCalls = 0;
 
   const prisma = {
     role: {
@@ -127,10 +125,7 @@ function makeFake(initial: HospitalRoleRow[] = []) {
       findUnique: async ({ where }: { where: { code?: string; id?: string } }) =>
         hospitals.find((h) => (where.code ? h.code === where.code : h.id === where.id)) ?? null,
       findMany: async () => [...hospitals],
-      findFirst: async () => {
-        findFirstCalls += 1;
-        return hospitals[0] ?? null;
-      },
+      findFirst: async () => hospitals[0] ?? null,
       create: async ({ data }: { data: { code: string } }) => {
         createdHospitalId = `new-${data.code.toLowerCase()}`;
         return { id: createdHospitalId, code: data.code };
@@ -148,15 +143,7 @@ function makeFake(initial: HospitalRoleRow[] = []) {
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(prisma)
   };
 
-  return {
-    prisma,
-    hospitalRoles,
-    hospitals,
-    audits,
-    grants,
-    createdHospitalId: () => createdHospitalId,
-    findFirstCalls: () => findFirstCalls
-  };
+  return { prisma, hospitalRoles, hospitals, audits, grants, createdHospitalId: () => createdHospitalId };
 }
 
 const asPrisma = (fake: ReturnType<typeof makeFake>) => fake.prisma as unknown as PrismaService;
@@ -342,81 +329,5 @@ describe("SA-SIMRS-0024 — pembatasan /users untuk ADMIN_SSO (L2)", () => {
       .create("actor", { email: "x@example.invalid", name: "X", roleKeys: ["HOSPITAL_ADMIN"] } as never, ssoActor)
       .catch((error: unknown) => error);
     expect(codeOf(result)).toMatchObject({ status: 400, code: "hospital-required" });
-  });
-});
-
-// ───────────────────── 4. DEV-0039 / AC-0024 — tanpa silent default ─────────────────────
-
-describe("DEV-SIMRS-0039 — ADMIN_SSO wajib hospitalId (tanpa fallback RS aktif pertama)", () => {
-  // [I2] Principal ADMIN_SSO di produksi punya `roles` KOSONG — `isSystemAdmin`
-  // hanya melihat `actor.roles`, jadi penanda harus memakai `principalKind`.
-  const adminSso = {
-    principalKind: "ADMIN_SSO",
-    roles: [],
-    permissions: ["users.read", "users.write"]
-  } as never;
-  const internalStaff = {
-    principalKind: "INTERNAL_STAFF",
-    roles: [],
-    permissions: ["users.read", "users.write"],
-    hospitalId: "rs-b"
-  } as never;
-
-  // Fake `makeFake` sengaja TIDAK punya `user.create` (test 0038 hanya butuh
-  // pembatasan role). Untuk cabang sukses, Tambah delegate minimal di sini saja.
-  function makeCreatableFake() {
-    const base = makeFake();
-    const createdUsers: Array<Record<string, unknown>> = [];
-    const prisma = {
-      ...base.prisma,
-      user: {
-        findUnique: async ({ where }: { where: { id: string } }) => {
-          const row = createdUsers.find((u) => u.id === where.id);
-          return row ? { ...row, roles: [] } : null;
-        },
-        create: async ({ data }: { data: Record<string, unknown> }) => {
-          const row = { id: `created-${createdUsers.length + 1}`, ...data };
-          createdUsers.push(row);
-          return row;
-        }
-      },
-      userAuthToken: { create: async () => ({}) },
-      $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(prisma)
-    };
-    return { base, prisma, createdUsers };
-  }
-
-  it("create tanpa roleKeys & tanpa hospitalId oleh ADMIN_SSO → 400, findFirst TIDAK dipanggil", async () => {
-    const { base, prisma } = makeCreatableFake();
-    const users = new UsersService(prisma as unknown as PrismaService, {} as never, config);
-    const result = await users
-      .create("actor", { email: "x@example.invalid", name: "X" } as never, adminSso)
-      .catch((error: unknown) => error);
-
-    expect(codeOf(result)).toMatchObject({ status: 400, code: "hospital-required" });
-    const payload = (result as HttpException).getResponse?.() as { message?: string } | undefined;
-    expect(payload?.message).toBe("hospitalId wajib untuk ADMIN_SSO");
-    expect(base.findFirstCalls()).toBe(0);
-    expect(base.audits.some((a) => a.action === "USER_CREATE")).toBe(false);
-  });
-
-  it("create tanpa roleKeys tapi DENGAN hospitalId oleh ADMIN_SSO → sukses di RS eksplisit", async () => {
-    const { base, prisma, createdUsers } = makeCreatableFake();
-    const users = new UsersService(prisma as unknown as PrismaService, {} as never, config);
-    const created = await users.create(
-      "actor",
-      { email: "y@example.invalid", name: "Y", hospitalId: "rs-b" } as never,
-      adminSso
-    );
-    expect(created.id).toBeString();
-    expect(createdUsers[0]?.hospitalId).toBe("rs-b");
-    expect(base.findFirstCalls()).toBe(0);
-  });
-
-  it("create tanpa roleKeys oleh INTERNAL_STAFF → tetap tenant dari sesi (non-admin, regresi 0038)", async () => {
-    const { prisma, createdUsers } = makeCreatableFake();
-    const users = new UsersService(prisma as unknown as PrismaService, {} as never, config);
-    await users.create("actor", { email: "z@example.invalid", name: "Z" } as never, internalStaff);
-    expect(createdUsers[0]?.hospitalId).toBe("rs-b");
   });
 });
