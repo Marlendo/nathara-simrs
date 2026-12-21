@@ -14,12 +14,12 @@ import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { accountTokenOnce, issueAccountToken, persistAccountToken } from "../auth/account-token";
 import { authError } from "../auth/internal-auth.errors";
-import { normalizeSsoRoleKeys } from "../auth/sso-role-policy";
 import type { JwtPayload } from "../auth/types";
 
 import { CreateUserDto } from "./dto/create-user.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import {
+  filterHospitalAssignableRoles,
   HOSPITAL_ASSIGNABLE_ROLES,
   shouldPreserveRolesForHospitalAdmin
 } from "./hospital-staff.roles";
@@ -157,24 +157,7 @@ export class UsersService {
     return users.map((user: UserListItem) => this.toPublicUser(user));
   }
 
-  /**
-   * [SA-SIMRS-0024 / P1] Tanpa tenant = katalog GLOBAL (pintu `/users`, SSO).
-   * Bila dipanggil pintu internal, tenant WAJIB dan hasil difilter oleh
-   * `HospitalRole.enabled` milik RS tersebut (role dinonaktifkan hidden).
-   */
-  async listAssignableRoles(opts: { hospitalId?: string | null; permissions?: string[] } = {}) {
-    if (opts.hospitalId) {
-      if (!opts.permissions?.includes("users.read")) throw authError.insufficientPermissions();
-      const rows = await this.prisma.hospitalRole.findMany({
-        where: {
-          hospitalId: opts.hospitalId,
-          enabled: true,
-          role: { key: { in: [...HOSPITAL_ASSIGNABLE_ROLES] } }
-        },
-        select: { role: { select: { key: true, name: true } } }
-      });
-      return rows.map((row) => row.role);
-    }
+  listAssignableRoles() {
     return this.prisma.role.findMany({
       where: { key: { in: [...HOSPITAL_ASSIGNABLE_ROLES] } },
       select: { key: true, name: true },
@@ -259,26 +242,25 @@ export class UsersService {
   }
 
   async create(actorId: string | undefined, input: CreateUserDto, actor?: JwtPayload) {
-    // [SA-SIMRS-0024 / L2] Kebijakan HOSPITAL_ADMIN-only dijalankan UNCONDITIONAL
-    // SEBELUM cabang `isSystemAdmin` — admin SSO TIDAK bisa menyusupkan peran klinis.
-    const roleKeys = normalizeSsoRoleKeys(input.roleKeys);
+    // [migrasi SSO] password lokal DIHAPUS dari DTO — identitas via SSO supabase_sub.
     let hospitalId: string | null | undefined = input.hospitalId;
-    const departmentId = input.departmentId;
+    let departmentId = input.departmentId;
+    let roleKeys = input.roleKeys;
 
-    if (roleKeys?.length) {
-      if (!hospitalId?.trim()) throw authError.hospitalRequired();
-      const hospital = await this.prisma.hospital.findUnique({ where: { id: hospitalId.trim() } });
-      if (!hospital || hospital.status !== "ACTIVE") {
-        throw authError.validationFailed("Rumah sakit tidak ditemukan atau tidak aktif");
+    if (actor && !this.isSystemAdmin(actor)) {
+      // [F4] Admin SSO kanonis = SYSTEM_ADMIN, TIDAK bergantung pada `actor.hospitalId`.
+      // Fallback: tenant dari actor bila ada, atau hospital AKTIF pertama.
+      if (!hospitalId) {
+        const firstActive = await this.prisma.hospital.findFirst({
+          where: { status: "ACTIVE" },
+          orderBy: { createdAt: "asc" }
+        });
+        hospitalId = actor.hospitalId ?? firstActive?.id ?? null;
       }
-      hospitalId = hospital.id;
-    } else if (actor && !this.isSystemAdmin(actor) && !hospitalId) {
-      // Hanya jalur TANPA peran yang masih memakai fallback tenant lama.
-      const firstActive = await this.prisma.hospital.findFirst({
-        where: { status: "ACTIVE" },
-        orderBy: { createdAt: "asc" }
-      });
-      hospitalId = actor.hospitalId ?? firstActive?.id ?? null;
+      roleKeys = filterHospitalAssignableRoles(roleKeys ?? []);
+      if (roleKeys.length === 0) {
+        throw new ForbiddenException("Pilih minimal satu role staff yang valid");
+      }
     }
 
     // [Batch 2 / C2-a] SATU transaksi: user + role + token aktivasi + audit.
@@ -368,9 +350,6 @@ export class UsersService {
   }
 
   async update(actorId: string | undefined, id: string, input: UpdateUserDto, actor?: JwtPayload) {
-    // [SA-SIMRS-0024 / L2] UNCONDITIONAL, sebelum cabang isSystemAdmin —
-    // `[]` diperbolehkan (hapus role), selain itu HANYA HOSPITAL_ADMIN.
-    const authorizedRoleKeys = normalizeSsoRoleKeys(input.roleKeys, { allowEmpty: true });
     await this.assertCanManageUser(actor, id);
 
     // [Batch 2 / K7] HANYA principal ADMIN_SSO (penanda dari SupabaseSsoGuard)
@@ -383,25 +362,25 @@ export class UsersService {
     }
 
     // [migrasi SSO] password lokal DIHAPUS dari DTO — identitas via SSO supabase_sub.
-    let roleKeys = authorizedRoleKeys;
+    let roleKeys = input.roleKeys;
 
-    // Peran tenant wajib terikat RS; tanpa hospitalId → 400 hospital-required.
-    if (roleKeys?.length && !hospitalChange) {
-      const target = await this.prisma.user.findUnique({
-        where: { id },
-        select: { hospitalId: true }
-      });
-      if (!target?.hospitalId) throw authError.hospitalRequired();
-    }
-
-    // Preseden F4: peran protected pada target tidak ditimpa actor non-SSO.
+    // Filter role DIPERTAHANKAN persis seperti F4 (termasuk untuk SSO) —
+    // K7 hanya mengubah jalur hospitalId, TIDAK melonggarkan assignment role.
     if (actor && !this.isSystemAdmin(actor) && roleKeys !== undefined) {
       const target = await this.prisma.user.findUnique({
         where: { id },
         include: { roles: { include: { role: true } } }
       });
       const targetRoleKeys = target?.roles.map((r) => r.role.key) ?? [];
-      if (shouldPreserveRolesForHospitalAdmin(targetRoleKeys)) roleKeys = undefined;
+
+      if (shouldPreserveRolesForHospitalAdmin(targetRoleKeys)) {
+        roleKeys = undefined;
+      } else {
+        roleKeys = filterHospitalAssignableRoles(roleKeys);
+        if ((input.roleKeys?.length ?? 0) > 0 && roleKeys.length === 0) {
+          throw new ForbiddenException("Role staff tidak valid untuk rumah sakit ini");
+        }
+      }
     }
 
     const data: Prisma.UserUpdateInput = {

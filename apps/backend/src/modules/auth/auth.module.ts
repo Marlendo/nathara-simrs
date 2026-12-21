@@ -13,7 +13,6 @@ import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { CsrfGuard } from "./csrf.guard";
 import { DoorResolutionGuard } from "./door-resolution.guard";
-import { HospitalRolesService } from "./hospital-roles.service";
 import { InternalAuthController } from "./internal-auth.controller";
 import { InternalLoginThrottleGuard } from "./internal-login-throttle.guard";
 import { InternalLoginService } from "./internal-login.service";
@@ -41,8 +40,7 @@ import { SupabaseSsoGuard } from "./supabase-sso.guard";
     InternalLoginService,
     InternalLoginThrottleGuard,
     CsrfGuard,
-    DoorResolutionGuard,
-    HospitalRolesService
+    DoorResolutionGuard
   ],
   exports: [
     AuthService,

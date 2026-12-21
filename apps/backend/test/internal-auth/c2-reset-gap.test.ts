@@ -138,12 +138,6 @@ function makeFake() {
       findUnique: async ({ where }: { where: { id: string } }) =>
         hospitals.find((hospital) => hospital.id === where.id) ?? null
     },
-    // [SA-SIMRS-0024] Invite/POST users memprovision peran RS (aditif).
-    hospitalRole: {
-      createMany: async ({ data }: { data: Array<{ hospitalId: string; roleId: string }> }) => ({
-        count: data.length
-      })
-    },
     userAuthToken: {
       findUnique: async ({ where }: { where: { tokenHash: string } }) =>
         tokens.find((token) => token.tokenHash === where.tokenHash) ?? null,
@@ -266,17 +260,12 @@ function service(fake: ReturnType<typeof makeFake>) {
 describe("Batch 2 / C — reset gap (C2-a, C2-b, C2-c)", () => {
   it("C-T08: POST /users → token aktivasi sekali tampil, SATU transaksi, TANPA password default", async () => {
     const fake = makeFake();
-    fake.seedRole("HOSPITAL_ADMIN");
+    fake.seedRole("DOCTOR");
     const { users } = service(fake);
 
     const created = await users.create(
       "admin-local-1",
-      {
-        email: "admin.contoh@example.invalid",
-        name: "Admin RS Contoh",
-        roleKeys: ["HOSPITAL_ADMIN"],
-        hospitalId: "hospital-a"
-      },
+      { email: "dokter.contoh@example.invalid", name: "Dokter Contoh", roleKeys: ["DOCTOR"], hospitalId: "hospital-a" },
       ssoActor
     );
 
@@ -301,16 +290,11 @@ describe("Batch 2 / C — reset gap (C2-a, C2-b, C2-c)", () => {
 
   it("C-T08: akun dari POST /users bisa aktivasi lalu login internal", async () => {
     const fake = makeFake();
-    fake.seedRole("HOSPITAL_ADMIN");
+    fake.seedRole("NURSE");
     const { users, admin } = service(fake);
     const created = await users.create(
       "admin-local-1",
-      {
-        email: "admin2.contoh@example.invalid",
-        name: "Admin RS Dua",
-        roleKeys: ["HOSPITAL_ADMIN"],
-        hospitalId: "hospital-a"
-      },
+      { email: "perawat.contoh@example.invalid", name: "Perawat Contoh", roleKeys: ["NURSE"] },
       ssoActor
     );
 
@@ -334,16 +318,11 @@ describe("Batch 2 / C — reset gap (C2-a, C2-b, C2-c)", () => {
 
   it("C-T03/C2: regenerasi reset membuat token lama (reset DAN aktivasi) tidak berlaku", async () => {
     const fake = makeFake();
-    fake.seedRole("HOSPITAL_ADMIN");
+    fake.seedRole("CASHIER");
     const { users, admin } = service(fake);
     const created = await users.create(
       "admin-local-1",
-      {
-        email: "admin3.contoh@example.invalid",
-        name: "Admin RS Tiga",
-        roleKeys: ["HOSPITAL_ADMIN"],
-        hospitalId: "hospital-a"
-      },
+      { email: "kasir.contoh@example.invalid", name: "Kasir Contoh", roleKeys: ["CASHIER"] },
       ssoActor
     );
 
@@ -375,15 +354,15 @@ describe("Batch 2 / C — reset gap (C2-a, C2-b, C2-c)", () => {
 
   it("C2-b: HOSPITAL_ADMIN hanya reset staf RS-nya; tenant/izin/akun SSO/SYSTEM_ADMIN ditolak", async () => {
     const fake = makeFake();
-    fake.seedRole("HOSPITAL_ADMIN");
+    fake.seedRole("RECEPTIONIST");
     fake.seedRole("SYSTEM_ADMIN");
     const { admin } = service(fake);
     const receptionist = await admin.invite(
-      { email: "admin4.contoh@example.invalid", name: "Admin RS A", roleKeys: ["HOSPITAL_ADMIN"], hospitalId: "hospital-a" },
+      { email: "resepsionis.contoh@example.invalid", name: "Resepsionis Contoh", roleKeys: ["RECEPTIONIST"], hospitalId: "hospital-a" },
       { actorId: "admin-local-1" }
     );
     const otherHospital = await admin.invite(
-      { email: "admin5.contoh@example.invalid", name: "Admin RS B", roleKeys: ["HOSPITAL_ADMIN"], hospitalId: "hospital-b" },
+      { email: "resepsionis.b@example.invalid", name: "Resepsionis B", roleKeys: ["RECEPTIONIST"], hospitalId: "hospital-b" },
       { actorId: "admin-local-1" }
     );
     const systemAdmin = await admin.invite(
@@ -459,16 +438,11 @@ describe("Batch 2 / C — reset gap (C2-a, C2-b, C2-c)", () => {
 
   it("C2-b/C2-c: jalur /password/reset HANYA menerima token RESET", async () => {
     const fake = makeFake();
-    fake.seedRole("HOSPITAL_ADMIN");
+    fake.seedRole("PHARMACIST");
     const { users, admin } = service(fake);
     const created = await users.create(
       "admin-local-1",
-      {
-        email: "admin6.contoh@example.invalid",
-        name: "Admin RS Enam",
-        roleKeys: ["HOSPITAL_ADMIN"],
-        hospitalId: "hospital-a"
-      },
+      { email: "apoteker.contoh@example.invalid", name: "Apoteker Contoh", roleKeys: ["PHARMACIST"] },
       ssoActor
     );
     const rejected = await admin

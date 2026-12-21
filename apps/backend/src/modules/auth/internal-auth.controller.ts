@@ -15,7 +15,7 @@
  * @see plan/sa_simrs_0020_f1_contract.md §6.1, §8
  */
 
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
@@ -32,8 +32,6 @@ import { InternalChangePasswordDto } from "./dto/internal-change-password.dto";
 import { InternalForgotPasswordDto } from "./dto/internal-forgot-password.dto";
 import { InternalLoginDto } from "./dto/internal-login.dto";
 import { InternalRevokeSessionDto } from "./dto/internal-revoke-session.dto";
-import { SetHospitalRoleEnabledDto } from "./dto/set-hospital-role-enabled.dto";
-import { HospitalRolesService } from "./hospital-roles.service";
 import { InternalAudience } from "./internal-audience.decorator";
 import { authError } from "./internal-auth.errors";
 import { SkipInternalCookieReissue } from "./internal-cookie-reissue.decorator";
@@ -57,8 +55,7 @@ export class InternalAuthController {
     private readonly sessions: InternalSessionService,
     private readonly loginService: InternalLoginService,
     private readonly adminUsers: AdminUsersService,
-    private readonly users: UsersService,
-    private readonly hospitalRoles: HospitalRolesService
+    private readonly users: UsersService
   ) {}
 
   /** Cookie baru: staff (idle) + csrf (absolut). TIDAK menyentuh simrs_sso. */
@@ -118,53 +115,8 @@ export class InternalAuthController {
   @InternalAudience("staff")
   listStaffAssignableRoles(@Req() req: InternalRequest) {
     if (!req.user.permissions.includes("users.read")) throw authError.insufficientPermissions();
-    if (!req.user.hospitalId) throw authError.tenantMissing();
-    // [SA-SIMRS-0024] Role yang sudah dinonaktifkan RS ini TIDAK ditawarkan.
-    return this.users.listAssignableRoles({
-      hospitalId: req.user.hospitalId,
-      permissions: req.user.permissions
-    });
-  }
-
-  /**
-   * [SA-SIMRS-0024 / P1] Ketersediaan peran RS milik principal. Tanpa grant baru
-   * (`users.read` sudah dimiliki HOSPITAL_ADMIN). Tenant DARI SESII, bukan body.
-   */
-  @Get("hospital-roles")
-  @SkipThrottle({ login: true })
-  @UseGuards(InternalSessionGuard, PermissionsGuard)
-  @RequirePermissions("users.read")
-  @InternalAudience("staff")
-  listHospitalRoles(@Req() req: InternalRequest) {
-    return this.hospitalRoles.list({
-      actorId: req.user.localUserId ?? req.user.userId,
-      hospitalId: req.user.hospitalId,
-      permissions: req.user.permissions
-    });
-  }
-
-  /**
-   * [SA-SIMRS-0024 / P1] Toggle ketersediaan peran RS. Filter KOMPOSIT
-   * `(hospitalId sesi, roleId)` + 404 bila tidak ada; reserved/pinned/in-use
-   * ditolak. Audit ROLE_CHANGE satu transaksi.
-   */
-  @Put("hospital-roles/:roleId")
-  @Throttle({ login: { limit: 10, ttl: 60000 } })
-  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard)
-  @RequirePermissions("users.write")
-  @InternalAudience("staff")
-  setHospitalRoleEnabled(
-    @Param("roleId") roleId: string,
-    @Body() dto: SetHospitalRoleEnabledDto,
-    @Req() req: InternalRequest
-  ) {
-    return this.hospitalRoles.setEnabled(roleId.trim(), dto.enabled, {
-      actorId: req.user.localUserId ?? req.user.userId,
-      hospitalId: req.user.hospitalId,
-      permissions: req.user.permissions,
-      ip: req.ip,
-      userAgent: typeof req.headers?.["user-agent"] === "string" ? req.headers["user-agent"] : undefined
-    });
+    // Katalog role global (bukan data RS) — tetap butuh sesi internal + izin baca.
+    return this.users.listAssignableRoles();
   }
 
   /** [SA-SIMRS-0023 / P0] Response allow-list, array langsung (parity `/users`). */

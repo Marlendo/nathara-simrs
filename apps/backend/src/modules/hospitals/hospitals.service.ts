@@ -11,7 +11,6 @@ import { ConflictException, Injectable, NotFoundException } from "@nestjs/common
 import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 
 import { HospitalContextService } from "../../shared/context/hospital-context.service";
-import { ensureHospitalRoleDefaults } from "../../shared/hospital-role/hospital-role.defaults";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 
 import { CreateHospitalDto } from "./dto/create-hospital.dto";
@@ -85,9 +84,6 @@ export class HospitalsService {
           },
           select: HOSPITAL_SELECT
         });
-        // [SA-SIMRS-0024] RS baru langsung punya semua peran non-reserved tersedia.
-        // Satu transaksi dengan create + audit; reserved tidak pernah diprovision.
-        await ensureHospitalRoleDefaults(tx, hospital.id, actorId ?? null);
         await tx.auditLog.create({
           data: {
             action: AuditAction.SETTING_UPDATE,

@@ -12,7 +12,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 
-import { ensureHospitalRoleDefaults } from "../../shared/hospital-role/hospital-role.defaults";
+import { RESERVED_INTERNAL_ROLE_KEYS } from "../../common/auth/principal";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import {
   accountTokenOnce,
@@ -20,6 +20,7 @@ import {
   issueAccountToken,
   persistAccountToken
 } from "../auth/account-token";
+import { normalizeRoleKey } from "../auth/auth-role.util";
 import {
   assertAuthTokenUsable,
   AUTH_TOKEN_KINDS,
@@ -28,7 +29,6 @@ import {
 import { authError, internalAuthError } from "../auth/internal-auth.errors";
 import { hashInternalPassword, validateInternalPasswordPolicy } from "../auth/internal-password.util";
 import { hashOpaqueToken } from "../auth/internal-session-cookie.util";
-import { normalizeSsoRoleKeys } from "../auth/sso-role-policy";
 
 import { InternalActivateDto } from "./dto/admin-activate.dto";
 import { AdminInviteUserDto } from "./dto/admin-invite-user.dto";
@@ -47,29 +47,36 @@ export class AdminUsersService {
   }
 
   /**
-   * [SA-SIMRS-0024] Invite akun tenant: tepat SATU peran `HOSPITAL_ADMIN`
-   * dan hospitalId WAJIB (TIDAK ada silent default ke RS pertama).
-   * PasswordHash tetap NULL + token aktivasi 24 jam; reserved ditolak.
+   * F4 invite: buat User internal dengan passwordHash = NULL + token aktivasi
+   * 24 jam. Role reserved DITOLAK (account internal tidak boleh jadi ADMIN_SSO).
+   * hospitalId kosong → hospital AKTIF pertama; admin SSO tidak dipaksa punya.
    */
   async invite(input: AdminInviteUserDto, actor: Actor = {}) {
     const email = (input.email ?? "").trim().toLowerCase();
     const name = (input.name ?? "").trim();
-    // Kebijakan dijalankan SEBELUM apa pun: kosong/reserved/peran lain ditolak.
-    const roleKeys = normalizeSsoRoleKeys(input.roleKeys ?? [])!;
+    const roleKeys = [...new Set((input.roleKeys ?? []).map((key) => key.trim()).filter(Boolean))];
 
+    if (roleKeys.some((key) => RESERVED_INTERNAL_ROLE_KEYS.has(normalizeRoleKey(key)))) {
+      throw authError.roleReserved();
+    }
     if (!email || !name) throw authError.validationFailed("Email dan nama wajib diisi");
 
     const duplicate = await this.prisma.user.findUnique({ where: { email } });
     if (duplicate) throw internalAuthError(409, "validation-failed", "Email sudah terdaftar");
 
-    // WAJIB eksplisit — jangan pernah menebak RS aktif pertama (tenant salah).
-    const requestedHospitalId = input.hospitalId?.trim();
-    if (!requestedHospitalId) throw authError.hospitalRequired();
-    const hospital = await this.prisma.hospital.findUnique({ where: { id: requestedHospitalId } });
-    if (!hospital || hospital.status !== "ACTIVE") {
-      throw authError.validationFailed("Rumah sakit tidak ditemukan atau tidak aktif");
+    let hospitalId: string;
+    if (input.hospitalId?.trim()) {
+      const hospital = await this.prisma.hospital.findUnique({ where: { id: input.hospitalId.trim() } });
+      if (!hospital) throw authError.validationFailed("Rumah sakit tidak ditemukan");
+      hospitalId = hospital.id;
+    } else {
+      const firstActive = await this.prisma.hospital.findFirst({
+        where: { status: "ACTIVE" },
+        orderBy: { createdAt: "asc" }
+      });
+      if (!firstActive) throw authError.validationFailed("Belum ada rumah sakit aktif");
+      hospitalId = firstActive.id;
     }
-    const hospitalId: string = hospital.id;
 
     const roles = roleKeys.length
       ? await this.prisma.role.findMany({ where: { key: { in: roleKeys } }, select: { id: true, key: true } })
@@ -79,8 +86,6 @@ export class AdminUsersService {
     const now = new Date();
     const issued = issueAccountToken(this.appUrl(), "ACTIVATION", now);
     const user = await this.prisma.$transaction(async (tx) => {
-      // [SA-SIMRS-0024] Pastikan RS tenant punya katalog peran (idempotent).
-      await ensureHospitalRoleDefaults(tx, hospitalId, actor.actorId ?? null);
       const created = await tx.user.create({
         data: {
           email,

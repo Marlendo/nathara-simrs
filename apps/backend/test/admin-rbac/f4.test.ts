@@ -1,6 +1,6 @@
 /**
  * F4 acceptance tests — invite → activate → login internal, reset revoke,
- * role reserved, permission default deny, invite HOSPITAL_ADMIN-only + RS wajib.
+ * role reserved, permission default deny, hospitalId default.
  * Runner: bun test apps/backend/test/admin-rbac
  *
  * ZERO dependency baru, ZERO secret/PII nyata, ZERO tulis ke DB prod/sentral.
@@ -70,7 +70,6 @@ function makeFake() {
   ];
   const rolePermissions: Array<{ roleId: string; permissionId: string }> = [];
   const audits: Array<Record<string, unknown>> = [];
-  const hospitalRoles: Array<{ hospitalId: string; roleId: string; enabled: boolean }> = [];
   const hospitals = [
     { id: "hospital-b", code: "RS-B", name: "RS B", status: "ACTIVE", createdAt: new Date("2026-01-02T00:00:00Z") },
     { id: "hospital-a", code: "RS-A", name: "RS A", status: "ACTIVE", createdAt: new Date("2026-01-01T00:00:00Z") },
@@ -123,18 +122,7 @@ function makeFake() {
       findFirst: async ({ where }: { where: { status: string }; orderBy?: unknown }) =>
         hospitals
           .filter((h) => h.status === where.status)
-          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0] ?? null,
-      findMany: async () => [...hospitals]
-    },
-    hospitalRole: {
-      createMany: async ({ data }: { data: Array<{ hospitalId: string; roleId: string }> }) => {
-        for (const row of data) {
-          if (!hospitalRoles.some((r) => r.hospitalId === row.hospitalId && r.roleId === row.roleId)) {
-            hospitalRoles.push({ ...row, enabled: true });
-          }
-        }
-        return { count: data.length };
-      }
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0] ?? null
     },
     role: {
       findMany: async ({ where }: { where?: { key?: { in?: string[] } } } = {}) =>
@@ -262,7 +250,7 @@ function makeFake() {
 
   const assignedRoles: Array<{ userId: string; roleId: string }> = [];
 
-  return { prisma, users, sessions, tokens, roles, rolePermissions, audits, assignedRoles, hospitalRoles };
+  return { prisma, users, sessions, tokens, roles, rolePermissions, audits, assignedRoles };
 }
 
 const fakeConfig = {
@@ -296,25 +284,18 @@ function seedRole(fake: ReturnType<typeof makeFake>, key: string): Role {
 // ───────────────────────────── acceptance ─────────────────────────────
 
 describe("F4 — admin user management & RBAC", () => {
-  it("invite: HOSPITAL_ADMIN + hospitalId wajib, passwordHash null, token sekali tampil", async () => {
+  it("invite: hospitalId default = RS aktif pertama, passwordHash null, token sekali tampil", async () => {
     const fake = makeFake();
-    const role = seedRole(fake, "HOSPITAL_ADMIN");
+    const role = seedRole(fake, "NURSE");
     const service = new AdminUsersService(fake.prisma as unknown as PrismaService, fakeConfig);
 
     const result = await service.invite(
-      {
-        email: "admin-rs@example.invalid",
-        name: "Admin RS Contoh",
-        roleKeys: [role.key],
-        hospitalId: "hospital-a"
-      },
+      { email: "nurse@example.invalid", name: "Perawat Contoh", roleKeys: [role.key] },
       { actorId: "admin-local-1" }
     );
 
     expect(result.hospitalId).toBe("hospital-a");
-    expect(result.roles).toEqual(["HOSPITAL_ADMIN"]);
-    // Provisioning RS: role non-reserved otomatis tersedia, reserved tidak masuk.
-    expect(fake.hospitalRoles.some((r) => r.hospitalId === "hospital-a" && r.roleId === role.id)).toBe(true);
+    expect(result.roles).toEqual(["NURSE"]);
     expect(fake.users[0]?.passwordHash).toBeNull();
     expect(fake.users[0]?.supabaseSub).toBeNull();
     expect(result.activation.token.length).toBeGreaterThan(40);
@@ -324,56 +305,33 @@ describe("F4 — admin user management & RBAC", () => {
     expect(fake.audits.some((a) => a.action === "USER_CREATE" && a.actorId === "admin-local-1")).toBe(true);
   });
 
-  it("invite: hanya HOSPITAL_ADMIN; reserved/peran lain/kosong/tanpa RS ditolak", async () => {
+  it("invite: hospitalId eksplisit dipakai; peran reserved dan peran unknown ditolak", async () => {
     const fake = makeFake();
-    seedRole(fake, "HOSPITAL_ADMIN");
-    seedRole(fake, "DOCTOR");
     const service = new AdminUsersService(fake.prisma as unknown as PrismaService, fakeConfig);
-    const base = { email: "x@example.invalid", name: "X", hospitalId: "hospital-b" };
-
-    for (const keys of [["admin"], ["SYSTEM_ADMIN"]]) {
-      const reserved = await service
-        .invite({ ...base, roleKeys: keys }, { actorId: "admin-local-1" })
-        .catch((error: unknown) => error);
-      expect(codeOf(reserved)).toMatchObject({ status: 403, code: "role-reserved" });
-    }
-    for (const keys of [["DOCTOR"], ["HOSPITAL_ADMIN", "DOCTOR"], ["UNKNOWN_ROLE"]]) {
-      const badRole = await service
-        .invite({ ...base, roleKeys: keys }, { actorId: "admin-local-1" })
-        .catch((error: unknown) => error);
-      expect(codeOf(badRole)).toMatchObject({ status: 403, code: "role-not-assignable" });
-    }
-    const emptyRole = await service
-      .invite({ ...base, roleKeys: [] }, { actorId: "admin-local-1" })
+    const reserved = await service
+      .invite({ email: "x@example.invalid", name: "X", roleKeys: ["admin"] }, { actorId: "admin-local-1" })
       .catch((error: unknown) => error);
-    expect(codeOf(emptyRole)).toMatchObject({ status: 400, code: "role-required" });
+    expect(codeOf(reserved)).toMatchObject({ status: 403, code: "role-reserved" });
 
-    const noHospital = await service
-      .invite({ email: "x@example.invalid", name: "X", roleKeys: ["HOSPITAL_ADMIN"] }, { actorId: "admin-local-1" })
+    const unknownRole = await service
+      .invite({ email: "x@example.invalid", name: "X", roleKeys: ["UNKNOWN_ROLE"] }, { actorId: "admin-local-1" })
       .catch((error: unknown) => error);
-    // TIDAK ada silent default ke RS aktif pertama.
-    expect(codeOf(noHospital)).toMatchObject({ status: 400, code: "hospital-required" });
-    expect(fake.users).toHaveLength(0);
+    expect(codeOf(unknownRole)).toMatchObject({ status: 400, code: "validation-failed" });
 
+    seedRole(fake, "DOCTOR");
     const ok = await service.invite(
-      { email: "admin-b@example.invalid", name: "Admin B", roleKeys: ["hospital_admin"], hospitalId: "hospital-b" },
+      { email: "d@example.invalid", name: "D", roleKeys: ["DOCTOR"], hospitalId: "hospital-b" },
       { actorId: "admin-local-1" }
     );
     expect(ok.hospitalId).toBe("hospital-b");
-    expect(ok.roles).toEqual(["HOSPITAL_ADMIN"]);
   });
 
   it("invite → activate → login internal, token sekali pakai", async () => {
     const fake = makeFake();
-    seedRole(fake, "HOSPITAL_ADMIN");
+    seedRole(fake, "NURSE");
     const admin = new AdminUsersService(fake.prisma as unknown as PrismaService, fakeConfig);
     const invited = await admin.invite(
-      {
-        email: "admin2@example.invalid",
-        name: "Admin Dua",
-        roleKeys: ["HOSPITAL_ADMIN"],
-        hospitalId: "hospital-a"
-      },
+      { email: "nurse2@example.invalid", name: "Perawat Dua", roleKeys: ["NURSE"] },
       { actorId: "admin-local-1" }
     );
 
@@ -403,14 +361,9 @@ describe("F4 — admin user management & RBAC", () => {
 
   it("password policy ditolak tanpa membakar token", async () => {
     const fake = makeFake();
-    seedRole(fake, "HOSPITAL_ADMIN");
+    seedRole(fake, "CASHIER");
     const admin = new AdminUsersService(fake.prisma as unknown as PrismaService, fakeConfig);
-    const invited = await admin.invite({
-      email: "admin3@example.invalid",
-      name: "Admin Tiga",
-      roleKeys: ["HOSPITAL_ADMIN"],
-      hospitalId: "hospital-a"
-    });
+    const invited = await admin.invite({ email: "cashier@example.invalid", name: "Kasir", roleKeys: ["CASHIER"] });
     const rejected = await admin
       .activate({ token: invited.activation.token, newPassword: "lemah" })
       .catch((error: unknown) => error);
@@ -420,14 +373,9 @@ describe("F4 — admin user management & RBAC", () => {
 
   it("reset password: revoke semua sesi + token lama RESET dibatalkan + audit", async () => {
     const fake = makeFake();
-    seedRole(fake, "HOSPITAL_ADMIN");
+    seedRole(fake, "DOCTOR");
     const admin = new AdminUsersService(fake.prisma as unknown as PrismaService, fakeConfig);
-    const invited = await admin.invite({
-      email: "admin4@example.invalid",
-      name: "Admin Empat",
-      roleKeys: ["HOSPITAL_ADMIN"],
-      hospitalId: "hospital-a"
-    });
+    const invited = await admin.invite({ email: "doc@example.invalid", name: "Dokter", roleKeys: ["DOCTOR"] });
     const sessions = new InternalSessionService(fake.prisma as unknown as PrismaService, fakeConfig);
     const first = await sessions.create({ userId: invited.id });
     const second = await sessions.create({ userId: invited.id });

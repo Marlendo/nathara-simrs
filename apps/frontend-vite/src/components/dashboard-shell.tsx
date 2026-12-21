@@ -206,13 +206,6 @@ export function getNavItems(
         icon: Shield,
         group: "Administrasi"
       },
-      // [SA-SIMRS-0024] Ketersediaan peran RS — dikelola HOSPITAL_ADMIN.
-      {
-        href: `${base}/roles`,
-        label: "Peran RS",
-        icon: Shield,
-        group: "Administrasi"
-      },
       {
         href: `${base}/settings`,
         label: "Profil Saya",
