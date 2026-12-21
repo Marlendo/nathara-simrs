@@ -114,11 +114,13 @@ describe("DEV-0029 — FE interceptor: 401 data tidak loop redirect", () => {
   it("probe memakai fetch native ke /v1/auth/internal/me + credentials include", () => {
     expect(apiCode).toContain('fetch("/v1/auth/internal/me"');
     expect(apiCode).toContain('credentials: "include"');
-    expect(apiCode).toMatch(/SESSION_PROBE_PATHS[^\n]*\/auth\/internal\/me/);
+    // SA-0025: konstanta dimutakhirkan (dulu SESSION_PROBE_PATHS) — makna sama.
+    expect(apiCode).toMatch(/INTERNAL_SELF_PROBE_PATH[^\n]*\/auth\/internal\/me/);
   });
 
   it("401 dari probe sesi sendiri tidak memicu probe lanjutan", () => {
-    expect(branch401).toContain("!isSessionProbe");
+    // SA-0025: identifier dimutakhirkan (dulu isSessionProbe) — makna sama.
+    expect(branch401).toContain("!isInternalSelfProbe");
   });
 
   it("403 data TETAP tidak redirect (ErrorState inline)", () => {

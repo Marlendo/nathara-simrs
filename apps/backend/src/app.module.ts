@@ -16,6 +16,7 @@ import { AbacGuard } from "./common/auth/abac.guard";
 import { AccessControlModule } from "./common/auth/access-control.module";
 import { MacGuard } from "./common/auth/mac.guard";
 import { AuthThrottlerGuard } from "./common/http/auth-throttler.guard";
+import { loginThrottleSkipIf } from "./common/http/login-throttle.util";
 import { validateEnv } from "./config/env.schema";
 import { AdminModule } from "./modules/admin/admin.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
@@ -88,7 +89,11 @@ import { StorageModule } from "./shared/storage/storage.module";
       {
         name: "login",
         ttl: 60000,
-        limit: 5
+        limit: 5,
+        // SA-SIMRS-0025: bucket 5/menit HANYA untuk route kredensial. Tanpa
+        // skipIf ini, endpoint data/admin ikut terkena 5/menit → 429 storm.
+        // Limit/TTL tidak dilonggarkan; `short`/`long` tetap jalan di semua route.
+        skipIf: loginThrottleSkipIf
       }
     ]),
     PrismaModule,

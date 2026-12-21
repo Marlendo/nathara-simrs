@@ -7,7 +7,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -37,8 +37,9 @@ import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
-import { clearAuthSession, fetchActiveSession, logoutActiveSession } from "@/lib/auth-session";
+import { clearAuthSession, logoutActiveSession } from "@/lib/auth-session";
 import { canAccessPath, canShowHospitalAdminNav, resolveLoginPath } from "@/lib/dashboard-routes";
+import { useAuthMe } from "@/lib/use-auth-me";
 import { displayName } from "@/lib/display-name";
 import { roleStore } from "@/lib/role-store";
 import {
@@ -389,15 +390,8 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
     setIsHydrated(true);
   }, []);
 
-  const me = useQuery({
-    queryKey: ["auth-me"],
-    // F3: /system-admin SSO-only; grup operasional boleh sesi internal staff.
-    queryFn: () => fetchActiveSession(prefix === "/system-admin"),
-    retry: false,
-    enabled: isHydrated,
-    staleTime: 0,
-    refetchOnMount: "always"
-  });
+  // SA-0025: resolver sama, cache 60s, tanpa refetchOnMount "always".
+  const me = useAuthMe(prefix === "/system-admin");
 
   useEffect(() => {
     if (!me.isError) return;

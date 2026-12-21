@@ -7,6 +7,7 @@
 
 import { Body, Controller, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
@@ -19,6 +20,8 @@ import { RolesService } from "./roles.service";
 @ApiTags("roles")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard, PermissionsGuard)
+// SA-SIMRS-0025 defense-in-depth: master peran bukan kredensial.
+@SkipThrottle({ login: true })
 @Controller("roles")
 export class RolesController {
   constructor(private readonly roles: RolesService) {}

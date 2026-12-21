@@ -9,6 +9,7 @@
 
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
@@ -25,6 +26,8 @@ import { HospitalsService } from "./hospitals.service";
 @Controller("hospitals")
 @UseGuards(DoorResolutionGuard, PermissionsGuard)
 @InternalAudience("staff")
+// SA-SIMRS-0025 defense-in-depth: data RS bukan kredensial.
+@SkipThrottle({ login: true })
 export class HospitalsController {
   constructor(private readonly hospitals: HospitalsService) {}
 

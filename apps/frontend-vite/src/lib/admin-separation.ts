@@ -18,6 +18,31 @@ export type HospitalAdminDecision =
   | { action: "deny-403" };
 
 /**
+ * [SA-SIMRS-0025] Putusan guard area `/admin/*` (legacy AppLayout).
+ * Endpoint data `/admin` adalah SSO-only — principal internal pasti 401.
+ * Karena itu internal DIPANTULKAN ke `/hospital-admin` SEBELUM halaman/query
+ * admin dipasang (bukan 401 → probe → retry storm). SSO non-kanonis → 403.
+ */
+export type AdminAreaDecision =
+  | { action: "allow" }
+  | { action: "redirect-hospital-admin" }
+  | { action: "redirect-login"; error: "session-invalid" }
+  | { action: "deny-403" };
+
+export function decideAdminAreaAccess(
+  sso: AuthUser | null,
+  internal: AuthUser | null
+): AdminAreaDecision {
+  if (sso) {
+    return sso.ssoPrincipal === "ADMIN_SSO"
+      ? { action: "allow" }
+      : { action: "deny-403" };
+  }
+  if (!internal) return { action: "redirect-login", error: "session-invalid" };
+  return { action: "redirect-hospital-admin" };
+}
+
+/**
  * Putusan guard `/hospital-admin/*` dari dua hasil resolver pintu.
  *
  * - R3/R4 (F1): `sso` deterministik menang bila `/v1/auth/me` sah; TANPA fallback

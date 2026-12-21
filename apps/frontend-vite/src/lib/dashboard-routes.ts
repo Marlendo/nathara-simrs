@@ -106,6 +106,16 @@ export function canShowHospitalAdminNav(
   return ssoPrincipal !== "ADMIN_SSO";
 }
 
+/**
+ * [SA-SIMRS-0025] Menu `/admin` (legacy AppLayout) HANYA untuk ADMIN_SSO.
+ * Principal internal — termasuk HOSPITAL_ADMIN — tidak melihatnya; guard router
+ * juga memantulkan internal ke `/hospital-admin` sebelum endpoint data dipanggil.
+ * Flag berasal dari `/v1/auth/me`, bukan tebakan dari roles lokal.
+ */
+export function canShowAdminNav(ssoPrincipal?: "ADMIN_SSO" | "STANDARD"): boolean {
+  return ssoPrincipal === "ADMIN_SSO";
+}
+
 export function canAccessPath(
   roles: readonly string[] | null | undefined,
   pathname: string,

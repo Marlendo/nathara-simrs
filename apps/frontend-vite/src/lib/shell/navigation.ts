@@ -62,6 +62,24 @@ export function groupNavItems(items: readonly ShellNavItem[]): NavGroupData[] {
 }
 
 /**
+ * [SA-SIMRS-0025] Sembunyikan grup/item area `/admin` untuk principal non-admin.
+ * Murni data — keputusan peran ada di `canShowAdminNav()` (dashboard-routes).
+ * Grup lain tidak berubah; grup kosong dibuang.
+ */
+export function filterAdminNavGroups(
+  groups: readonly NavGroupData[],
+  allowAdmin: boolean
+): NavGroupData[] {
+  if (allowAdmin) return groups.map((group) => ({ ...group, items: [...group.items] }));
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.url.startsWith("/admin"))
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+/**
  * Route legacy `(app)` — SEMUA route existing dipertahankan apa adanya.
  * Hanya label yang diselaraskan ke bahasa Indonesia.
  */

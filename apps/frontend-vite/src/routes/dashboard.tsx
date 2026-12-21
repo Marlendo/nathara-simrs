@@ -7,7 +7,7 @@
  * Seluruh angka berasal dari API existing; NOL data tiruan.
  */
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { CalendarClock, ClipboardList, CreditCard, Pill, Stethoscope, Users } from "lucide-react";
 import { useMemo } from "react";
 
@@ -15,7 +15,7 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { EmptyState, ErrorState, LoadingState, StatusBadge } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { fetchActiveSession } from "@/lib/auth-session";
+import { useAuthMe } from "@/lib/use-auth-me";
 import { displayName } from "@/lib/display-name";
 import {
   listAppointments,
@@ -40,10 +40,7 @@ export default function DashboardPage() {
   // fetchMe (axios GET /auth/me) yang SSO-only dan selalu 401 untuk staff
   // internal. Dibungkus arrow agar argumen konteks React Query tidak terbaca
   // sebagai `ssoOnly` (lihat app-layout.tsx / dashboard-shell.tsx).
-  const me = useQuery({
-    queryKey: ["auth-me"],
-    queryFn: () => fetchActiveSession()
-  });
+  const me = useAuthMe();
 
   const [patients, doctors, appointments, queue, medicines, invoices] = useQueries({
     queries: [

@@ -11,8 +11,9 @@ import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@t
 import { Providers } from "@/providers";
 import { SessionCooldownCard } from "@/components/session-cooldown-card";
 import { ensureActiveSession, resolveHospitalAdminSession } from "@/lib/auth-session";
-import { decideHospitalAdminAccess } from "@/lib/admin-separation";
-import { SessionHttpError } from "@/lib/api";
+import { decideAdminAreaAccess, decideHospitalAdminAccess } from "@/lib/admin-separation";
+import { ensureSession, SessionHttpError } from "@/lib/api";
+import { ensureInternalSession } from "@/lib/internal-auth-api";
 
 import AppLayout from "@/routes/layouts/app-layout";
 import DoctorLayout from "@/routes/layouts/doctor-layout";
@@ -101,7 +102,7 @@ const rootRoute = createRootRoute({
   // Error boundary root dipakai karena guard dipasang di 5 layout route.
   errorComponent: ({ error }) => {
     if (error instanceof SessionHttpError && error.status === 429) {
-      return <SessionCooldownCard />;
+      return <SessionCooldownCard retryAfterMs={error.retryAfterMs} />;
     }
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-muted px-6 text-center">
@@ -153,6 +154,36 @@ async function requireSsoSession(location: { href: string }) {
 /** Halaman operasional: SSO bila ada, otherwise sesi internal staff. */
 async function requireInternalSession(location: { href: string }) {
   return requireDoor(location, false);
+}
+
+/**
+ * [SA-SIMRS-0025] `/admin/*` = SSO-only legacy. Principal internal dipantulkan
+ * ke `/hospital-admin` SEBELUM komponen/query halaman dipasang — jadi tidak ada
+ * request `/v1/users`, `/v1/permissions`, `/v1/admin/roles` yang pasti 401 dan
+ * tidak ada retry/probe storm. 429/503 tetap ke kartu cooldown / maintenance.
+ */
+async function requireAdminSession(location: { href: string }) {
+  try {
+    const sso = await ensureSession();
+    const internal = sso ? null : await ensureInternalSession();
+    const decision = decideAdminAreaAccess(sso, internal);
+    if (decision.action === "allow") return;
+    if (decision.action === "deny-403") throw redirect({ to: "/403" });
+    if (decision.action === "redirect-hospital-admin") {
+      throw redirect({ to: "/hospital-admin" });
+    }
+    throw redirect({
+      to: "/login",
+      search: { next: location.href, error: decision.error }
+    });
+  } catch (error) {
+    if (error instanceof SessionHttpError) {
+      if (error.status === 403) throw redirect({ to: "/403" });
+      if (error.status === 503) throw redirect({ to: "/maintenance" });
+      if (error.status === 429) throw error;
+    }
+    throw error;
+  }
 }
 
 /**
@@ -250,9 +281,25 @@ const appLayoutRoute = createRoute({
   component: () => <AppLayout><Outlet /></AppLayout>
 });
 const dashboardRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard", component: DashboardPage });
-const adminRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "admin", component: AdminPage });
-const adminActivityLogRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "admin/activity-log", component: AdminActivityLogPage });
-const adminBackupRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "admin/backup", component: AdminBackupPage });
+const adminRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "admin",
+  // SA-0025: internal → /hospital-admin sebelum query admin di-mount.
+  beforeLoad: ({ location }) => requireAdminSession(location),
+  component: AdminPage
+});
+const adminActivityLogRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "admin/activity-log",
+  beforeLoad: ({ location }) => requireAdminSession(location),
+  component: AdminActivityLogPage
+});
+const adminBackupRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "admin/backup",
+  beforeLoad: ({ location }) => requireAdminSession(location),
+  component: AdminBackupPage
+});
 const appointmentsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "appointments", component: AppointmentsPage });
 const billingRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "billing", component: BillingPage });
 const doctorsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "doctors", component: DoctorsPage });

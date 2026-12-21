@@ -14,9 +14,14 @@ import { invalidateSession } from "@/lib/api";
 import { useRouter } from "@/lib/navigation";
 import { SSO_THROTTLE_COOLDOWN_S } from "@/lib/sso/pkce";
 
-export function SessionCooldownCard() {
+export function SessionCooldownCard({ retryAfterMs }: { retryAfterMs?: number } = {}) {
   const router = useRouter();
-  const [remaining, setRemaining] = useState(SSO_THROTTLE_COOLDOWN_S);
+  // SA-0025: pakai Retry-After dari backend bila ada; fallback konstanta 60 dtk.
+  const initialSeconds =
+    typeof retryAfterMs === "number" && retryAfterMs > 0
+      ? Math.ceil(retryAfterMs / 1000)
+      : SSO_THROTTLE_COOLDOWN_S;
+  const [remaining, setRemaining] = useState(initialSeconds);
 
   // Countdown murni UX — identik dengan SsoLoginButton: habis waktu = tombol
   // aktif KEMBALI, tanpa aksi otomatis (JANGAN refresh/klik berulang).
@@ -35,8 +40,8 @@ export function SessionCooldownCard() {
           <p className="text-sm font-medium text-muted-foreground">Nathara SIMRS</p>
           <CardTitle>Terlalu banyak permintaan</CardTitle>
           <CardDescription>
-            Permintaan ke server dibatasi. Tunggu ±{SSO_THROTTLE_COOLDOWN_S} detik lalu muat ulang
-            halaman sekali. Jangan refresh/klik berulang.
+            Permintaan ke server dibatasi. Tunggu ±{initialSeconds} detik lalu muat ulang halaman
+            sekali. Jangan refresh/klik berulang.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

@@ -42,7 +42,6 @@ import {
 } from "@/components/ui/select";
 import {
   createAdminRole,
-  fetchMe,
   getApiErrorMessage,
   inviteUser,
   listAdminRoles,
@@ -53,6 +52,8 @@ import {
   setAdminRolePermissions,
   updateUser
 } from "@/lib/simrs-api";
+import { isRateLimitError, RATE_LIMIT_HINT } from "@/lib/query-retry";
+import { useAuthMe } from "@/lib/use-auth-me";
 import type {
   InviteUserResult,
   Permission,
@@ -127,7 +128,9 @@ export default function AdminPage() {
   const roles = useQuery({ queryKey: ["admin", "roles"], queryFn: listAdminRoles });
   const permissions = useQuery({ queryKey: ["admin", "permissions"], queryFn: listPermissions });
   const hospitals = useQuery({ queryKey: ["admin", "hospitals"], queryFn: listHospitals });
-  const me = useQuery({ queryKey: ["auth-me"], queryFn: fetchMe });
+  // SA-0025: profil diambil dari SATU query bersama layout, bukan query axios
+  // SSO-only yang selalu 401 untuk internal + memicu probe/retry.
+  const me = useAuthMe();
   /** [Batch 2 / K7] Select RS di halaman edit HANYA untuk principal ADMIN_SSO. */
   const isSsoAdmin = me.data?.ssoPrincipal === "ADMIN_SSO";
 
@@ -517,7 +520,11 @@ export default function AdminPage() {
       ) : null}
       {adminError ? (
         <ErrorState
-          message={getApiErrorMessage(adminError.error)}
+          message={
+            isRateLimitError(adminError.error)
+              ? RATE_LIMIT_HINT
+              : getApiErrorMessage(adminError.error)
+          }
           onRetry={() => {
             void users.refetch();
             void roles.refetch();

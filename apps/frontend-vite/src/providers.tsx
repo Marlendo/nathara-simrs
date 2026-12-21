@@ -11,8 +11,26 @@ import { ThemeProvider } from "next-themes";
 import { useState } from "react";
 import { Toaster } from "sonner";
 
+import { queryRetryDelay, shouldRetryQuery } from "@/lib/query-retry";
+
 export function Providers({ children }: { children: React.ReactNode }) {
-  const [client] = useState(() => new QueryClient());
+  // SA-SIMRS-0025: default RQ v5 (retry 3× termasuk 429/401, staleTime 0,
+  // refetchOnWindowFocus) memperparah 429 storm. Kebijakan retry 4xx = TIDAK
+  // retry; Retry-After dihormati; cache 30 detik agar mount ulang tidak menembak
+  // ulang endpoint yang sama.
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: shouldRetryQuery,
+            retryDelay: queryRetryDelay,
+            staleTime: 30_000,
+            refetchOnWindowFocus: false
+          }
+        }
+      })
+  );
   const isDevelopment = import.meta.env.DEV;
 
   return (

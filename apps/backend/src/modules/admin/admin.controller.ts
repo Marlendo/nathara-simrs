@@ -9,6 +9,7 @@
 
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 import type { Request } from "express";
 
 import { ActorId } from "../../common/auth/actor-id.decorator";
@@ -26,6 +27,8 @@ type AdminRequest = Request & { user?: { localUserId?: string } };
 @ApiTags("admin")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard, PermissionsGuard)
+// SA-SIMRS-0025 defense-in-depth: data administrasi bukan kredensial.
+@SkipThrottle({ login: true })
 @Controller("admin")
 export class AdminController {
   constructor(

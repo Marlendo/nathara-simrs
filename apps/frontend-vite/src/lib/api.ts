@@ -22,6 +22,7 @@
 
 import axios from "axios";
 
+import { parseRetryAfter } from "@/lib/query-retry";
 import type { AuthUser } from "@/lib/types";
 
 const LOCALHOST_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -93,6 +94,9 @@ const LOGIN_SKIP_PREFIXES = ["/login", "/auth/callback", "/403", "/maintenance",
 const INTERNAL_SELF_PROBE_PATH = "/auth/internal/me";
 let sessionRedirecting = false;
 let internalDoorProbe: Promise<boolean> | null = null;
+/** SA-0025: hasil probe dipakai ulang 5 detik — satu 401 tidak memicu banjir probe. */
+const INTERNAL_DOOR_CACHE_MS = 5_000;
+let internalDoorResult: { at: number; valid: boolean } | null = null;
 
 /**
  * DEV-0029: cek pintu internal berbasis COOKIE (bukan `activeDoor` di memori —
@@ -103,6 +107,12 @@ let internalDoorProbe: Promise<boolean> | null = null;
 function hasValidInternalDoor(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
   if (internalDoorProbe) return internalDoorProbe;
+  if (
+    internalDoorResult &&
+    Date.now() - internalDoorResult.at < INTERNAL_DOOR_CACHE_MS
+  ) {
+    return Promise.resolve(internalDoorResult.valid);
+  }
   internalDoorProbe = (async () => {
     try {
       const res = await fetch("/v1/auth/internal/me", {
@@ -114,9 +124,14 @@ function hasValidInternalDoor(): Promise<boolean> {
     } catch {
       return false;
     }
-  })().finally(() => {
-    internalDoorProbe = null;
-  });
+  })()
+    .then((valid) => {
+      internalDoorResult = { at: Date.now(), valid };
+      return valid;
+    })
+    .finally(() => {
+      internalDoorProbe = null;
+    });
   return internalDoorProbe;
 }
 
@@ -196,7 +211,11 @@ api.interceptors.response.use(
 
 /** Status HTTP session untuk cabang guard beforeLoad (403/503 → halaman khusus). */
 export class SessionHttpError extends Error {
-  constructor(readonly status: number) {
+  /** SA-0025: cooldown UI memakai Retry-After server bila tersedia. */
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs?: number
+  ) {
     super(`session-http-${status}`);
   }
 }
@@ -224,7 +243,10 @@ export function ensureSession(): Promise<AuthUser | null> {
       // SA-SIMRS-0015: 429 = bucket throttle penuh, sesi MASIH VALID. Kembalikan
       // null ⇒ router redirect `session-invalid` ⇒ user login ulang ⇒ bucket makin
       // penuh (loop). Lempar error agar errorComponent menampilkan cooldown.
-      if (res.status === 429) throw new SessionHttpError(429);
+      if (res.status === 429) {
+        const after = parseRetryAfter(res.headers?.get?.("retry-after") ?? null);
+        throw new SessionHttpError(429, after ?? undefined);
+      }
       if (!res.ok) return null;
       const payload = (await res.json()) as { success?: boolean; data?: AuthUser } & AuthUser;
       const user = payload?.success === true ? (payload.data as AuthUser) : payload;
@@ -241,4 +263,5 @@ export function ensureSession(): Promise<AuthUser | null> {
 export function invalidateSession(): void {
   sessionCache.user = null;
   sessionCache.promise = null;
+  internalDoorResult = null;
 }

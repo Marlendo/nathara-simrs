@@ -7,6 +7,7 @@
 
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 import { ActorId } from "../../common/auth/actor-id.decorator";
 import { CurrentUser } from "../../common/auth/current-user.decorator";
@@ -22,6 +23,8 @@ import { UsersService } from "./users.service";
 @ApiTags("users")
 @ApiBearerAuth()
 @UseGuards(SupabaseSsoGuard, PermissionsGuard)
+// SA-SIMRS-0025 defense-in-depth: data pengguna bukan kredensial.
+@SkipThrottle({ login: true })
 @Controller("users")
 export class UsersController {
   constructor(private readonly users: UsersService) {}

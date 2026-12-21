@@ -6,7 +6,7 @@
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "@/lib/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -15,16 +15,18 @@ import { AppHeader } from "@/components/shell/app-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
-import { clearAuthSession, fetchActiveSession, logoutActiveSession } from "@/lib/auth-session";
-import { resolveDashboardPath } from "@/lib/dashboard-routes";
+import { clearAuthSession, logoutActiveSession } from "@/lib/auth-session";
+import { canShowAdminNav, resolveDashboardPath } from "@/lib/dashboard-routes";
 import { displayName } from "@/lib/display-name";
 import { hasPatientRole } from "@/lib/role-utils";
 import {
+  filterAdminNavGroups,
   LEGACY_NAV_GROUPS,
   legacyCrumbs,
   roleLabel
 } from "@/lib/shell/navigation";
 import { useSidebarPreference } from "@/lib/shell/sidebar-preference";
+import { useAuthMe } from "@/lib/use-auth-me";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -53,13 +55,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setIsHydrated(true);
   }, []);
 
-  const me = useQuery({
-    queryKey: ["auth-me"],
-    // F3: resolver yang sama dengan guard router (SSO dulu, lalu internal).
-    queryFn: () => fetchActiveSession(),
-    retry: false,
-    enabled: isHydrated
-  });
+  // SA-0025: satu sumber auth-me, staleTime 60s — tidak 4 query duplikat.
+  const me = useAuthMe();
+  // SA-0025: menu /admin (endpoint SSO-only) tidak ditampilkan untuk principal
+  // internal/HOSPITAL_ADMIN — mencegah user masuk ke halaman yang pasti 401.
+  const navGroups = useMemo(
+    () => filterAdminNavGroups(LEGACY_NAV_GROUPS, canShowAdminNav(me.data?.ssoPrincipal)),
+    [me.data?.ssoPrincipal]
+  );
 
   useEffect(() => {
     if (!me.isError) return;
@@ -111,7 +114,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AppSidebar
         user={{ name: displayName(currentUser), role }}
         onLogout={handleLogout}
-        groups={LEGACY_NAV_GROUPS}
+        groups={navGroups}
       />
       <SidebarInset>
         <AppHeader
