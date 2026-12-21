@@ -1,6 +1,6 @@
 /**
  * @file page.tsx
- * @path apps/frontend/src/app/(dashboard)/hospital-admin/role-matrix/page.tsx
+ * @path apps/frontend-vite/src/routes/system-admin-role-matrix.tsx
  * @description [F7 / AC-3] Tampilan baca matriks peran klinis × route F1–F7.
  * Guard SSO kanonis tetap pintu depan; matriks = otorisasi di dalamnya.
  * Route tanpa baris = default-deny 403. Daftar peran final DITAHAN pemilik dokumen.

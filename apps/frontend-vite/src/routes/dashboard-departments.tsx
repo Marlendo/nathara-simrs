@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/shared/page";
 
 /**
  * @file page.tsx
- * @path apps/frontend/src/app/(dashboard)/hospital-admin/departments/page.tsx
+ * @path apps/frontend-vite/src/routes/dashboard-departments.tsx
  * @description Admin RS: kelola departemen/poli.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */

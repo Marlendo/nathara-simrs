@@ -1,6 +1,6 @@
 /**
  * @file page.tsx
- * @path apps/frontend/src/app/(dashboard)/hospital-admin/etl/page.tsx
+ * @path apps/frontend-vite/src/routes/system-admin-etl.tsx
  * @description [F8 / AC-1] Observabilitas ETL + retry H-1 idempoten. Jadwal, sumber,
  * baris, gagal dan durasi ditampilkan apa adanya dari catatan run (bukan karangan).
  * @see apps/backend/src/modules/etl/F8_FASE8_AD.md

@@ -11,10 +11,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 
 import { decideAdminAreaAccess } from "../src/lib/admin-separation";
-import {
-  canShowAdminNav,
-  canShowHospitalAdminNav
-} from "../src/lib/dashboard-routes";
+import { canShowAdminNav } from "../src/lib/dashboard-routes";
 import { filterAdminNavGroups, LEGACY_NAV_GROUPS } from "../src/lib/shell/navigation";
 import {
   parseRetryAfter,
@@ -113,11 +110,11 @@ describe("SA-0025 — satu sumber auth-me", () => {
 });
 
 describe("SA-0025 — area /admin: menu & guard", () => {
-  it("putusan guard: SSO admin masuk, internal → /hospital-admin, non-kanonik → 403", () => {
+  it("putusan guard: SSO admin masuk, internal → /dashboard, non-kanonik → 403", () => {
     expect(decideAdminAreaAccess(SSO_ADMIN, null)).toEqual({ action: "allow" });
     expect(decideAdminAreaAccess(SSO_ADMIN, INTERNAL)).toEqual({ action: "allow" });
     expect(decideAdminAreaAccess(null, INTERNAL)).toEqual({
-      action: "redirect-hospital-admin"
+      action: "redirect-dashboard"
     });
     expect(decideAdminAreaAccess(SSO_STANDARD, null)).toEqual({ action: "deny-403" });
     expect(decideAdminAreaAccess(null, null)).toEqual({
@@ -126,18 +123,14 @@ describe("SA-0025 — area /admin: menu & guard", () => {
     });
   });
 
-  it("menu Pengguna & Peran hilang untuk principal internal", () => {
+  it("menu Pengguna & Peran hanya untuk ADMIN_SSO", () => {
     expect(canShowAdminNav("ADMIN_SSO")).toBe(true);
     expect(canShowAdminNav("STANDARD")).toBe(false);
     expect(canShowAdminNav(undefined)).toBe(false);
-    // Pemisahan lama /hospital-admin tidak berubah.
-    expect(canShowHospitalAdminNav("ADMIN_SSO")).toBe(false);
-    expect(canShowHospitalAdminNav(undefined)).toBe(true);
 
+    // [SA-SIMRS-0026] Navigasi kini berasal dari registry (door sso).
     const hidden = filterAdminNavGroups(LEGACY_NAV_GROUPS, false);
     expect(hidden.every((g) => g.items.every((i) => !i.url.startsWith("/admin")))).toBe(true);
-    expect(hidden.some((g) => g.title === "Administrasi")).toBe(false);
-    expect(hidden.some((g) => g.title === "Operasional")).toBe(true);
     const shown = filterAdminNavGroups(LEGACY_NAV_GROUPS, true);
     expect(shown.some((g) => g.items.some((i) => i.url === "/admin"))).toBe(true);
   });
@@ -145,10 +138,11 @@ describe("SA-0025 — area /admin: menu & guard", () => {
   it("router memasang guard sebelum komponen admin di-mount", () => {
     const router = read("../src/router.tsx");
     expect(router.match(/requireAdminSession\(location\)/g) ?? []).toHaveLength(3);
-    expect(router).toContain('redirect({ to: "/hospital-admin" })');
+    expect(router).toContain('redirect({ to: "/dashboard" })');
+    expect(router).not.toContain('redirect({ to: "/hospital-admin" })');
     const layout = read("../src/routes/layouts/app-layout.tsx");
-    expect(layout).toContain("filterAdminNavGroups");
-    expect(layout).toContain("canShowAdminNav");
+    expect(layout).toContain("buildNavGroups");
+    expect(layout).not.toContain("filterAdminNavGroups");
   });
 
   it("429 dari ensureSession membawa Retry-After untuk kartu cooldown", () => {

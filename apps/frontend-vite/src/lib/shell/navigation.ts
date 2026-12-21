@@ -156,7 +156,6 @@ export function roleLabel(roles: readonly string[] | null | undefined): string {
 
 const PREFIX_LABELS: Record<string, string> = {
   "/system-admin": "Administrasi Sistem",
-  "/hospital-admin": "Administrasi RS",
   "/doctor": "Layanan Dokter",
   "/staff": "Operasional Staf",
   "/patient": "Portal Pasien"

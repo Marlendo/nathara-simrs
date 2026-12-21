@@ -1,23 +1,25 @@
 /**
  * @file router.tsx — TanStack Router CODE-BASED (TANPA router-plugin / codegen).
  * @path apps/frontend-vite/src/router.tsx
- * @description 70 path URL identik dengan FE Next lama. `[id]` → `$id`.
- *   Route group Next → pathless layout (`appLayout`) / layout bertingkat
- *   (`doctor`/`hospital-admin`/`staff`/`system-admin`) + `<Outlet/>`.
- *   Guard sesi client (`beforeLoad` → ensureSession) = UX; otoritas tetap BE.
+ * @description [SA-SIMRS-0026 / FASE A] Area `/hospital-admin/*` DIHAPUS —
+ *   diganti dua route tombstone yang SELALU `throw redirect()`. Guard halaman
+ *   memakai `requireEntry()` dengan `NAV_REGISTRY` sebagai SSOT (default deny).
+ *   Menyembunyikan menu BUKAN otorisasi; backend tetap otoritas akhir.
  */
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from "@tanstack/react-router";
 
 import { Providers } from "@/providers";
 import { SessionCooldownCard } from "@/components/session-cooldown-card";
-import { ensureActiveSession, resolveHospitalAdminSession } from "@/lib/auth-session";
-import { decideAdminAreaAccess, decideHospitalAdminAccess } from "@/lib/admin-separation";
+import { ensureActiveSession } from "@/lib/auth-session";
+import { decideAdminAreaAccess } from "@/lib/admin-separation";
 import { ensureSession, SessionHttpError } from "@/lib/api";
 import { ensureInternalSession } from "@/lib/internal-auth-api";
+import { canAccessEntry, NAV_BY_ID } from "@/lib/nav/registry";
+import { safeNext } from "@/lib/sso/pkce";
+import type { AuthUser } from "@/lib/types";
 
 import AppLayout from "@/routes/layouts/app-layout";
 import DoctorLayout from "@/routes/layouts/doctor-layout";
-import HospitalAdminLayout from "@/routes/layouts/hospital-admin-layout";
 import StaffLayout from "@/routes/layouts/staff-layout";
 import SystemAdminLayout from "@/routes/layouts/system-admin-layout";
 
@@ -30,6 +32,10 @@ import MaintenancePage from "@/routes/maintenance";
 import { ActivatePage, ResetPasswordPage } from "@/routes/account-token";
 
 import DashboardPage from "@/routes/dashboard";
+import DashboardStaffPage from "@/routes/dashboard-staff";
+import DashboardDepartmentsPage from "@/routes/dashboard-departments";
+import DashboardReportsDailyPage from "@/routes/dashboard-reports-daily";
+import DashboardProfilePage from "@/routes/dashboard-profile";
 import AdminPage from "@/routes/admin";
 import AdminActivityLogPage from "@/routes/admin-activity-log";
 import AdminBackupPage from "@/routes/admin-backup";
@@ -50,22 +56,17 @@ import DoctorHistoryPage from "@/routes/doctor-history";
 import DoctorPatientsPage from "@/routes/doctor-patients";
 import DoctorSchedulePage from "@/routes/doctor-schedule";
 
-import HospitalAdminHomePage from "@/routes/hospital-admin-home";
-import HospitalAdminAnalyticsPage from "@/routes/hospital-admin-analytics";
-import HospitalAdminDepartmentsPage from "@/routes/hospital-admin-departments";
-import HospitalAdminEtlPage from "@/routes/hospital-admin-etl";
-import HospitalAdminGuarantorsPage from "@/routes/hospital-admin-guarantors";
-import HospitalAdminOccupancyPage from "@/routes/hospital-admin-occupancy";
-import HospitalAdminQualityPage from "@/routes/hospital-admin-quality";
-import HospitalAdminReportsDailyPage from "@/routes/hospital-admin-reports-daily";
-import HospitalAdminRoleMatrixPage from "@/routes/hospital-admin-role-matrix";
-import HospitalAdminRoomsPage from "@/routes/hospital-admin-rooms";
-import HospitalAdminSettingsPage from "@/routes/hospital-admin-settings";
-import HospitalAdminStaffPage from "@/routes/hospital-admin-staff";
-import HospitalAdminVisitsPage from "@/routes/hospital-admin-visits";
-import HospitalAdminVisitDetailPage from "@/routes/hospital-admin-visit-detail";
-import HospitalAdminVisitClosurePage from "@/routes/hospital-admin-visit-closure";
-import HospitalAdminVisitResumePage from "@/routes/hospital-admin-visit-resume";
+// [SA-SIMRS-0026] FASE B/C: 9 halaman legacy (visits/rooms/occupancy/guarantors/
+// quality/analytics) TIDAK di-import/di-route pada CR ini — lihat laporan DEV-0042.
+
+// [SA-SIMRS-0026] Dua halaman SSO-only pindah ke shell /system-admin.
+import SystemAdminEtlPage from "@/routes/system-admin-etl";
+import SystemAdminRoleMatrixPage from "@/routes/system-admin-role-matrix";
+
+// Tombstone /hospital-admin — TIDAK mengimpor layout/route lama.
+import LegacyHospitalAdminRoute, {
+  legacyHospitalAdminBeforeLoad
+} from "@/routes/legacy-hospital-admin";
 
 import StaffHomePage from "@/routes/staff-home";
 import StaffOrdersPage from "@/routes/staff-orders";
@@ -99,7 +100,6 @@ function RootComponent() {
 const rootRoute = createRootRoute({
   component: RootComponent,
   // SA-SIMRS-0015: 429 dari beforeLoad/ensureSession = cooldown, bukan session-invalid.
-  // Error boundary root dipakai karena guard dipasang di 5 layout route.
   errorComponent: ({ error }) => {
     if (error instanceof SessionHttpError && error.status === 429) {
       return <SessionCooldownCard retryAfterMs={error.retryAfterMs} />;
@@ -122,45 +122,49 @@ const rootRoute = createRootRoute({
   )
 });
 
+/** 403/503 → halaman jelas; 429 → error boundary (kartu cooldown). */
+function rethrowSessionError(error: unknown): never {
+  if (error instanceof SessionHttpError) {
+    if (error.status === 403) throw redirect({ to: "/403" });
+    if (error.status === 503) throw redirect({ to: "/maintenance" });
+    if (error.status === 429) throw error;
+  }
+  throw error;
+}
+
 /**
- * Guard UX pengganti middleware 307 — 401/403/503 jujur dari BE.
- * [F3] Dua pintu dipisah: `requireSsoSession` (admin+SIMRS, /system-admin)
- * dan `requireInternalSession` (operasional; SSO menang dulu, baru internal).
- * Keduanya default deny bila tidak ada sesi sah di pintu yang diizinkan.
+ * Guard pintu (default deny). Mengembalikan `me` agar child route memakai
+ * `context.me` tanpa panggilan sesi berulang (cache pintu tetap).
  */
-async function requireDoor(location: { href: string }, ssoOnly: boolean) {
+async function requireDoor(location: { href: string }, ssoOnly: boolean): Promise<AuthUser> {
   try {
     const me = await ensureActiveSession({ ssoOnly });
     if (!me) {
-      throw redirect({ to: "/login", search: { next: location.href, error: "session-invalid" } });
+      throw redirect({
+        to: "/login",
+        search: { next: safeNext(location.href), error: "session-invalid" }
+      });
     }
+    return me;
   } catch (error) {
-    if (error instanceof SessionHttpError) {
-      if (error.status === 403) throw redirect({ to: "/403" });
-      if (error.status === 503) throw redirect({ to: "/maintenance" });
-      // SA-SIMRS-0015: 429 = kuota throttle, sesi masih valid. Lempar ke
-      // errorComponent (kartu cooldown). JANGAN redirect /login, JANGAN re-SSO.
-      if (error.status === 429) throw error;
-    }
-    throw error;
+    return rethrowSessionError(error);
   }
 }
 
 /** SSO-only: halaman administrasi sistem (default deny untuk internal). */
-async function requireSsoSession(location: { href: string }) {
+function requireSsoSession(location: { href: string }) {
   return requireDoor(location, true);
 }
 
 /** Halaman operasional: SSO bila ada, otherwise sesi internal staff. */
-async function requireInternalSession(location: { href: string }) {
+function requireInternalSession(location: { href: string }) {
   return requireDoor(location, false);
 }
 
 /**
- * [SA-SIMRS-0025] `/admin/*` = SSO-only legacy. Principal internal dipantulkan
- * ke `/hospital-admin` SEBELUM komponen/query halaman dipasang — jadi tidak ada
- * request `/v1/users`, `/v1/permissions`, `/v1/admin/roles` yang pasti 401 dan
- * tidak ada retry/probe storm. 429/503 tetap ke kartu cooldown / maintenance.
+ * [SA-SIMRS-0026] `/admin/*` = SSO-only legacy. Internal dipantulkan ke
+ * `/dashboard` (BUKAN `/hospital-admin` yang sudah dihapus) sebelum komponen/
+ * query halaman dipasang. SSO non-kanonis → 403.
  */
 async function requireAdminSession(location: { href: string }) {
   try {
@@ -169,58 +173,43 @@ async function requireAdminSession(location: { href: string }) {
     const decision = decideAdminAreaAccess(sso, internal);
     if (decision.action === "allow") return;
     if (decision.action === "deny-403") throw redirect({ to: "/403" });
-    if (decision.action === "redirect-hospital-admin") {
-      throw redirect({ to: "/hospital-admin" });
-    }
+    if (decision.action === "redirect-dashboard") throw redirect({ to: "/dashboard" });
     throw redirect({
       to: "/login",
-      search: { next: location.href, error: decision.error }
+      search: { next: safeNext(location.href), error: decision.error }
     });
   } catch (error) {
-    if (error instanceof SessionHttpError) {
-      if (error.status === 403) throw redirect({ to: "/403" });
-      if (error.status === 503) throw redirect({ to: "/maintenance" });
-      if (error.status === 429) throw error;
-    }
-    throw error;
+    return rethrowSessionError(error);
   }
 }
 
 /**
- * [DEV-SIMRS-0031 — keputusan human 2026-12-17]
- * `/hospital-admin/*` = area internal HOSPITAL_ADMIN SAJA. Guard ini menggantikan
- * `requireInternalSession` untuk layout rumah sakit: menolak `ADMIN_SSO` dengan
- * pantulan ke `/system-admin` (BUKAN 403 umum), sedangkan internal tanpa peran
- * `HOSPITAL_ADMIN` tetap default deny (403). Tidak ada fallback antar pintu —
- * bila SSO sah, SSO menang deterministik (F1 R3/R4) dan tetap dipantulkan.
+ * [SA-SIMRS-0026] Guard route-level berbasis registry, DEFAULT DENY.
+ * `entryId` HARUS sama dengan id nav. Entri phase bukan "A" atau tidak dikenal
+ * ditolak. Memakai `context.me` dari appLayout bila tersedia.
  */
-async function requireHospitalAdminSession(location: { href: string }) {
-  let decision;
-  try {
-    const { sso, internal } = await resolveHospitalAdminSession();
-    decision = decideHospitalAdminAccess(sso, internal);
-  } catch (error) {
-    if (error instanceof SessionHttpError) {
-      if (error.status === 403) throw redirect({ to: "/403" });
-      if (error.status === 503) throw redirect({ to: "/maintenance" });
-      if (error.status === 429) throw error;
+async function requireEntry(
+  location: { href: string },
+  entryId: string,
+  parentMe?: AuthUser
+): Promise<AuthUser> {
+  let me: AuthUser | null = parentMe ?? null;
+  if (!me) {
+    try {
+      me = await ensureActiveSession();
+    } catch (error) {
+      return rethrowSessionError(error);
     }
-    throw error;
   }
-
-  switch (decision.action) {
-    case "redirect-system-admin":
-      throw redirect({ to: "/system-admin" });
-    case "redirect-login":
-      throw redirect({
-        to: "/login",
-        search: { next: location.href, error: decision.error }
-      });
-    case "deny-403":
-      throw redirect({ to: "/403" });
-    case "allow-internal":
-      return;
+  if (!me) {
+    throw redirect({
+      to: "/login",
+      search: { next: safeNext(location.href), error: "session-invalid" }
+    });
   }
+  const entry = NAV_BY_ID[entryId];
+  if (!entry || !canAccessEntry(me, entry)) throw redirect({ to: "/403" });
+  return me;
 }
 
 const disabledBeforeLoad = () => {
@@ -273,46 +262,80 @@ const patientLabResultsRoute = createRoute({ getParentRoute: () => rootRoute, pa
 const patientMedicalRecordsRoute = createRoute({ getParentRoute: () => rootRoute, path: "patient/medical-records", beforeLoad: disabledBeforeLoad });
 const patientProfileRoute = createRoute({ getParentRoute: () => rootRoute, path: "patient/profile", beforeLoad: disabledBeforeLoad });
 
+// ---- Tombstone /hospital-admin (TANPA layout, TANPA halaman lama) ----
+const legacyHospitalAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "hospital-admin",
+  beforeLoad: ({ location }) => legacyHospitalAdminBeforeLoad(location),
+  component: LegacyHospitalAdminRoute
+});
+const legacyHospitalAdminSplatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "hospital-admin/$",
+  beforeLoad: ({ location }) => legacyHospitalAdminBeforeLoad(location),
+  component: LegacyHospitalAdminRoute
+});
+
 // ---- (app) pathless layout + guard ----
 const appLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "appLayout",
-  beforeLoad: ({ location }) => requireInternalSession(location),
+  // Hasil beforeLoad di-merge ke context child → bungkus sebagai `{ me }`.
+  beforeLoad: async ({ location }) => ({ me: await requireInternalSession(location) }),
   component: () => <AppLayout><Outlet /></AppLayout>
 });
-const dashboardRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard", component: DashboardPage });
+const dashboardRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: "dashboard",
+  beforeLoad: ({ location, context }) => requireEntry(location, "dashboard", context.me),
+  component: DashboardPage
+});
 const adminRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "admin",
-  // SA-0025: internal → /hospital-admin sebelum query admin di-mount.
-  beforeLoad: ({ location }) => requireAdminSession(location),
+  beforeLoad: async ({ location, context }) => {
+    await requireAdminSession(location);
+    return requireEntry(location, "admin", context.me);
+  },
   component: AdminPage
 });
 const adminActivityLogRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "admin/activity-log",
-  beforeLoad: ({ location }) => requireAdminSession(location),
+  beforeLoad: async ({ location, context }) => {
+    await requireAdminSession(location);
+    return requireEntry(location, "admin-activity-log", context.me);
+  },
   component: AdminActivityLogPage
 });
 const adminBackupRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "admin/backup",
-  beforeLoad: ({ location }) => requireAdminSession(location),
+  beforeLoad: async ({ location, context }) => {
+    await requireAdminSession(location);
+    return requireEntry(location, "admin-backup", context.me);
+  },
   component: AdminBackupPage
 });
-const appointmentsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "appointments", component: AppointmentsPage });
-const billingRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "billing", component: BillingPage });
-const doctorsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "doctors", component: DoctorsPage });
-const filesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "files", component: FilesPage });
-const laboratoryRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "laboratory", component: LaboratoryPage });
-const medicinesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "medicines", component: MedicinesPage });
-const patientsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "patients", component: PatientsPage });
-const patientsNewRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "patients/new", component: PatientsNewPage });
-const patientsEditRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "patients/$id/edit", component: PatientsEditPage });
-const queuesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "queues", component: QueuesPage });
-const radiologyRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "radiology", component: RadiologyPage });
+const appointmentsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "appointments", beforeLoad: ({ location, context }) => requireEntry(location, "appointments", context.me), component: AppointmentsPage });
+const billingRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "billing", beforeLoad: ({ location, context }) => requireEntry(location, "billing", context.me), component: BillingPage });
+const doctorsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "doctors", beforeLoad: ({ location, context }) => requireEntry(location, "doctors", context.me), component: DoctorsPage });
+const filesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "files", beforeLoad: ({ location, context }) => requireEntry(location, "files", context.me), component: FilesPage });
+const laboratoryRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "laboratory", beforeLoad: ({ location, context }) => requireEntry(location, "laboratory", context.me), component: LaboratoryPage });
+const medicinesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "medicines", beforeLoad: ({ location, context }) => requireEntry(location, "medicines", context.me), component: MedicinesPage });
+const patientsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "patients", beforeLoad: ({ location, context }) => requireEntry(location, "patients", context.me), component: PatientsPage });
+const patientsNewRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "patients/new", beforeLoad: ({ location, context }) => requireEntry(location, "patients-new", context.me), component: PatientsNewPage });
+const patientsEditRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "patients/$id/edit", beforeLoad: ({ location, context }) => requireEntry(location, "patients-edit", context.me), component: PatientsEditPage });
+const queuesRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "queues", beforeLoad: ({ location, context }) => requireEntry(location, "queues", context.me), component: QueuesPage });
+const radiologyRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "radiology", beforeLoad: ({ location, context }) => requireEntry(location, "radiology", context.me), component: RadiologyPage });
 
-// ---- (dashboard) layouts + guard ----
+// ---- FASE A: halaman yang dipindah ke /dashboard/* ----
+const dashboardStaffRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/staff", beforeLoad: ({ location, context }) => requireEntry(location, "staff", context.me), component: DashboardStaffPage });
+const dashboardDepartmentsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/departments", beforeLoad: ({ location, context }) => requireEntry(location, "departments", context.me), component: DashboardDepartmentsPage });
+const dashboardReportsDailyRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/reports/daily", beforeLoad: ({ location, context }) => requireEntry(location, "reports-daily", context.me), component: DashboardReportsDailyPage });
+const dashboardProfileRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/profile", beforeLoad: ({ location, context }) => requireEntry(location, "profile", context.me), component: DashboardProfilePage });
+
+// ---- (dashboard) layouts + guard (peran existing — TIDAK diubah CR ini) ----
 const doctorLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "doctor",
@@ -323,30 +346,6 @@ const doctorIndexRoute = createRoute({ getParentRoute: () => doctorLayoutRoute, 
 const doctorHistoryRoute = createRoute({ getParentRoute: () => doctorLayoutRoute, path: "history", component: DoctorHistoryPage });
 const doctorPatientsRoute = createRoute({ getParentRoute: () => doctorLayoutRoute, path: "patients", component: DoctorPatientsPage });
 const doctorScheduleRoute = createRoute({ getParentRoute: () => doctorLayoutRoute, path: "schedule", component: DoctorSchedulePage });
-
-const hospitalAdminLayoutRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "hospital-admin",
-  // [DEV-SIMRS-0031] internal + peran HOSPITAL_ADMIN; ADMIN_SSO → /system-admin.
-  beforeLoad: ({ location }) => requireHospitalAdminSession(location),
-  component: () => <HospitalAdminLayout><Outlet /></HospitalAdminLayout>
-});
-const hospitalAdminIndexRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "/", component: HospitalAdminHomePage });
-const hospitalAdminAnalyticsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "analytics", component: HospitalAdminAnalyticsPage });
-const hospitalAdminDepartmentsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "departments", component: HospitalAdminDepartmentsPage });
-const hospitalAdminEtlRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "etl", component: HospitalAdminEtlPage });
-const hospitalAdminGuarantorsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "guarantors", component: HospitalAdminGuarantorsPage });
-const hospitalAdminOccupancyRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "occupancy", component: HospitalAdminOccupancyPage });
-const hospitalAdminQualityRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "quality", component: HospitalAdminQualityPage });
-const hospitalAdminReportsDailyRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "reports/daily", component: HospitalAdminReportsDailyPage });
-const hospitalAdminRoleMatrixRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "role-matrix", component: HospitalAdminRoleMatrixPage });
-const hospitalAdminRoomsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "rooms", component: HospitalAdminRoomsPage });
-const hospitalAdminSettingsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "settings", component: HospitalAdminSettingsPage });
-const hospitalAdminStaffRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "staff", component: HospitalAdminStaffPage });
-const hospitalAdminVisitsRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "visits", component: HospitalAdminVisitsPage });
-const hospitalAdminVisitDetailRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "visits/$id", component: HospitalAdminVisitDetailPage });
-const hospitalAdminVisitClosureRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "visits/$id/closure", component: HospitalAdminVisitClosurePage });
-const hospitalAdminVisitResumeRoute = createRoute({ getParentRoute: () => hospitalAdminLayoutRoute, path: "visits/$id/resume", component: HospitalAdminVisitResumePage });
 
 const staffLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -370,20 +369,21 @@ const staffRadiologyOrdersRoute = createRoute({ getParentRoute: () => staffLayou
 const systemAdminLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "system-admin",
-  // DEV-SIMRS-0026 (F3): SSO-only tetap dipertahankan — internal DENY.
+  // SSO-only tetap dipertahankan — internal DENY.
   beforeLoad: ({ location }) => requireSsoSession(location),
   component: () => <SystemAdminLayout><Outlet /></SystemAdminLayout>
 });
 const systemAdminIndexRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "/", component: SystemAdminHomePage });
 const systemAdminHospitalsRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "hospitals", component: SystemAdminHospitalsPage });
 const systemAdminHealthRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "health", component: SystemAdminHealthPage });
-// DEV-SIMRS-0023: dua route yang sebelumnya hanya ada di sidebar → 404.
-// Audit log memakai komponen existing; system log mengikat API + tabel existing.
 const systemAdminLogsSystemRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "logs/system", component: SystemAdminLogsSystemPage });
 const systemAdminLogsAuditRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "logs/audit", component: AdminActivityLogPage });
 const systemAdminUsersRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "users", component: SystemAdminUsersPage });
 const systemAdminBackupRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "backup", component: SystemAdminBackupPage });
 const systemAdminSettingsRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "settings", component: SystemAdminSettingsPage });
+// [SA-SIMRS-0026] ETL & matriks peran: SSO-only, pindah ke shell /system-admin.
+const systemAdminEtlRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "etl", component: SystemAdminEtlPage });
+const systemAdminRoleMatrixRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "role-matrix", component: SystemAdminRoleMatrixPage });
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -407,8 +407,14 @@ const routeTree = rootRoute.addChildren([
   patientLabResultsRoute,
   patientMedicalRecordsRoute,
   patientProfileRoute,
+  legacyHospitalAdminRoute,
+  legacyHospitalAdminSplatRoute,
   appLayoutRoute.addChildren([
     dashboardRoute,
+    dashboardStaffRoute,
+    dashboardDepartmentsRoute,
+    dashboardReportsDailyRoute,
+    dashboardProfileRoute,
     adminRoute,
     adminActivityLogRoute,
     adminBackupRoute,
@@ -425,24 +431,6 @@ const routeTree = rootRoute.addChildren([
     radiologyRoute
   ]),
   doctorLayoutRoute.addChildren([doctorIndexRoute, doctorHistoryRoute, doctorPatientsRoute, doctorScheduleRoute]),
-  hospitalAdminLayoutRoute.addChildren([
-    hospitalAdminIndexRoute,
-    hospitalAdminAnalyticsRoute,
-    hospitalAdminDepartmentsRoute,
-    hospitalAdminEtlRoute,
-    hospitalAdminGuarantorsRoute,
-    hospitalAdminOccupancyRoute,
-    hospitalAdminQualityRoute,
-    hospitalAdminReportsDailyRoute,
-    hospitalAdminRoleMatrixRoute,
-    hospitalAdminRoomsRoute,
-    hospitalAdminSettingsRoute,
-    hospitalAdminStaffRoute,
-    hospitalAdminVisitsRoute,
-    hospitalAdminVisitDetailRoute,
-    hospitalAdminVisitClosureRoute,
-    hospitalAdminVisitResumeRoute
-  ]),
   staffLayoutRoute.addChildren([
     staffIndexRoute,
     staffOrdersRoute,
@@ -465,7 +453,9 @@ const routeTree = rootRoute.addChildren([
     systemAdminLogsAuditRoute,
     systemAdminUsersRoute,
     systemAdminBackupRoute,
-    systemAdminSettingsRoute
+    systemAdminSettingsRoute,
+    systemAdminEtlRoute,
+    systemAdminRoleMatrixRoute
   ])
 ]);
 

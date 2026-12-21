@@ -1,6 +1,6 @@
 /**
- * @file hospital-admin-staff.tsx
- * @path apps/frontend-vite/src/routes/hospital-admin-staff.tsx
+ * @file dashboard-staff.tsx
+ * @path apps/frontend-vite/src/routes/dashboard-staff.tsx
  * @description [SA-SIMRS-0023 / P0+P1] Daftar staf RS internal — READ-ONLY.
  *   Memakai DUA endpoint pintu internal (`/auth/internal/staff` +
  *   `/auth/internal/staff/assignable-roles`), BUKAN `/users` yang SSO-only.

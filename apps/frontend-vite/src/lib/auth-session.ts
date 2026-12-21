@@ -139,26 +139,9 @@ export function fetchActiveSession(ssoOnly = false): Promise<AuthUser | null> {
   return ensureActiveSession({ ssoOnly });
 }
 
-/**
- * [DEV-SIMRS-0031] Resolusi khusus `/hospital-admin/*`: SSO dicek LEBIH DULU
- * (R3/R4 — SSO deterministik menang, tanpa fallback), baru pintu internal.
- * Putusan akhir (pantul /system-admin vs izinkan internal) ada di pure function
- * `decideHospitalAdminAccess()` yang dipanggil router guard. Cookie httpOnly
- * tidak pernah dibaca JS; `activeDoor` hanya penanda logout di memori.
- */
-export async function resolveHospitalAdminSession(): Promise<{
-  sso: AuthUser | null;
-  internal: AuthUser | null;
-}> {
-  const sso = await ensureSession();
-  if (sso) {
-    activeDoor = "sso";
-    return { sso, internal: null };
-  }
-  const internal = await ensureInternalSession();
-  activeDoor = internal ? "internal" : null;
-  return { sso: null, internal };
-}
+// [SA-SIMRS-0026] `resolveHospitalAdminSession()` DIHAPUS bersama area
+// `/hospital-admin`. Tombstone memakai `ensureActiveSession()` yang sama dengan
+// guard lain; putusan principal ada di `lib/nav/legacy-redirects.ts`.
 
 export function establishAuthSession(
   _accessToken?: string,

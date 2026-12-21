@@ -18,7 +18,8 @@ const STAFF_ROLES = [
 
 const ROLE_DASHBOARD: Record<string, string> = {
   SYSTEM_ADMIN: "/system-admin",
-  HOSPITAL_ADMIN: "/hospital-admin",
+  // [SA-SIMRS-0026] Area RS dihapus — admin RS mendarat di dashboard bersama.
+  HOSPITAL_ADMIN: "/dashboard",
   DOCTOR: "/doctor",
   NURSE: "/staff",
   CASHIER: "/staff",
@@ -80,36 +81,9 @@ function isSystemAdmin(roles: readonly string[]): boolean {
 }
 
 /**
- * [DEV-SIMRS-0031 — override keputusan human 2026-12-17]
- * `/hospital-admin/*` HANYA untuk principal INTERNAL dengan `Role.key=HOSPITAL_ADMIN`.
- * `ADMIN_SSO` (principal SSO kanonis) DITOLAK — dipantulkan ke `/system-admin` oleh
- * router guard, BUKAN 403 umum. Role `SYSTEM_ADMIN`/alias `admin` juga reserved
- * (BE menolaknya di pintu internal, kontrak F1 §5) → default deny di FE.
- *
- * Flag `ssoPrincipal` HANYA berasal dari `/v1/auth/me` (BE), TIDAK ditebak dari
- * `roles` lokal — menjaga invariant I2: akun internal tidak pernah `ADMIN_SSO`.
- */
-export function isHospitalAdminPrincipal(
-  roles: readonly string[] | null | undefined,
-  ssoPrincipal?: "ADMIN_SSO" | "STANDARD"
-): boolean {
-  if (ssoPrincipal === "ADMIN_SSO") return false;
-  const list = safeRoles(roles);
-  if (isSystemAdmin(list)) return false;
-  return list.includes("HOSPITAL_ADMIN");
-}
-
-/** [DEV-SIMRS-0031] Item nav area rumah sakit disembunyikan dari ADMIN_SSO. */
-export function canShowHospitalAdminNav(
-  ssoPrincipal?: "ADMIN_SSO" | "STANDARD"
-): boolean {
-  return ssoPrincipal !== "ADMIN_SSO";
-}
-
-/**
  * [SA-SIMRS-0025] Menu `/admin` (legacy AppLayout) HANYA untuk ADMIN_SSO.
  * Principal internal — termasuk HOSPITAL_ADMIN — tidak melihatnya; guard router
- * juga memantulkan internal ke `/hospital-admin` sebelum endpoint data dipanggil.
+ * juga memantulkan internal ke `/dashboard` sebelum endpoint data dipanggil.
  * Flag berasal dari `/v1/auth/me`, bukan tebakan dari roles lokal.
  */
 export function canShowAdminNav(ssoPrincipal?: "ADMIN_SSO" | "STANDARD"): boolean {
@@ -126,12 +100,8 @@ export function canAccessPath(
     return hasPatientRole(list);
   }
 
-  // [DEV-SIMRS-0031] Dicek SEBELUM short-circuit admin: area rumah sakit tetap
-  // tertutup walau principal SSO kanonis (canonicalAdmin=true). Ini meng-override
-  // matriks F1 §2.2 yang memberi ADMIN_SSO akses penuh — keputusan human berlaku.
-  if (pathname.startsWith("/hospital-admin")) {
-    return !canonicalAdmin && isHospitalAdminPrincipal(list);
-  }
+  // [SA-SIMRS-0026] `/hospital-admin/*` sudah tidak ada di router — bookmark lama
+  // ditangani tombstone (`lib/nav/legacy-redirects.ts`), bukan oleh helper ini.
 
   // DEV-SIMRS-0023: principal ADMIN_SSO kanonis (role=admin + scope=SIMRS yang
   // sudah divalidasi guard BE) di-short-circuit PermissionsGuard → akses penuh

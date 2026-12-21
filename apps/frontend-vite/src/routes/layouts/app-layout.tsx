@@ -16,15 +16,11 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
 import { clearAuthSession, logoutActiveSession } from "@/lib/auth-session";
-import { canShowAdminNav, resolveDashboardPath } from "@/lib/dashboard-routes";
+import { resolveDashboardPath } from "@/lib/dashboard-routes";
 import { displayName } from "@/lib/display-name";
+import { buildNavGroups, type MeView } from "@/lib/nav/registry";
 import { hasPatientRole } from "@/lib/role-utils";
-import {
-  filterAdminNavGroups,
-  LEGACY_NAV_GROUPS,
-  legacyCrumbs,
-  roleLabel
-} from "@/lib/shell/navigation";
+import { legacyCrumbs, roleLabel } from "@/lib/shell/navigation";
 import { useSidebarPreference } from "@/lib/shell/sidebar-preference";
 import { useAuthMe } from "@/lib/use-auth-me";
 
@@ -57,11 +53,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // SA-0025: satu sumber auth-me, staleTime 60s — tidak 4 query duplikat.
   const me = useAuthMe();
-  // SA-0025: menu /admin (endpoint SSO-only) tidak ditampilkan untuk principal
-  // internal/HOSPITAL_ADMIN — mencegah user masuk ke halaman yang pasti 401.
+  // [SA-SIMRS-0026] SATU registry dipakai sidebar DAN guard. Principal tanpa
+  // izin tidak melihat item; guard route-level tetap menolak deep-link (403).
   const navGroups = useMemo(
-    () => filterAdminNavGroups(LEGACY_NAV_GROUPS, canShowAdminNav(me.data?.ssoPrincipal)),
-    [me.data?.ssoPrincipal]
+    () => (me.data ? buildNavGroups(me.data as MeView) : []),
+    [me.data]
   );
 
   useEffect(() => {

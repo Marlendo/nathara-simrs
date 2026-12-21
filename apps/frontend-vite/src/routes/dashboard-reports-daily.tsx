@@ -1,6 +1,6 @@
 /**
  * @file page.tsx
- * @path apps/frontend/src/app/(dashboard)/hospital-admin/reports/daily/page.tsx
+ * @path apps/frontend-vite/src/routes/dashboard-reports-daily.tsx
  * @description Admin RS: laporan harian order.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */

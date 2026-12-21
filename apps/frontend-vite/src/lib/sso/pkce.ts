@@ -24,7 +24,12 @@ export const KEY_VERIFIER = `${STORE_PREFIX}.verifier`;
 export const KEY_NEXT = `${STORE_PREFIX}.next`;
 export const KEY_SAVED_AT = `${STORE_PREFIX}.savedAt`;
 
-/** Prefix halaman SIMRS yang boleh jadi tujuan `next` (copy verbatim flow.ts). */
+/**
+ * Prefix halaman SIMRS yang boleh jadi tujuan `next` (copy verbatim flow.ts).
+ * [SA-SIMRS-0026] `hospital-admin` DIPERTAHANKAN di allowlist bukan karena halaman
+ * itu masih ada, melainkan karena bookmark lama harus melewati tombstone yang
+ * meredirect ke area baru — jangan dihapus dari regex ini pada FASE A.
+ */
 const SAFE_NEXT_RE =
   /^\/(dashboard|admin|doctor|staff|appointments|patients|visits|medical-records|prescriptions|billing|files|laboratory|radiology|reports|hospital-admin|system-admin)(\/|$)/;
 const DENIED_NEXT_RE = /^\/(login|auth|signup|patient-login|portal|patient)(\/|$)/;
@@ -77,10 +82,10 @@ export function safeNext(raw: string | null | undefined): string {
 }
 
 /**
- * [DEV-SIMRS-0031 — keputusan human 2026-12-17] Tujuan pasca-login SSO.
- * `ADMIN_SSO` tidak pernah boleh mendarat di area rumah sakit: `next` kosong
- * maupun default `/dashboard` diganti `/system-admin`, dan `next` ke
- * `/hospital-admin/*` diganti `/system-admin`. Area lain yang diizinkan
+ * [DEV-SIMRS-0031 / SA-SIMRS-0026] Tujuan pasca-login SSO.
+ * `ADMIN_SSO` tetap mendarat di `/system-admin` (landing default), walaupun
+ * `/dashboard` kini boleh dibuka (door `any`). `next` ke `/hospital-admin/*`
+ * diganti `/system-admin` agar tidak melalui tombstone internal. Area lain yang diizinkan
  * (`/system-admin/*`, `/admin`, klinis) tetap dipertahankan lewat `safeNext`.
  * `safeNext` itu sendiri TIDAK diubah — dipakai jalur login internal yang
  * sah untuk `HOSPITAL_ADMIN`.

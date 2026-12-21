@@ -10,8 +10,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  BarChart3,
-  BedDouble,
   Building2,
   Calendar,
   ClipboardList,
@@ -38,7 +36,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { toast } from "@/components/shared/feedback/toast";
 import { clearAuthSession, logoutActiveSession } from "@/lib/auth-session";
-import { canAccessPath, canShowHospitalAdminNav, resolveLoginPath } from "@/lib/dashboard-routes";
+import { canAccessPath, resolveLoginPath } from "@/lib/dashboard-routes";
 import { useAuthMe } from "@/lib/use-auth-me";
 import { displayName } from "@/lib/display-name";
 import { roleStore } from "@/lib/role-store";
@@ -72,14 +70,8 @@ const ICONS = {
 
 export function getNavItems(
   prefix: string,
-  roleKeys: readonly string[] | null | undefined,
-  ssoPrincipal?: "ADMIN_SSO" | "STANDARD"
+  roleKeys: readonly string[] | null | undefined
 ): NavItem[] {
-  // [DEV-SIMRS-0031] Jangan tampilkan link mati area rumah sakit untuk
-  // ADMIN_SSO — router guard sudah memantulkannya ke /system-admin.
-  if (prefix === "/hospital-admin" && !canShowHospitalAdminNav(ssoPrincipal)) {
-    return [];
-  }
   // roleKeys bisa belum ada (useQuery belum selesai / 401) — guard sebelum .some.
   const roles = Array.isArray(roleKeys) ? roleKeys : [];
   const base = `${prefix}`;
@@ -131,70 +123,8 @@ export function getNavItems(
         label: "Pengaturan",
         icon: ICONS.settings,
         group: "Administrasi"
-      }
-    ];
-  }
-
-  if (prefix === "/hospital-admin") {
-    return [
-      ...items,
-      {
-        href: `${base}/visits`,
-        label: "Kunjungan (3 Jalur)",
-        icon: ICONS.patients,
-        group: "Operasional"
       },
-      {
-        href: `${base}/rooms`,
-        label: "Ruang & Bed",
-        icon: BedDouble,
-        group: "Operasional"
-      },
-      {
-        href: `${base}/occupancy`,
-        label: "Penempatan",
-        icon: ClipboardList,
-        group: "Operasional"
-      },
-      {
-        href: `${base}/staff`,
-        label: "Pengguna",
-        icon: ICONS.users,
-        group: "Master Data"
-      },
-      {
-        href: `${base}/departments`,
-        label: "Departemen",
-        icon: ICONS.departments,
-        group: "Master Data"
-      },
-      // [F2 / AC-1] Master Penjamin (admin RS).
-      {
-        href: `${base}/guarantors`,
-        label: "Penjamin",
-        icon: Shield,
-        group: "Master Data"
-      },
-      {
-        href: `${base}/reports/daily`,
-        label: "Laporan",
-        icon: ClipboardList,
-        group: "Administrasi"
-      },
-      // [F7 / AC-2, AC-3] Dashboard Mutu + matriks peran klinis.
-      {
-        href: `${base}/quality`,
-        label: "Dashboard Mutu",
-        icon: Activity,
-        group: "Administrasi"
-      },
-      // [F8] Analitik keputusan (dari data mart) + observabilitas ETL.
-      {
-        href: `${base}/analytics`,
-        label: "Analitik & Keputusan",
-        icon: BarChart3,
-        group: "Administrasi"
-      },
+      // [SA-SIMRS-0026] Pindahan dari /hospital-admin — tetap SSO-only.
       {
         href: `${base}/etl`,
         label: "ETL / Data Mart",
@@ -206,15 +136,12 @@ export function getNavItems(
         label: "Matriks Peran",
         icon: Shield,
         group: "Administrasi"
-      },
-      {
-        href: `${base}/settings`,
-        label: "Profil Saya",
-        icon: ICONS.settings,
-        group: "Administrasi"
       }
     ];
   }
+
+  // [SA-SIMRS-0026] Cabang `/hospital-admin` DIHAPUS. 4 halaman FASE A kini
+  // berada di /dashboard/* dan nav-nya berasal dari NAV_REGISTRY di app-layout.
 
   if (prefix === "/doctor") {
     return [
@@ -412,12 +339,6 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
         me.data.ssoPrincipal === "ADMIN_SSO"
       )
     ) {
-      // [DEV-SIMRS-0031] ADMIN_SSO yang (melalui jalur mana pun) sampai ke shell
-      // area rumah sakit dipantulkan ke /system-admin, bukan 403 umum /login.
-      if (prefix === "/hospital-admin" && me.data.ssoPrincipal === "ADMIN_SSO") {
-        router.replace("/system-admin");
-        return;
-      }
       router.replace(
         resolveLoginPath(me.data.roles ?? [], { preferPatient: isPatientArea }),
         { next: nextPath }
@@ -426,7 +347,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   }, [me.isSuccess, me.isFetching, me.data, pathname, nextPath, router, isPatientArea, prefix]);
 
   const navItems = useMemo(
-    () => (me.data ? getNavItems(prefix, me.data.roles, me.data.ssoPrincipal) : []),
+    () => (me.data ? getNavItems(prefix, me.data.roles) : []),
     [me.data, prefix]
   );
 
