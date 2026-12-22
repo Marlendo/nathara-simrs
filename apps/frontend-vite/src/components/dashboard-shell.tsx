@@ -13,7 +13,6 @@ import {
   Building2,
   Calendar,
   ClipboardList,
-  Database,
   FlaskConical,
   HeartPulse,
   LayoutDashboard,
@@ -123,20 +122,9 @@ export function getNavItems(
         label: "Pengaturan",
         icon: ICONS.settings,
         group: "Administrasi"
-      },
-      // [SA-SIMRS-0026] Pindahan dari /hospital-admin — tetap SSO-only.
-      {
-        href: `${base}/etl`,
-        label: "ETL / Data Mart",
-        icon: Database,
-        group: "Administrasi"
-      },
-      {
-        href: `${base}/role-matrix`,
-        label: "Matriks Peran",
-        icon: Shield,
-        group: "Administrasi"
       }
+      // [DEV-0044] Entri `/system-admin/etl` & `/system-admin/role-matrix`
+      // dihapus (keputusan human 2026-12-22); route & page-nya juga dihapus.
     ];
   }
 

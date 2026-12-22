@@ -61,9 +61,8 @@ import DoctorSchedulePage from "@/routes/doctor-schedule";
 // analytics) DIHAPUS TOTAL dari codebase (addendum PM 2026-12-22). Tidak ada
 // import/route yang mengarah ke file/page tersebut. Tombstone tetap dipertahankan.
 
-// [SA-SIMRS-0026] Dua halaman SSO-only pindah ke shell /system-admin.
-import SystemAdminEtlPage from "@/routes/system-admin-etl";
-import SystemAdminRoleMatrixPage from "@/routes/system-admin-role-matrix";
+// [DEV-0044] /system-admin/etl & /system-admin/role-matrix DIHAPUS TOTAL
+// (keputusan human 2026-12-22). Tidak ada import/route ke kedua halaman itu.
 
 // Tombstone /hospital-admin — TIDAK mengimpor layout/route lama.
 import LegacyHospitalAdminRoute, {
@@ -383,10 +382,6 @@ const systemAdminLogsAuditRoute = createRoute({ getParentRoute: () => systemAdmi
 const systemAdminUsersRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "users", component: SystemAdminUsersPage });
 const systemAdminBackupRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "backup", component: SystemAdminBackupPage });
 const systemAdminSettingsRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "settings", component: SystemAdminSettingsPage });
-// [SA-SIMRS-0026] ETL & matriks peran: SSO-only, pindah ke shell /system-admin.
-const systemAdminEtlRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "etl", component: SystemAdminEtlPage });
-const systemAdminRoleMatrixRoute = createRoute({ getParentRoute: () => systemAdminLayoutRoute, path: "role-matrix", component: SystemAdminRoleMatrixPage });
-
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
@@ -455,9 +450,7 @@ const routeTree = rootRoute.addChildren([
     systemAdminLogsAuditRoute,
     systemAdminUsersRoute,
     systemAdminBackupRoute,
-    systemAdminSettingsRoute,
-    systemAdminEtlRoute,
-    systemAdminRoleMatrixRoute
+    systemAdminSettingsRoute
   ])
 ]);
 

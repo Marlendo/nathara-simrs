@@ -1,7 +1,7 @@
 /**
  * @file f7-api.ts
  * @path apps/frontend/src/lib/f7-api.ts
- * @description [F7] Klien API M9 penunjang "Lainnya" + dashboard Mutu + matriks peran.
+ * @description [F7] Klien API M9 penunjang "Lainnya" + dashboard Mutu.
  * Semua route memakai cookie sesi SSO httpOnly via `api` (withCredentials):
  * NOL token lokal, NOL login lokal, NOL portal pasien.
  * @see plan/sa_simrs_0006_roadmap_fase.md Fase 7
@@ -86,25 +86,6 @@ export type QualityDashboard = {
   generatedAt: string;
 };
 
-export type MatrixRow = {
-  key: string;
-  phase: string;
-  roles: readonly string[];
-  note: string;
-};
-
-export type ClinicalMatrix = {
-  status: string;
-  canonicalGuard: string;
-  ssoAdminPrincipal: string;
-  patientAccess: string;
-  defaultPolicy: string;
-  source: string;
-  note: string;
-  totalRows: number;
-  rows: MatrixRow[];
-};
-
 function unwrap<T>(payload: unknown): T {
   const body = payload as { success?: boolean; data?: T; error?: { message?: string } };
   if (body && body.success === false) throw new Error(body.error?.message ?? "Request gagal");
@@ -178,7 +159,3 @@ export async function getQualityDashboard(): Promise<QualityDashboard> {
   return unwrap<QualityDashboard>(res.data);
 }
 
-export async function getClinicalMatrix(): Promise<ClinicalMatrix> {
-  const res = await api.get("/clinical-access/matrix");
-  return unwrap<ClinicalMatrix>(res.data);
-}

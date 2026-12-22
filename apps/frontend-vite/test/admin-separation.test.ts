@@ -44,7 +44,7 @@ describe("SA-0026 — resolver pasca-login SSO", () => {
   });
 
   it("area yang diizinkan tetap dipakai; open-redirect ditolak", () => {
-    expect(ssoSafeNext("/system-admin/etl")).toBe("/system-admin/etl");
+    expect(ssoSafeNext("/system-admin/users")).toBe("/system-admin/users");
     expect(ssoSafeNext("/admin/activity-log")).toBe("/admin/activity-log");
     expect(ssoSafeNext("//evil.tld/x")).toBe("/system-admin");
     expect(ssoSafeNext("/dashboard/../evil")).toBe("/system-admin");

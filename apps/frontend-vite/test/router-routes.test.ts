@@ -12,10 +12,16 @@ describe("smoke", () => {
       "/dashboard/departments",
       "/dashboard/reports/daily",
       "/dashboard/profile",
-      "/system-admin/etl",
-      "/system-admin/role-matrix"
+      "/system-admin",
+      "/system-admin/users"
     ]) {
       expect(fullPaths, p).toContain(p);
     }
+  });
+
+  it("[DEV-0044] /system-admin/etl & /system-admin/role-matrix terhapus", () => {
+    const fullPaths = Object.values(router.routesById).map((r) => r.fullPath);
+    expect(fullPaths).not.toContain("/system-admin/etl");
+    expect(fullPaths).not.toContain("/system-admin/role-matrix");
   });
 });

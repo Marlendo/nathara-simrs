@@ -42,8 +42,10 @@ const DELETED_PAGES = [
 const DELETED_MODULES = ["f5-api"] as const;
 
 /** Modul yang masih dipakai halaman lain → WAJIB dipertahankan (bukan dihapus). */
+// f8-api dihapus pada DEV-0044 (eksklusif /system-admin/etl); f7-api tetap
+// dipertahankan karena dipakai routes/staff-other-support.tsx.
 const RETAINED_MODULES = [
-  "f1-api", "f3-api", "f4-api", "f6-api", "f7-api", "f8-api",
+  "f1-api", "f3-api", "f4-api", "f6-api", "f7-api",
   "guarantors-api", "hospital-admin-api"
 ] as const;
 
