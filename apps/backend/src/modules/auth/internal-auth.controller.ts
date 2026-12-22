@@ -11,20 +11,25 @@
  *   POST /v1/auth/internal/password/change    — ganti password + revoke (F2)
  *   GET/DELETE /v1/auth/internal/sessions     — list / cabut sesi sendiri (F2)
  *   POST /v1/auth/internal/logout             — revoke + audit SATU transaksi
+ *   GET/PATCH /v1/auth/internal/hospital      — [SA-0027] profil RS milik sesi
  *   Rute /auth/internal/mfa/* TIDAK didaftarkan → 404 (D5, MFA DEFERRED).
  * @see plan/sa_simrs_0020_f1_contract.md §6.1, §8
+ * @see plan/sa_simrs_0027_hospital_profile.md §API/DB Contract
  */
 
-import { Body, Controller, Delete, Get, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
+import { ActorId } from "../../common/auth/actor-id.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import type { InternalRequestUser } from "../../common/auth/principal";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { AdminUsersService } from "../admin/admin-users.service";
 import { InternalActivateDto } from "../admin/dto/admin-activate.dto";
+import { InternalUpdateHospitalDto } from "../hospitals/dto/internal-update-hospital.dto";
+import { HospitalsService } from "../hospitals/hospitals.service";
 import { UsersService } from "../users/users.service";
 
 import { CsrfGuard } from "./csrf.guard";
@@ -40,12 +45,15 @@ import { InternalLoginService, type IssuedInternalAuth } from "./internal-login.
 import { performInternalLogout } from "./internal-logout.util";
 import {
   applyInternalCookieHeaders,
+  INTERNAL_CSRF_COOKIE,
   internalCsrfCookieHeader,
-  internalStaffCookieHeader
+  internalStaffCookieHeader,
+  readCookieHeader
 } from "./internal-session-cookie.util";
 import { InternalSessionGuard } from "./internal-session.guard";
 import type { InternalDoorSession } from "./internal-session.service";
 import { InternalSessionService } from "./internal-session.service";
+import { RequireHospitalAdminGuard } from "./require-hospital-admin.guard";
 
 type InternalRequest = Request & { user: InternalRequestUser; internalSession: InternalDoorSession };
 
@@ -55,7 +63,8 @@ export class InternalAuthController {
     private readonly sessions: InternalSessionService,
     private readonly loginService: InternalLoginService,
     private readonly adminUsers: AdminUsersService,
-    private readonly users: UsersService
+    private readonly users: UsersService,
+    private readonly hospitals: HospitalsService
   ) {}
 
   /** Cookie baru: staff (idle) + csrf (absolut). TIDAK menyentuh simrs_sso. */
@@ -131,6 +140,50 @@ export class InternalAuthController {
       { page: query.page, limit: query.limit, q: query.q },
       req.user.permissions
     );
+  }
+
+  /**
+   * [SA-SIMRS-0027 / DEV-0045] Profil RS milik sesi (pintu internal SAJA).
+   * Tenant = `principal.hospitalId` dari DB, TIDAK ada @Param/@Query/@Body tenant.
+   * `hospitals.read` + assertion role `HOSPITAL_ADMIN` (guard khusus) → 403 penuh
+   * untuk non-admin. Allow-list 6 field; `code` read-only.
+   */
+  @Get("hospital")
+  @SkipThrottle({ login: true })
+  @UseGuards(InternalSessionGuard, PermissionsGuard, RequireHospitalAdminGuard)
+  @RequirePermissions("hospitals.read")
+  @InternalAudience("staff")
+  getHospitalProfile(@Req() req: InternalRequest) {
+    if (!req.user.hospitalId) throw authError.tenantMissing();
+    return this.hospitals.getTenantProfile(req.user.hospitalId);
+  }
+
+  /**
+   * [SA-SIMRS-0027 / F-3, F-4, F-5] Ubah 4 field kontak RS milik sesi.
+   * `updateTenantProfile` membangun data eksplisit 4 field + audit transaksional;
+   * TIDAK memanggil HospitalsService.update (logoUrl/status tetap jalur SSO).
+   * CSRF double-submit wajib pasangan cookie+header (CsrfGuard membandingkan
+   * token + Origin; handler menolak bila salah satu tidak ada).
+   * Throttle PATCH 20/menit pada bucket `long`.
+   */
+  @Patch("hospital")
+  @SkipThrottle({ login: true })
+  @Throttle({ long: { limit: 20, ttl: 60000 } })
+  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard, RequireHospitalAdminGuard)
+  @RequirePermissions("hospitals.read")
+  @InternalAudience("staff")
+  updateHospitalProfile(
+    @Body() dto: InternalUpdateHospitalDto,
+    @ActorId() actorId: string,
+    @Req() req: InternalRequest
+  ) {
+    const cookieToken = readCookieHeader(req.headers?.cookie, INTERNAL_CSRF_COOKIE);
+    const rawHeaderToken = req.headers?.["x-csrf-token"];
+    const headerToken = typeof rawHeaderToken === "string" ? rawHeaderToken.trim() || null : null;
+    if (!cookieToken || !headerToken) throw authError.csrfInvalid();
+    if (Object.keys(dto).length === 0) throw authError.validationFailed("Tidak ada perubahan");
+    if (!req.user.hospitalId) throw authError.tenantMissing();
+    return this.hospitals.updateTenantProfile(actorId, req.user.hospitalId, dto);
   }
 
   /** Login publik: anti-enumerasi, throttle IP/akun terpisah Origin check. */

@@ -14,6 +14,7 @@ import { HospitalContextService } from "../../shared/context/hospital-context.se
 import { PrismaService } from "../../shared/prisma/prisma.service";
 
 import { CreateHospitalDto } from "./dto/create-hospital.dto";
+import { InternalUpdateHospitalDto } from "./dto/internal-update-hospital.dto";
 import { UpdateHospitalDto } from "./dto/update-hospital.dto";
 
 /** Kolom aman — `settings` (konfigurasi internal) sengaja TIDAK ikut. */
@@ -28,6 +29,19 @@ const HOSPITAL_SELECT = {
   status: true,
   createdAt: true,
   updatedAt: true
+} as const;
+
+/**
+ * [SA-SIMRS-0027 / F-3] Allow-list 6 field untuk profil RS pintu internal.
+ * TIDAK memuat status/settings/logoUrl/timestamp atau field user/sesi.
+ */
+const TENANT_PROFILE_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  address: true,
+  phone: true,
+  email: true
 } as const;
 
 function isDuplicateCode(error: unknown): boolean {
@@ -132,6 +146,7 @@ export class HospitalsService {
             entity: "Hospital",
             entityId: current.id,
             actorId: actorId ?? null,
+            hospitalId: current.id,
             status: AuditStatus.SUCCESS,
             metadata: { op: "update", fields } as Prisma.InputJsonValue
           }
@@ -142,5 +157,56 @@ export class HospitalsService {
       if (isDuplicateCode(error)) throw new ConflictException("Kode RS sudah dipakai");
       throw error;
     }
+  }
+
+  /**
+   * [SA-SIMRS-0027] GET /v1/auth/internal/hospital — baca profil RS milik sesi.
+   * Tenant sudah diverifikasi dari `principal.hospitalId`; allow-list 6 field.
+   */
+  async getTenantProfile(hospitalId: string) {
+    const hospital = await this.prisma.hospital.findUnique({
+      where: { id: hospitalId },
+      select: TENANT_PROFILE_SELECT
+    });
+    if (!hospital) throw new NotFoundException("Hospital not found");
+    return hospital;
+  }
+
+  /**
+   * [SA-SIMRS-0027 / F-3] PATCH /v1/auth/internal/hospital — method KHUSUS,
+   * TIDAK memanggil `update()` (yang menerima logoUrl/status). `data` dibangun
+   * eksplisit dari 4 field kontak institusi. Audit `SETTING_UPDATE` / HOSPITAL
+   * dengan actorId lokal + hospitalId + nama field SAJA (tanpa nilai lama/baru)
+   * ditulis di `$transaction` yang SAMA dengan `hospital.update`.
+   */
+  async updateTenantProfile(actorId: string | undefined, hospitalId: string, dto: InternalUpdateHospitalDto) {
+    const current = await this.getTenantProfile(hospitalId);
+    const fields = Object.keys(dto);
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.hospital.update({
+        where: { id: hospitalId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(dto.address !== undefined ? { address: dto.address } : {}),
+          ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+          ...(dto.email !== undefined ? { email: dto.email } : {})
+        },
+        select: TENANT_PROFILE_SELECT
+      });
+      await tx.auditLog.create({
+        data: {
+          action: AuditAction.SETTING_UPDATE,
+          module: AuditModule.HOSPITAL,
+          entity: "Hospital",
+          entityId: current.id,
+          actorId: actorId ?? null,
+          hospitalId: current.id,
+          status: AuditStatus.SUCCESS,
+          metadata: { op: "update", fields } as Prisma.InputJsonValue
+        }
+      });
+      return updated;
+    });
   }
 }

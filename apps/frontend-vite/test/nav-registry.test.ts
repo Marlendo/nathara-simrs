@@ -141,7 +141,8 @@ describe("SA-0026 — sidebar mengikuti guard", () => {
     expect(urls).toContain("/dashboard/staff");
     expect(urls).toContain("/dashboard/departments");
     expect(urls).toContain("/dashboard/reports/daily");
-    expect(urls).toContain("/dashboard/profile");
+    expect(urls).toContain("/dashboard/hospital-profile");
+    expect(urls).not.toContain("/dashboard/profile"); // F-1: hidden, tetap dijaga requireEntry
     expect(urls.some((u) => u.startsWith("/admin"))).toBe(false);
     expect(urls.some((u) => u.startsWith("/system-admin"))).toBe(false);
   });
@@ -153,6 +154,8 @@ describe("SA-0026 — sidebar mengikuti guard", () => {
     expect(urls).not.toContain("/dashboard/departments");
     expect(urls).not.toContain("/billing");
     expect(urls).not.toContain("/dashboard/reports/daily");
+    expect(urls).not.toContain("/dashboard/hospital-profile"); // F-2
+    expect(urls).not.toContain("/dashboard/profile"); // F-1: hidden
   });
 
   it("ADMIN_SSO melihat any; internal-only dan sso TIDAK tampil di nav internal", () => {
@@ -223,5 +226,66 @@ describe("SA-0026 — wiring guard route-level (scan statis)", () => {
 
   it("tombstone dipasang dua route (index + splat)", () => {
     expect(router.match(/legacyHospitalAdminBeforeLoad\(location\)/g) ?? []).toHaveLength(2);
+  });
+});
+
+describe("SA-0027 / sec F-1, F-2 — Profil Rumah Sakit", () => {
+  const entry = NAV_BY_ID["hospital-profile"];
+
+  it("entry hospital-profile: door internal, hospitals.read + roles HOSPITAL_ADMIN", () => {
+    expect(entry).toBeDefined();
+    expect(entry.href).toBe("/dashboard/hospital-profile");
+    expect(entry.label).toBe("Profil Rumah Sakit");
+    expect(entry.door).toBe("internal");
+    expect(entry.permissions).toEqual(["hospitals.read"]);
+    expect(entry.roles).toEqual(["HOSPITAL_ADMIN"]);
+    expect(entry.phase).toBe("A");
+  });
+
+  it("AT-FE-01/02: HA lolos; DOCTOR (bahkan bermock hospitals.read) & ADMIN_SSO ditolak", () => {
+    expect(canAccessEntry(HA, entry)).toBe(true);
+    expect(canAccessEntry(DOCTOR, entry)).toBe(false);
+    expect(canAccessEntry(user([...DOCTOR_PERMS, "hospitals.read"], undefined, ["DOCTOR"]), entry)).toBe(false);
+    expect(canAccessEntry(user(["hospitals.read"], "ADMIN_SSO", ["SYSTEM_ADMIN"]), entry)).toBe(false);
+    expect(canAccessEntry(ADMIN_SSO, entry)).toBe(false);
+  });
+
+  it("AT-FE-03: sidebar HA memuat /dashboard/hospital-profile; DOCTOR tidak", () => {
+    const haUrls = buildNavGroups(HA).flatMap((g) => g.items.map((i) => i.url));
+    const doctorUrls = buildNavGroups(DOCTOR).flatMap((g) => g.items.map((i) => i.url));
+    expect(haUrls).toContain("/dashboard/hospital-profile");
+    expect(doctorUrls).not.toContain("/dashboard/hospital-profile");
+    expect(haUrls).not.toContain("/dashboard/profile");
+    expect(doctorUrls).not.toContain("/dashboard/profile");
+  });
+
+  it("F-1: entry profile hidden:true, label Akun Saya, guard tetap aktif", () => {
+    const profile = NAV_BY_ID["profile"];
+    expect(profile.hidden).toBe(true);
+    expect(profile.label).toBe("Akun Saya");
+    expect(profile.href).toBe("/dashboard/profile");
+    // hidden TIDAK mematikan requireEntry — ganti password/revoke sesi tetap bisa.
+    expect(canAccessEntry(HA, profile)).toBe(true);
+    expect(canAccessEntry(DOCTOR, profile)).toBe(true);
+  });
+
+  it("AT-FE-04: route /dashboard/hospital-profile memakai requireEntry registry", () => {
+    const router = read("../src/router.tsx");
+    expect(router).toContain('requireEntry(location, "hospital-profile", context.me)');
+    expect(router).toContain('path: "dashboard/hospital-profile"');
+  });
+
+  it("AT-FE-05: halaman Profil RS memakai endpoint internal + tautan kelola akun, tanpa localStorage", () => {
+    const page = read("../src/routes/dashboard-hospital-profile.tsx");
+    const api = read("../src/lib/internal-hospital-api.ts");
+    expect(page).toContain('"Profil Rumah Sakit"');
+    expect(page).toContain("Kelola akun saya");
+    expect(page).toContain('to="/dashboard/profile"');
+    expect(page).not.toContain("localStorage");
+    expect(page).not.toContain("sessionStorage");
+    expect(api).toContain('"/v1/auth/internal/hospital"');
+    expect(api).toContain("internalMutationHeaders");
+    expect(api).not.toContain('"/hospitals"');
+    expect(api).not.toContain('"/system/settings"');
   });
 });

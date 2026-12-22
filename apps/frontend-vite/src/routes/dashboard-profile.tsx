@@ -79,7 +79,7 @@ export default function DashboardProfilePage() {
     <div className="space-y-6">
       <PageHeader
         description="Identitas dan keamanan akun internal Anda. Data dibaca dari pintu internal Nathara SIMRS."
-        title="Profil Saya"
+        title="Akun Saya"
       />
 
       <Card>

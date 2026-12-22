@@ -12,6 +12,7 @@ describe("smoke", () => {
       "/dashboard/departments",
       "/dashboard/reports/daily",
       "/dashboard/profile",
+      "/dashboard/hospital-profile",
       "/system-admin",
       "/system-admin/users"
     ]) {

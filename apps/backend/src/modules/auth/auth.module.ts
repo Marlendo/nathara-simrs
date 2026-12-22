@@ -7,6 +7,7 @@ import { Global, Module } from "@nestjs/common";
 import { PrismaModule } from "../../shared/prisma/prisma.module";
 import { AdminModule } from "../admin/admin.module";
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
+import { HospitalsModule } from "../hospitals/hospitals.module";
 import { UsersModule } from "../users/users.module";
 
 import { AuthController } from "./auth.controller";
@@ -18,6 +19,7 @@ import { InternalLoginThrottleGuard } from "./internal-login-throttle.guard";
 import { InternalLoginService } from "./internal-login.service";
 import { InternalSessionGuard } from "./internal-session.guard";
 import { InternalSessionService } from "./internal-session.service";
+import { RequireHospitalAdminGuard } from "./require-hospital-admin.guard";
 import { SsoExchangeService } from "./sso-exchange.service";
 import { SupabaseSsoGuard } from "./supabase-sso.guard";
 
@@ -28,7 +30,7 @@ import { SupabaseSsoGuard } from "./supabase-sso.guard";
 // otorisasi: route tetap ditentukan decorator guard per controller.
 @Global()
 @Module({
-  imports: [UsersModule, AuditLogsModule, PrismaModule, AdminModule],
+  imports: [UsersModule, AuditLogsModule, PrismaModule, AdminModule, HospitalsModule],
   controllers: [AuthController, InternalAuthController],
   providers: [
     AuthService,
@@ -40,7 +42,9 @@ import { SupabaseSsoGuard } from "./supabase-sso.guard";
     InternalLoginService,
     InternalLoginThrottleGuard,
     CsrfGuard,
-    DoorResolutionGuard
+    DoorResolutionGuard,
+    // [SA-SIMRS-0027 / F-2] assertion role HOSPITAL_ADMIN.
+    RequireHospitalAdminGuard
   ],
   exports: [
     AuthService,
@@ -51,7 +55,8 @@ import { SupabaseSsoGuard } from "./supabase-sso.guard";
     InternalLoginService,
     InternalLoginThrottleGuard,
     CsrfGuard,
-    DoorResolutionGuard
+    DoorResolutionGuard,
+    RequireHospitalAdminGuard
   ]
 })
 export class AuthModule {}

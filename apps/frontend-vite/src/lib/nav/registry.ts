@@ -61,6 +61,8 @@ export type NavEntry = {
   permissions?: readonly string[];
   /** OR — hanya dipakai bila tidak ada izin tunggal yang adil. */
   anyOf?: readonly string[];
+  /** AND — role eksplisit wajib ada (F-2: hospital-profile = HOSPITAL_ADMIN). */
+  roles?: readonly string[];
   /** Fase pengiriman. WAJIB "A" untuk termuat di build ini. */
   phase: NavPhase;
   /** Entri guard-only (mis. `/patients/new`) tidak ditampilkan di sidebar. */
@@ -95,7 +97,10 @@ export const NAV_REGISTRY: readonly NavEntry[] = [
   { id: "files", href: "/files", label: "Berkas", group: "Penunjang Medis", icon: FileText, door: "any", permissions: ["files.read"], phase: "A" },
   // Administrasi
   { id: "reports-daily", href: "/dashboard/reports/daily", label: "Laporan Harian", group: "Administrasi", icon: ClipboardList, door: "any", permissions: ["reports.read"], phase: "A" },
-  { id: "profile", href: "/dashboard/profile", label: "Profil Saya", group: "Administrasi", icon: Settings, door: "internal", phase: "A" },
+  // [SA-SIMRS-0027 / sec F-1] halaman akun lama dipertahankan (guard tetap),
+  // disembunyikan dari sidebar; tautan "Kelola akun saya" ada di Profil RS.
+  { id: "profile", href: "/dashboard/profile", label: "Akun Saya", group: "Administrasi", icon: Settings, door: "internal", phase: "A", hidden: true },
+  { id: "hospital-profile", href: "/dashboard/hospital-profile", label: "Profil Rumah Sakit", group: "Administrasi", icon: Building2, door: "internal", permissions: ["hospitals.read"], roles: ["HOSPITAL_ADMIN"], phase: "A" },
   { id: "admin", href: "/admin", label: "Pengguna & Peran", group: "Administrasi", icon: Users, door: "sso", permissions: ["users.read"], phase: "A" },
   { id: "admin-activity-log", href: "/admin/activity-log", label: "Log Aktivitas", group: "Administrasi", icon: Activity, door: "sso", permissions: ["audit.read"], phase: "A" },
   { id: "admin-backup", href: "/admin/backup", label: "Backup & Restore", group: "Administrasi", icon: Database, door: "sso", permissions: ["backup.create"], phase: "A" },
@@ -126,6 +131,10 @@ export function canAccessEntry(me: MeView, entry: NavEntry | undefined): boolean
   if (entry.door === "internal" && isSso) return false;
   if (entry.permissions && !entry.permissions.every((key) => hasPermission(me, key))) return false;
   if (entry.anyOf && !entry.anyOf.some((key) => hasPermission(me, key))) return false;
+  // F-2: constraint role eksplisit (AND), tanpa mengabaikan door/permission.
+  if (entry.roles && !entry.roles.every((role) => Array.isArray(me.roles) && me.roles.includes(role))) {
+    return false;
+  }
   return true;
 }
 

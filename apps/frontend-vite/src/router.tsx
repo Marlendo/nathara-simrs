@@ -36,6 +36,7 @@ import DashboardStaffPage from "@/routes/dashboard-staff";
 import DashboardDepartmentsPage from "@/routes/dashboard-departments";
 import DashboardReportsDailyPage from "@/routes/dashboard-reports-daily";
 import DashboardProfilePage from "@/routes/dashboard-profile";
+import DashboardHospitalProfilePage from "@/routes/dashboard-hospital-profile";
 import AdminPage from "@/routes/admin";
 import AdminActivityLogPage from "@/routes/admin-activity-log";
 import AdminBackupPage from "@/routes/admin-backup";
@@ -335,6 +336,7 @@ const dashboardStaffRoute = createRoute({ getParentRoute: () => appLayoutRoute, 
 const dashboardDepartmentsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/departments", beforeLoad: ({ location, context }) => requireEntry(location, "departments", context.me), component: DashboardDepartmentsPage });
 const dashboardReportsDailyRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/reports/daily", beforeLoad: ({ location, context }) => requireEntry(location, "reports-daily", context.me), component: DashboardReportsDailyPage });
 const dashboardProfileRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/profile", beforeLoad: ({ location, context }) => requireEntry(location, "profile", context.me), component: DashboardProfilePage });
+const dashboardHospitalProfileRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/hospital-profile", beforeLoad: ({ location, context }) => requireEntry(location, "hospital-profile", context.me), component: DashboardHospitalProfilePage });
 
 // ---- (dashboard) layouts + guard (peran existing — TIDAK diubah CR ini) ----
 const doctorLayoutRoute = createRoute({
@@ -412,6 +414,7 @@ const routeTree = rootRoute.addChildren([
     dashboardDepartmentsRoute,
     dashboardReportsDailyRoute,
     dashboardProfileRoute,
+    dashboardHospitalProfileRoute,
     adminRoute,
     adminActivityLogRoute,
     adminBackupRoute,
