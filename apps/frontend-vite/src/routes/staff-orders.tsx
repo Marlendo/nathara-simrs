@@ -8,7 +8,6 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@/lib/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/shared/feedback";
 
@@ -77,7 +76,9 @@ export default function ClinicalOrdersPage() {
   const [responses, setResponses] = useState<Record<string, string>>({});
 
   const columns: DataTableColumn<F3Order>[] = [
-    { id: "number", header: "Nomor", value: (row) => row.number, cell: (row) => <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>{row.number}</Link> },
+    // [DEV-0043] Cross-link ke halaman detail kunjungan lama dihapus — halaman
+    // dormant dihapus total (addendum PM 2026-12-22), tidak ada tujuan valid.
+    { id: "number", header: "Nomor", value: (row) => row.number },
     { id: "jalur", header: "Jalur", value: (row) => row.visit.jalur },
     { id: "patient", header: "Pasien", value: (row) => row.visit.patient.name },
     { id: "detail", header: "Detail", value: (row) => describe(row) },

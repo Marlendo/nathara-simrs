@@ -10,7 +10,6 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@/lib/navigation";
 import { useState } from "react";
 import { toast } from "@/components/shared/feedback";
 
@@ -54,7 +53,9 @@ export default function ResultValidationPage() {
 
   const availableColumns: DataTableColumn<F4ResultRow>[] = [
     { id: "kind", header: "Jenis", value: (row) => row.kind, cell: (row) => row.kind === "LABORATORY" ? "Lab" : "Radio" },
-    { id: "patient", header: "Pasien", value: (row) => row.patientName, cell: (row) => <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>{row.patientName}</Link> },
+    // [DEV-0043] Cross-link ke halaman detail kunjungan lama dihapus — halaman
+    // dormant dihapus total (addendum PM 2026-12-22), tidak ada tujuan valid.
+    { id: "patient", header: "Pasien", value: (row) => row.patientName },
     { id: "orderLabel", header: "Pemeriksaan" },
     { id: "detail", header: "Hasil", cell: (row) => row.detail ?? "—" },
     { id: "verifiedById", header: "Divalidasi oleh", value: (row) => row.verifiedById ?? "", cell: (row) => <span className="font-mono text-xs">{row.verifiedById ?? "—"}</span> },
@@ -63,7 +64,9 @@ export default function ResultValidationPage() {
 
   const worklistColumns: DataTableColumn<F4ResultRow>[] = [
     { id: "kind", header: "Jenis", value: (row) => row.kind, cell: (row) => row.kind === "LABORATORY" ? "Lab" : "Radio" },
-    { id: "patient", header: "Pasien", value: (row) => row.patientName, cell: (row) => <Link className="underline" href={`/hospital-admin/visits/${row.visitId}`}>{row.patientName}</Link> },
+    // [DEV-0043] Cross-link ke halaman detail kunjungan lama dihapus — halaman
+    // dormant dihapus total (addendum PM 2026-12-22), tidak ada tujuan valid.
+    { id: "patient", header: "Pasien", value: (row) => row.patientName },
     { id: "orderLabel", header: "Pemeriksaan" },
     { id: "detail", header: "Hasil", cell: (row) => row.detail ?? "—" },
     { id: "status", header: "Status", sortable: true, value: (row) => row.status, cell: (row) => (

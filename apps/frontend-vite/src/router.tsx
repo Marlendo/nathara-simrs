@@ -56,8 +56,10 @@ import DoctorHistoryPage from "@/routes/doctor-history";
 import DoctorPatientsPage from "@/routes/doctor-patients";
 import DoctorSchedulePage from "@/routes/doctor-schedule";
 
-// [SA-SIMRS-0026] FASE B/C: 9 halaman legacy (visits/rooms/occupancy/guarantors/
-// quality/analytics) TIDAK di-import/di-route pada CR ini — lihat laporan DEV-0042.
+// [SA-SIMRS-0026 / DEV-0043] FASE B/C DIBATALKAN: 9 halaman legacy
+// (visits/visit-detail/closure/resume/rooms/occupancy/guarantors/quality/
+// analytics) DIHAPUS TOTAL dari codebase (addendum PM 2026-12-22). Tidak ada
+// import/route yang mengarah ke file/page tersebut. Tombstone tetap dipertahankan.
 
 // [SA-SIMRS-0026] Dua halaman SSO-only pindah ke shell /system-admin.
 import SystemAdminEtlPage from "@/routes/system-admin-etl";

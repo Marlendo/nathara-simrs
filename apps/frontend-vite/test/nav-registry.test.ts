@@ -13,6 +13,7 @@ import {
   buildNavGroups,
   canAccessEntry,
   hasPermission,
+  INTERNAL_NAV_ENTRIES,
   NAV_BY_ID,
   NAV_REGISTRY,
   type NavEntry
@@ -154,13 +155,46 @@ describe("SA-0026 — sidebar mengikuti guard", () => {
     expect(urls).not.toContain("/dashboard/reports/daily");
   });
 
-  it("ADMIN_SSO melihat any/sso; menu internal-only hilang", () => {
+  it("ADMIN_SSO melihat any; internal-only dan sso TIDAK tampil di nav internal", () => {
     const urls = buildNavGroups(ADMIN_SSO).flatMap((g) => g.items.map((i) => i.url));
-    expect(urls).toContain("/admin");
-    expect(urls).toContain("/system-admin");
     expect(urls).toContain("/dashboard");
+    expect(urls).not.toContain("/admin");
+    expect(urls).not.toContain("/system-admin");
     expect(urls).not.toContain("/dashboard/staff");
     expect(urls).not.toContain("/dashboard/profile");
+  });
+});
+
+describe("DEV-0043 — registry internal bebas entri sso / cross-link /system-admin", () => {
+  const PRINCIPALS = [HA, DOCTOR, ADMIN_SSO, SSO_STANDARD];
+  const SSO_URLS = ["/admin", "/admin/activity-log", "/admin/backup", "/system-admin"];
+
+  it("INTERNAL_NAV_ENTRIES tidak mengandung door=sso", () => {
+    expect(INTERNAL_NAV_ENTRIES.length).toBeGreaterThan(10);
+    expect(INTERNAL_NAV_ENTRIES.every((e) => e.door !== "sso")).toBe(true);
+    expect(NAV_REGISTRY.some((e) => e.door === "sso")).toBe(true); // guard SYSTEM_ADMIN
+  });
+
+  it("buildNavGroups untuk semua principal TIDAK pernah menyertakan URL sso", () => {
+    for (const principal of PRINCIPALS) {
+      const urls = buildNavGroups(principal).flatMap((g) => g.items.map((i) => i.url));
+      for (const url of SSO_URLS) expect(urls, url).not.toContain(url);
+    }
+  });
+
+  it("guard route sso tetap memberi SYSTEM_ADMIN akses ke /admin & /system-admin", () => {
+    expect(canAccessEntry(ADMIN_SSO, NAV_BY_ID["admin"])).toBe(true);
+    expect(canAccessEntry(ADMIN_SSO, NAV_BY_ID["system-admin"])).toBe(true);
+    expect(canAccessEntry(HA, NAV_BY_ID["admin"])).toBe(false);
+    expect(canAccessEntry(HA, NAV_BY_ID["system-admin"])).toBe(false);
+  });
+
+  it("/dashboard tidak cross-link ke /system-admin", () => {
+    const dashboard = read("../src/routes/dashboard.tsx");
+    expect(dashboard).not.toContain("/system-admin");
+    const layout = read("../src/routes/layouts/app-layout.tsx");
+    expect(layout).toContain("buildNavGroups");
+    expect(layout).not.toContain("/system-admin");
   });
 });
 

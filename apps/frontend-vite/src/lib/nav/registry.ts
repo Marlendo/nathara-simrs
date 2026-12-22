@@ -13,6 +13,13 @@
  *   Aturan `door` (addendum F-3): `internal` hanya untuk principal internal;
  *   `sso` hanya untuk `ADMIN_SSO`; `any` untuk keduanya (tetap butuh izin).
  *   Wildcard `*` milik `ADMIN_SSO` TIDAK membuka halaman `door="internal"`.
+ *
+ *   Addendum PM 2026-12-22: area hospital admin = `/dashboard/*` SAJA.
+ *   `buildNavGroups()` (nav internal, dipakai app-layout) TIDAK PERNAH
+ *   menampilkan entri `door="sso"` —Registry internal hanya any/internal.
+ *   `/dashboard` tidak cross-link ke `/system-admin`. Entri `sso` tetap ada di
+ *   `NAV_REGISTRY` untuk GUARD route-level `/admin`, `/system-admin`, `/users`
+ *   (SYSTEM_ADMIN), bukan untuk ditampilkan di sidebar area internal.
  */
 import {
   Activity,
@@ -65,8 +72,8 @@ export type MeView = Pick<AuthUser, "permissions" | "ssoPrincipal" | "roles">;
 
 /**
  * SSOT FASE A. Hanya entri phase="A". Halaman FASE B/C (kunjungan, ruang,
- * penempatan, penjamin, mutu, analitik, resume) SENGAJA tidak masuk — lihat
- * laporan DEV-0042 daftar 9 halaman yang tidak dipindah.
+ * penempatan, penjamin, mutu, analitik, resume) DIHAPUS TOTAL dari codebase
+ * (addendum PM 2026-12-22) — lihat laporan DEV-0043.
  */
 export const NAV_REGISTRY: readonly NavEntry[] = [
   // Operasional
@@ -123,11 +130,22 @@ export function canAccessEntry(me: MeView, entry: NavEntry | undefined): boolean
 }
 
 /**
- * Sidebar FASE A: hanya entri aktif, tampil, dan lolos `canAccessEntry`.
- * Mengembalikan struktur grup yang dipakai `AppSidebar` (tanpa data sensitif).
+ * NAVIGASI INTERNAL (area `/dashboard`). Entri `door="sso"` SENGAJA tidak
+ * masuk — area hospital admin = `/dashboard` saja dan `/dashboard` tidak
+ * cross-link ke `/system-admin` (addendum PM 2026-12-22). Guard route SSO
+ * tetap memakai `NAV_BY_ID` (lihat `requireEntry`/`requireSsoSession`).
+ */
+export const INTERNAL_NAV_ENTRIES: readonly NavEntry[] = NAV_REGISTRY.filter(
+  (entry) => entry.door !== "sso"
+);
+
+/**
+ * Sidebar internal: hanya entri any/internal aktif, tampil, dan lolos
+ * `canAccessEntry`. Mengembalikan struktur grup yang dipakai `AppSidebar`
+ * (tanpa data sensitif). TIDAK pernah memuat entri `door="sso"`.
  */
 export function buildNavGroups(me: MeView): NavGroupData[] {
-  const items = NAV_REGISTRY.filter((entry) => !entry.hidden && canAccessEntry(me, entry)).map(
+  const items = INTERNAL_NAV_ENTRIES.filter((entry) => !entry.hidden && canAccessEntry(me, entry)).map(
     (entry) => ({ href: entry.href, label: entry.label, icon: entry.icon, group: entry.group })
   );
   return groupNavItems(items);
