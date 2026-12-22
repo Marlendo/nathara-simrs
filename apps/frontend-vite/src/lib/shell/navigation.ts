@@ -179,23 +179,70 @@ const SEGMENT_LABELS: Record<string, string> = {
   edit: "Ubah"
 };
 
-function isActiveHref(href: string, pathname: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+/**
+ * [DEV-SIMRS-0046] Satu-satunya predicate kecocokan URL nav: exact match atau
+ * diawali `${href}/` (batas segmen — BUKAN prefix mentah). Trailing slash
+ * dinormalisasi agar `/system-admin/` setara dengan `/system-admin`.
+ */
+export function isActiveHref(href: string, pathname: string): boolean {
+  if (!href || !pathname) return false;
+  const cleanHref = href.length > 1 ? href.replace(/\/+$/, "") : href;
+  const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return cleanPath === cleanHref || cleanPath.startsWith(`${cleanHref}/`);
+}
+
+/**
+ * [DEV-SIMRS-0046] Resolver SATU item aktif dari kumpulan URL nav.
+ * Aturan: kandidat harus lolos `isActiveHref` (exact / boundary `/`), lalu
+ * HANYA match terpanjang yang menang (jumlah segmen terbanyak, tie-break panjang
+ * string). Dengan demikian item index (`/system-admin`, `/dashboard`) tidak
+ * ikut aktif saat child yang lebih spesifik (`/system-admin/users`,
+ * `/dashboard/staff`) sedang dibuka. Tie dengan panjang sama → yang pertama.
+ */
+export function resolveActiveNavUrl(
+  pathname: string,
+  urls: readonly string[]
+): string | undefined {
+  let best: string | undefined;
+  let bestSegments = 0;
+  for (const url of urls) {
+    if (!isActiveHref(url, pathname)) continue;
+    const clean = url.length > 1 ? url.replace(/\/+$/, "") : url;
+    const segments = clean.split("/").filter(Boolean).length;
+    if (
+      !best ||
+      segments > bestSegments ||
+      (segments === bestSegments && clean.length > (best.replace(/\/+$/, "")).length)
+    ) {
+      best = url;
+      bestSegments = segments;
+    }
+  }
+  return best;
+}
+
+/** Resolver item aktif untuk struktur grup sidebar (`NavGroupData`). */
+export function resolveActiveGroupNavUrl(
+  pathname: string,
+  groups: readonly NavGroupData[]
+): string | undefined {
+  return resolveActiveNavUrl(
+    pathname,
+    groups.flatMap((group) => group.items.map((item) => item.url))
+  );
 }
 
 function findNavItem(
   pathname: string,
   groups: readonly NavGroupData[]
 ): NavGroupItem | undefined {
-  let best: NavGroupItem | undefined;
+  const activeUrl = resolveActiveGroupNavUrl(pathname, groups);
+  if (!activeUrl) return undefined;
   for (const group of groups) {
-    for (const item of group.items) {
-      if (isActiveHref(item.url, pathname) && (!best || item.url.length > best.url.length)) {
-        best = item;
-      }
-    }
+    const found = group.items.find((item) => item.url === activeUrl);
+    if (found) return found;
   }
-  return best;
+  return undefined;
 }
 
 /** Breadcrumb area dashboard + halaman aktif (segment dinamis → "Detail", bukan UUID). */
@@ -208,7 +255,11 @@ export function dashboardCrumbs(
     { label: "Nathara SIMRS" },
     { label: PREFIX_LABELS[prefix] ?? "Workspace", href: prefix }
   ];
-  const active = items.find((item) => isActiveHref(item.href, pathname));
+  const activeUrl = resolveActiveNavUrl(
+    pathname,
+    items.map((item) => item.href)
+  );
+  const active = items.find((item) => item.href === activeUrl);
   if (!active || active.href === prefix) return crumbs;
   crumbs.push({ label: active.label });
   if (pathname !== active.href) crumbs.push({ label: "Detail" });

@@ -42,6 +42,7 @@ import { roleStore } from "@/lib/role-store";
 import {
   dashboardCrumbs,
   groupNavItems,
+  resolveActiveNavUrl,
   roleLabel,
   type ShellNavItem
 } from "@/lib/shell/navigation";
@@ -380,6 +381,11 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
   const context = [me.data.department?.name, me.data.hospital?.name]
     .filter(Boolean)
     .join(" · ");
+  // [DEV-SIMRS-0046] bottom-nav mobile mengikuti pemenang yang sama dengan sidebar.
+  const activeNavUrl = resolveActiveNavUrl(
+    pathname,
+    navItems.map((item) => item.href)
+  );
 
   return (
     <SidebarProvider key={sidebar.storageKey} defaultOpen={sidebar.defaultOpen}>
@@ -400,7 +406,7 @@ export function DashboardShell({ children, prefix, title }: DashboardShellProps)
           <div className="flex items-stretch justify-around">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href || pathname.startsWith(item.href + "/");
+              const active = item.href === activeNavUrl;
               return (
                 <Link
                   key={item.href}

@@ -26,17 +26,23 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem
 } from "@/components/ui/sidebar";
-import type { NavGroupData } from "@/lib/shell/navigation";
+import {
+  resolveActiveGroupNavUrl,
+  type NavGroupData
+} from "@/lib/shell/navigation";
 
 export function SidebarNav({ groups }: { groups: readonly NavGroupData[] }) {
   const pathname = usePathname();
+  // [DEV-SIMRS-0046] SATU pemenang untuk seluruh sidebar — tidak boleh ada
+  // dua menu aktif sekaligus (mis. Ringkasan /system-admin + Pengguna /system-admin/users).
+  const activeUrl = resolveActiveGroupNavUrl(pathname, groups);
 
   return (
     <div className="flex flex-col gap-1">
       {groups.map((group) => {
         const GroupIcon = group.icon;
-        const groupActive = group.items.some(
-          (item) => pathname === item.url || pathname.startsWith(`${item.url}/`)
+        const groupActive = activeUrl !== undefined && group.items.some(
+          (item) => item.url === activeUrl
         );
 
         return (
@@ -56,8 +62,7 @@ export function SidebarNav({ groups }: { groups: readonly NavGroupData[] }) {
                     <CollapsibleContent>
                       <SidebarMenuSub>
                         {group.items.map((item) => {
-                          const active =
-                            pathname === item.url || pathname.startsWith(`${item.url}/`);
+                          const active = item.url === activeUrl;
                           return (
                             <SidebarMenuSubItem key={item.url}>
                               <SidebarMenuSubButton asChild isActive={active}>

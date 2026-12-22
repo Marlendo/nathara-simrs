@@ -7,7 +7,8 @@
 
 import { ChevronRight, type LucideIcon } from "lucide-react"
 import { Link } from "@/lib/navigation";
-import { usePathname } from "@/lib/navigation"
+import { usePathname } from "@/lib/navigation";
+import { resolveActiveNavUrl } from "@/lib/shell/navigation";
 
 import {
   Collapsible,
@@ -38,6 +39,11 @@ export function NavMain({
   }[]
 }) {
   const pathname = usePathname()
+  // [DEV-SIMRS-0046] SATU item aktif — aturan boundary `/` + match terpanjang.
+  const activeUrl = resolveActiveNavUrl(
+    pathname,
+    items.flatMap((item) => (item.items ?? []).map((subItem) => subItem.url))
+  )
 
   return (
     <SidebarGroup>
@@ -48,9 +54,7 @@ export function NavMain({
             key={item.title}
             asChild
             defaultOpen={Boolean(
-              item.items?.some(
-                (subItem) => pathname === subItem.url || pathname.startsWith(subItem.url + "/")
-              )
+              item.items?.some((subItem) => subItem.url === activeUrl)
             )}
             className="group/collapsible"
           >
@@ -68,7 +72,7 @@ export function NavMain({
                     <SidebarMenuSubItem key={subItem.title}>
                       <SidebarMenuSubButton
                         asChild
-                        isActive={pathname === subItem.url || pathname.startsWith(subItem.url + "/")}
+                        isActive={subItem.url === activeUrl}
                       >
                         <Link href={subItem.url}>
                           <span>{subItem.title}</span>
