@@ -73,6 +73,9 @@ type EditingUser = {
   name: string;
   email: string;
   status: "ACTIVE" | "DISABLED";
+  /** [SA-SIMRS-0030] Semua peran sekarang (ditampilkan) + pilihan SATU peran. */
+  roles: string[];
+  roleKey: string;
 };
 
 type ResetTarget = {
@@ -154,6 +157,13 @@ export default function DashboardStaffPage() {
     () => (roles.data ?? []).filter((role) => !PROTECTED_ROLE_KEYS.has(role.key.toUpperCase())),
     [roles.data]
   );
+  const assignableRoleKeys = useMemo(
+    () => new Set(roleOptions.map((role) => role.key)),
+    [roleOptions]
+  );
+  const editRoleLocked = editingUser
+    ? editingUser.roles.some((key) => !assignableRoleKeys.has(key))
+    : false;
   const closeLocked = isModalCloseLocked(modal);
   const feedbackRole = modalFeedbackRole(modal.status);
   const hospitalName = hospital.data?.name ?? "—";
@@ -231,7 +241,8 @@ export default function DashboardStaffPage() {
       updateInternalStaff(value.id, {
         name: value.name,
         email: value.email,
-        status: value.status
+        status: value.status,
+        roleKey: value.roleKey
       }),
     onMutate: () => dispatch({ type: "LOADING" }),
     onSuccess: async () => {
@@ -301,11 +312,17 @@ export default function DashboardStaffPage() {
                 disabled={closeLocked || protectedTarget}
                 title={protectedTarget ? "Aksi tidak tersedia untuk akun ini" : undefined}
                 onClick={() => {
+                  const currentRoles = row.roles.map((role) => role.key);
                   setEditingUser({
                     id: row.id,
                     name: row.name,
                     email: row.email,
-                    status: row.status === "DISABLED" ? "DISABLED" : "ACTIVE"
+                    status: row.status === "DISABLED" ? "DISABLED" : "ACTIVE",
+                    roles: currentRoles,
+                    roleKey:
+                      currentRoles.length === 1 && assignableRoleKeys.has(currentRoles[0] ?? "")
+                        ? (currentRoles[0] ?? "")
+                        : ""
                   });
                   openModal("editUser");
                 }}
@@ -335,7 +352,7 @@ export default function DashboardStaffPage() {
         }
       }
     ],
-    [closeLocked, hospitalName]
+    [assignableRoleKeys, closeLocked, hospitalName]
   );
 
   const roleColumns = useMemo<DataTableColumn<AssignableRole>[]>(
@@ -542,7 +559,7 @@ export default function DashboardStaffPage() {
           <DialogHeader>
             <DialogTitle>Ubah Pengguna</DialogTitle>
             <DialogDescription>
-              Perubahan nama, email, dan status hanya berlaku untuk staf RS Anda.
+              Perubahan nama, email, status, dan satu peran hanya berlaku untuk staf RS Anda.
             </DialogDescription>
           </DialogHeader>
           {editingUser ? (
@@ -585,6 +602,44 @@ export default function DashboardStaffPage() {
                 </Select>
               </div>
               <div className="space-y-1">
+                <Label>Peran sekarang</Label>
+                <div className="flex flex-wrap gap-1">
+                  {editingUser.roles.length > 0 ? (
+                    editingUser.roles.map((key) => (
+                      <Badge key={key} variant="outline">
+                        {key}
+                      </Badge>
+                    ))
+                  ) : (
+                    <span className="text-sm text-muted-foreground">Tidak ada peran</span>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="edit-user-role">Peran (pilih satu)</Label>
+                <Select
+                  value={editingUser.roleKey}
+                  disabled={closeLocked || editRoleLocked}
+                  onValueChange={(value) =>
+                    setEditingUser({ ...editingUser, roleKey: value })
+                  }
+                >
+                  <SelectTrigger id="edit-user-role">
+                    <SelectValue placeholder="Pilih peran" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roleItems.map((item) => (
+                      <SelectItem key={item.key} value={item.key}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {editRoleLocked ? (
+                  <p className="text-xs text-muted-foreground">Peran dikelola admin sistem.</p>
+                ) : null}
+              </div>
+              <div className="space-y-1">
                 <Label htmlFor="edit-user-hospital">Rumah Sakit</Label>
                 <Input id="edit-user-hospital" value={hospitalName} disabled readOnly />
               </div>
@@ -603,7 +658,13 @@ export default function DashboardStaffPage() {
             {modal.status !== "success" ? (
               <Button
                 type="button"
-                disabled={closeLocked || !editingUser?.name || !editingUser?.email}
+                disabled={
+                  closeLocked ||
+                  editRoleLocked ||
+                  !editingUser?.name ||
+                  !editingUser?.email ||
+                  editingUser?.roleKey === ""
+                }
                 aria-busy={closeLocked}
                 onClick={() => { if (editingUser) editMutation.mutate(editingUser); }}
               >

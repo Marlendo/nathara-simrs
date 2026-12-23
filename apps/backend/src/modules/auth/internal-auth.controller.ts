@@ -195,9 +195,9 @@ export class InternalAuthController {
   }
 
   /**
-   * [SA-SIMRS-0028 / C] Ubah nama/email/status staf RS milik sesi.
-   * Whitelist ketat (400 untuk hospitalId/roleKeys/departmentId/password);
-   * target lintas RS / PATIENT → 404, reserved → 403 (F-2).
+   * [SA-SIMRS-0028 / C; SA-SIMRS-0030] Ubah nama/email/status dan/atau
+   * SATU role (`roleKey`) staf RS milik sesi. Whitelist ketat (400 untuk
+   * field di luar DTO); target lintas RS / PATIENT → 404, reserved → 403 (F-2).
    */
   @Put("staff/:id")
   @SkipThrottle({ login: true })

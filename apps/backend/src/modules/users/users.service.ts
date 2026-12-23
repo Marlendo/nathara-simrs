@@ -21,6 +21,7 @@ import type { JwtPayload } from "../auth/types";
 import { CreateUserDto } from "./dto/create-user.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import {
+  assertHospitalAssignableRoleKeys,
   filterHospitalAssignableRoles,
   HOSPITAL_ASSIGNABLE_ROLES,
   shouldPreserveRolesForHospitalAdmin
@@ -265,12 +266,8 @@ export class UsersService {
       throw authError.validationFailed("Email, nama, dan minimal satu peran wajib diisi");
     }
 
-    const upperRoles = roleKeys.map((key) => key.toUpperCase());
-    const reserved = new Set(["SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN", "PATIENT"]);
-    if (upperRoles.some((key) => reserved.has(key))) throw authError.roleReserved();
-    if (upperRoles.some((key) => !(HOSPITAL_ASSIGNABLE_ROLES as readonly string[]).includes(key))) {
-      throw authError.validationFailed("Peran tidak dikenal");
-    }
+    // [SA-SIMRS-0030 / D10] Helper bersama: normalisasi sekali untuk validasi, lookup DB, audit.
+    const upperRoles = assertHospitalAssignableRoleKeys(roleKeys);
 
     const duplicate = await this.prisma.user.findUnique({ where: { email } });
     if (duplicate) throw internalAuthError(409, "validation-failed", "Email sudah terdaftar");
@@ -278,10 +275,10 @@ export class UsersService {
     const issued = issueAccountToken(this.appUrl(), "ACTIVATION", new Date());
     const created = await this.prisma.$transaction(async (tx) => {
       const roles = await tx.role.findMany({
-        where: { key: { in: roleKeys } },
+        where: { key: { in: upperRoles } },
         select: { id: true, key: true }
       });
-      if (roles.length !== roleKeys.length) {
+      if (roles.length !== upperRoles.length) {
         throw authError.validationFailed("Peran tidak dikenal");
       }
 
@@ -331,11 +328,14 @@ export class UsersService {
   }
 
   /**
-   * [SA-SIMRS-0028 / sec F-2, F-3] Ubah nama/email/status staf RS sesi.
-   * Whitelist ketat (DTO): hospitalId/roleKeys/departmentId/password ditolak
-   * 400. Urutan cek target: tenant 404 → reserved 403 → PATIENT 404 →
-   * SSO 403 → self-DISABLED 400 → email bentrok 409.
-   * `user.update` + `auditLog.create` dalam SATU transaksi, audit tanpa PII.
+   * [SA-SIMRS-0028 / sec F-2, F-3; SA-SIMRS-0030] Ubah nama/email/status
+   * dan/atau SATU role staf RS sesi (replace transaksional).
+   * Validasi role UNCONDITIONAL sebelum lookup target: reserved 4 role → 403,
+   * tak dikenal → 400, self role edit → 400. Urutan cek target:
+   * tenant 404 → reserved 403 → PATIENT 404 → SSO 403 → custom role 403 →
+   * self-DISABLED 400 → email bentrok 409.
+   * `user.update` + replace `UserRole` + revoke `UserSession` + `auditLog.create`
+   * dalam SATU transaksi, audit tanpa PII.
    */
   async updateStaffForInternal(
     actorId: string,
@@ -344,6 +344,19 @@ export class UsersService {
     input: InternalUpdateStaffDto
   ): Promise<InternalStaffListItem> {
     if (!hospitalId) throw authError.tenantMissing();
+
+    // [SA-SIMRS-0030 / D3] Validasi UNCONDITIONAL sebelum lookup target.
+    const roleKeyProvided = input.roleKey !== undefined;
+    let requestedRoleKey: string | undefined;
+    if (roleKeyProvided) {
+      if (typeof input.roleKey !== "string") throw authError.validationFailed("Peran tidak valid");
+      [requestedRoleKey] = assertHospitalAssignableRoleKeys([input.roleKey]);
+    }
+    // [SA-SIMRS-0030 / D4] Self role edit ditolak sebelum lookup target.
+    if (roleKeyProvided && id === actorId) {
+      throw authError.validationFailed("Tidak dapat mengubah peran akun sendiri");
+    }
+
     const data: Prisma.UserUpdateInput = {};
     const changed: string[] = [];
     if (input.name !== undefined) {
@@ -358,7 +371,21 @@ export class UsersService {
       data.status = input.status;
       changed.push("status");
     }
-    if (changed.length === 0) throw authError.validationFailed("Tidak ada perubahan");
+    // [sec Low / step 6] roleKey dihitung efektif dari perbandingan role set di transaksi.
+    if (changed.length === 0 && !roleKeyProvided) throw authError.validationFailed("Tidak ada perubahan");
+
+    const rowSelect = {
+      id: true,
+      email: true,
+      name: true,
+      status: true,
+      departmentId: true,
+      createdAt: true,
+      updatedAt: true,
+      passwordHash: true,
+      supabaseSub: true,
+      roles: { select: { role: { select: { id: true, key: true, name: true } } } }
+    } as const;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({
@@ -380,6 +407,13 @@ export class UsersService {
         throw new NotFoundException("User not found");
       }
       if (target.supabaseSub != null) throw authError.ssoAccount();
+      // [SA-SIMRS-0030 / D9] Fail-closed untuk role custom/legacy non-assignable.
+      if (
+        roleKeyProvided &&
+        targetRoles.some((key) => !(HOSPITAL_ASSIGNABLE_ROLES as readonly string[]).includes(key))
+      ) {
+        throw authError.roleReserved();
+      }
       if (id === actorId && input.status === "DISABLED") {
         throw authError.validationFailed("Tidak dapat menonaktifkan akun sendiri");
       }
@@ -390,34 +424,59 @@ export class UsersService {
         }
       }
 
-      const row = await tx.user.update({
-        where: { id },
-        data,
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          status: true,
-          departmentId: true,
-          createdAt: true,
-          updatedAt: true,
-          passwordHash: true,
-          supabaseSub: true,
-          roles: { select: { role: { select: { id: true, key: true, name: true } } } }
-        }
-      });
+      const previousRoles = [...targetRoles].sort();
+      const roleChanged =
+        roleKeyProvided &&
+        !(previousRoles.length === 1 && previousRoles[0] === requestedRoleKey);
+      if (changed.length === 0 && !roleChanged) throw authError.validationFailed("Tidak ada perubahan");
+
+      let revokedSessions = 0;
+      if (Object.keys(data).length > 0) {
+        await tx.user.update({ where: { id }, data });
+      }
+      if (roleChanged) {
+        const role = await tx.role.findUnique({
+          where: { key: requestedRoleKey! },
+          select: { id: true, key: true }
+        });
+        if (!role) throw authError.validationFailed("Peran tidak dikenal");
+        await tx.userRole.deleteMany({ where: { userId: id } });
+        await tx.userRole.createMany({
+          data: [{ userId: id, roleId: role.id, assignedBy: actorId }]
+        });
+        const revoked = await tx.userSession.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() }
+        });
+        revokedSessions = revoked.count;
+      }
+
+      // Baca state final SETELAH replace role agar response `roles` tepat 1 role baru.
+      const row = await tx.user.findUnique({ where: { id }, select: rowSelect });
+      if (!row) throw new NotFoundException("User not found");
+
+      // [SA-SIMRS-0030 / D6] Satu audit per request; tanpa nama/email/PII.
+      const metadata: Record<string, unknown> = roleChanged
+        ? {
+            changed: [...changed, "role"],
+            from: previousRoles,
+            to: requestedRoleKey,
+            revokedSessions,
+            hospitalId,
+            door: "internal"
+          }
+        : { changed, hospitalId, door: "internal" };
 
       await tx.auditLog.create({
         data: {
-          action: AuditAction.USER_UPDATE,
+          action: roleChanged ? AuditAction.ROLE_CHANGE : AuditAction.USER_UPDATE,
           module: AuditModule.USER_MANAGEMENT,
           entity: "User",
           entityId: id,
           actorId,
           hospitalId,
           status: AuditStatus.SUCCESS,
-          // Tanpa nilai lama/baru (PII tidak masuk audit).
-          metadata: { changed, hospitalId, door: "internal" } as Prisma.InputJsonValue
+          metadata: metadata as Prisma.InputJsonValue
         }
       });
       return row;

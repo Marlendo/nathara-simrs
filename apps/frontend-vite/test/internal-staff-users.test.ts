@@ -129,3 +129,58 @@ describe("SA-0028 / AT-FE-06 — reducer modal berstate (D9, tanpa perubahan)", 
     expect(state).toEqual(initialAdminModalState());
   });
 });
+
+// ─────────────────────── SA-0030: AT-FE-R1..R4 ───────────────────────
+
+describe("SA-0030 — modal Ubah Pengguna: SATU peran (AT-FE-R1..R4)", () => {
+  const page = read("src/routes/dashboard-staff.tsx");
+  const api = read("src/lib/internal-staff-api.ts");
+  const editStart = page.indexOf("{/* Modal: Ubah Pengguna */}");
+  const editModal = page.slice(editStart, page.indexOf("{/* Modal: Reset password", editStart));
+
+  it("AT-FE-R1: klien API kirim roleKey?: string ke endpoint internal yang sama", () => {
+    expect(api).toContain("roleKey?: string");
+    expect(api).toContain("`/v1/auth/internal/staff/${encodeURIComponent(id)}`");
+    expect(api).toContain('method: "PUT"');
+    expect(api).toContain("internalMutationHeaders");
+    expect(api).not.toContain('"/users"');
+    expect(api).not.toContain('"/admin/users');
+    expect(api).not.toContain("localStorage");
+    expect(api).not.toContain("sessionStorage");
+  });
+
+  it("AT-FE-R2: modal edit = Select tunggal + peran sekarang + kirim roleKey + Simpan disable", () => {
+    expect(page).toContain("roles: string[]");
+    expect(page).toContain("roleKey: string");
+    expect(page).toContain("roleKey: value.roleKey");
+    expect(editModal).toContain("Peran sekarang");
+    expect(editModal).toContain("Peran (pilih satu)");
+    expect(editModal).toContain('id="edit-user-role"');
+    expect(editModal).toContain("<Select");
+    expect(editModal).toContain("editingUser?.roleKey === \"\"");
+    expect(editModal).not.toContain("<ToggleList");
+    expect(editModal).not.toContain("roleKeys");
+  });
+
+  it("AT-FE-R3: tanpa modal/tab baru; 3 <Dialog>; tab Peran tetap read-only", () => {
+    expect(page.match(/<Dialog\b/g)?.length).toBe(3);
+    expect(page).toContain("useReducer(adminModalReducer, undefined, initialAdminModalState)");
+    expect(page).toContain('<TabsTrigger value="users">Pengguna</TabsTrigger>');
+    expect(page).toContain('<TabsTrigger value="roles">Peran</TabsTrigger>');
+    const rolesTab = page.slice(page.indexOf('<TabsContent value="roles"'));
+    expect(rolesTab).not.toContain("Tambah peran");
+    expect(rolesTab).not.toContain("Ubah izin peran");
+    expect(rolesTab).not.toContain("permission");
+  });
+
+  it("AT-FE-R4: reducer existing tetap hijau tanpa perubahan", () => {
+    let state = adminModalReducer(initialAdminModalState(), { type: "OPEN", kind: "editUser" });
+    expect(state).toEqual({ kind: "editUser", status: "idle", error: null });
+    state = adminModalReducer(state, { type: "LOADING" });
+    expect(isModalCloseLocked(state)).toBe(true);
+    state = adminModalReducer(state, { type: "SUCCESS" });
+    expect(modalFeedbackRole(state.status)).toBe("status");
+    expect(ADMIN_TABS).toEqual(["users", "roles"]);
+    expect(isAdminTab("roles")).toBe(true);
+  });
+});

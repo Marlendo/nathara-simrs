@@ -50,10 +50,13 @@ type TokenRow = {
   usedAt: Date | null;
   createdBy: string | null;
 };
+type SessionRow = { id: string; userId: string; revokedAt: Date | null };
 
 const ALL_ROLES = [
   "DOCTOR", "NURSE", "CASHIER", "PHARMACIST", "RADIOLOGIST", "LAB_ANALYST",
-  "RECEPTIONIST", "SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN", "PATIENT"
+  "RECEPTIONIST", "SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN", "PATIENT",
+  // Role custom/legacy untuk uji D9 fail-closed (tidak termasuk allow-list 7).
+  "CUSTOM_STAFF", "legacy_role"
 ];
 
 function makeFake() {
@@ -61,10 +64,14 @@ function makeFake() {
   const roles = ALL_ROLES.map((key) => ({ id: `role-${key.toLowerCase()}`, key, name: key }));
   const assignedRoles: Array<{ userId: string; roleId: string; assignedBy: string | null }> = [];
   const tokens: TokenRow[] = [];
+  const sessions: SessionRow[] = [];
   const audits: Array<Record<string, unknown>> = [];
   let seq = 0;
   let txDepth = 0;
   let auditInTx = false;
+  let roleDeleteCalls = 0;
+  let roleCreateCalls = 0;
+  let sessionUpdateCalls = 0;
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
 
   const withRoles = (user: UserRow) => ({
@@ -126,7 +133,40 @@ function makeFake() {
     },
     role: {
       findMany: async ({ where }: { where?: { key?: { in?: string[] } } } = {}) =>
-        where?.key?.in ? roles.filter((r) => where.key!.in!.includes(r.key)) : [...roles]
+        where?.key?.in ? roles.filter((r) => where.key!.in!.includes(r.key)) : [...roles],
+      findUnique: async ({ where }: { where: { key: string } }) =>
+        roles.find((r) => r.key === where.key) ?? null
+    },
+    userRole: {
+      deleteMany: async ({ where }: { where: { userId: string } }) => {
+        roleDeleteCalls += 1;
+        const before = assignedRoles.length;
+        for (let i = assignedRoles.length - 1; i >= 0; i -= 1) {
+          if (assignedRoles[i]?.userId === where.userId) assignedRoles.splice(i, 1);
+        }
+        return { count: before - assignedRoles.length };
+      },
+      createMany: async ({
+        data,
+        skipDuplicates
+      }: {
+        data: Array<{ userId: string; roleId: string; assignedBy?: string | null }>;
+        skipDuplicates?: boolean;
+      }) => {
+        roleCreateCalls += 1;
+        let count = 0;
+        for (const item of data) {
+          if (
+            skipDuplicates &&
+            assignedRoles.some((g) => g.userId === item.userId && g.roleId === item.roleId)
+          ) {
+            continue;
+          }
+          assignedRoles.push({ ...item, assignedBy: item.assignedBy ?? null });
+          count += 1;
+        }
+        return { count };
+      }
     },
     userAuthToken: {
       findUnique: async ({ where }: { where: { tokenHash: string } }) =>
@@ -157,7 +197,23 @@ function makeFake() {
       }
     },
     userSession: {
-      updateMany: async () => ({ count: 0 })
+      updateMany: async ({
+        where,
+        data
+      }: {
+        where: { userId?: string; revokedAt?: null };
+        data: Partial<SessionRow>;
+      }) => {
+        sessionUpdateCalls += 1;
+        let count = 0;
+        for (const s of sessions) {
+          if (where.userId && s.userId !== where.userId) continue;
+          if (where.revokedAt === null && s.revokedAt !== null) continue;
+          Object.assign(s, data);
+          count += 1;
+        }
+        return { count };
+      }
     },
     auditLog: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -203,14 +259,21 @@ function makeFake() {
     }
   };
 
+  const seedSession = (id: string, userId: string) => {
+    sessions.push({ id, userId, revokedAt: null });
+  };
+
   return {
     prisma,
     users,
     tokens,
+    sessions,
     audits,
     assignedRoles,
     seed,
-    get auditInSameTransaction() { return auditInTx; }
+    seedSession,
+    get auditInSameTransaction() { return auditInTx; },
+    get roleReplaceCalls() { return { delete: roleDeleteCalls, create: roleCreateCalls, revoke: sessionUpdateCalls }; }
   };
 }
 
@@ -518,7 +581,7 @@ describe("SA-0028 / sec F-1 — wiring controller & DTO whitelist", () => {
     expect(block).toContain("this.assertCsrfDoubleSubmit(req)");
   });
 
-  it("DTO create/update: whitelist ketat, tanpa hospitalId/passwordHash/supabaseSub", () => {
+  it("DTO create/update: whitelist ketat, update satu roleKey (bukan roleKeys[])", () => {
     const codeOnly = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "");
     const create = codeOnly(read("modules/auth/dto/internal-create-staff.dto.ts"));
     const update = codeOnly(read("modules/auth/dto/internal-update-staff.dto.ts"));
@@ -529,7 +592,222 @@ describe("SA-0028 / sec F-1 — wiring controller & DTO whitelist", () => {
     expect(create).toContain("roleKeys!: string[]");
     expect(create).toContain("@ArrayMinSize(1)");
     expect(create).toContain("@ArrayMaxSize(7)");
+    // [SA-SIMRS-0030] Sadar mengubah kontrak lama: role edit kini DITERIMA sbg roleKey tunggal.
+    expect(update).toContain("roleKey?: string");
+    expect(update).toContain("@ValidateIf((_o, value) => value !== undefined)");
+    expect(update).toContain("@IsString()");
+    expect(update).toContain("@MinLength(1)");
+    expect(update).toContain("@MaxLength(64)");
     expect(update).not.toContain("roleKeys");
+    expect(update).not.toContain("ArrayMinSize");
+    expect(update).not.toContain("ArrayMaxSize");
     expect(update).toContain("status?:");
+  });
+});
+
+// ─────────────────────── SA-0030: AT-BE-R1..R15 ───────────────────────
+
+describe("SA-0030 — Ubah Pengguna: SATU roleKey (replace, tenant-scoped)", () => {
+  const baseFake = () => {
+    const fake = makeFake();
+    fake.seed("ha-a", "ha@rs-a.invalid", "rs-a", ["HOSPITAL_ADMIN"]);
+    fake.seed("nurse-a", "nurse@rs-a.invalid", "rs-a", ["NURSE"]);
+    return { fake, users: services(fake).users };
+  };
+
+  it("AT-BE-R1: target NURSE → roleKey CASHIER; tepat 1 grant assignedBy actor; response roles = [CASHIER]", async () => {
+    const { fake, users } = baseFake();
+    const result = await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", { roleKey: "CASHIER" });
+    expect(result.roles.map((r) => r.key)).toEqual(["CASHIER"]);
+    const grants = fake.assignedRoles.filter((g) => g.userId === "nurse-a");
+    expect(grants).toHaveLength(1);
+    expect(grants[0]).toMatchObject({
+      roleId: "role-cashier",
+      assignedBy: "ha-a"
+    });
+    expect(fake.roleReplaceCalls).toEqual({ delete: 1, create: 1, revoke: 1 });
+  });
+
+  it("AT-BE-R2: 4 role reserved di body → 403 role-reserved, target tidak berubah", async () => {
+    const { fake, users } = baseFake();
+    for (const key of ["SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN", "PATIENT"]) {
+      expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", {
+        roleKey: key
+      }).catch((e: unknown) => e))).toMatchObject({ status: 403, code: "role-reserved" });
+    }
+    expect(fake.assignedRoles.filter((g) => g.userId === "nurse-a").map((g) => g.roleId))
+      .toEqual(["role-nurse"]);
+    expect(fake.audits).toHaveLength(0);
+  });
+
+  it("AT-BE-R3/R4: role tak dikenal / kosong / null / array → 400 validation-failed", async () => {
+    const { fake, users } = baseFake();
+    for (const roleKey of ["UNKNOWN", "", "  ", null, ["NURSE"]]) {
+      expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", {
+        roleKey: roleKey as unknown as string
+      }).catch((e: unknown) => e))).toMatchObject({ status: 400, code: "validation-failed" });
+    }
+    expect(fake.assignedRoles.filter((g) => g.userId === "nurse-a").map((g) => g.roleId))
+      .toEqual(["role-nurse"]);
+  });
+
+  it("AT-BE-R5: roleKey lowercase dinormalisasi sekali (validasi, lookup DB, audit)", async () => {
+    const { fake, users } = baseFake();
+    const result = await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", { roleKey: " cashier " });
+    expect(result.roles.map((r) => r.key)).toEqual(["CASHIER"]);
+    expect(fake.assignedRoles.filter((g) => g.userId === "nurse-a")[0]?.roleId).toBe("role-cashier");
+    expect(fake.audits[0]?.metadata).toMatchObject({ from: ["NURSE"], to: "CASHIER" });
+  });
+
+  it("AT-BE-R6: target lintas RS + roleKey valid → 404, grant RS lain utuh", async () => {
+    const { fake, users } = baseFake();
+    fake.seed("doctor-b", "doctor@rs-b.invalid", "rs-b", ["DOCTOR"]);
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "doctor-b", {
+      roleKey: "CASHIER"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 404 });
+    expect(fake.assignedRoles.filter((g) => g.userId === "doctor-b").map((g) => g.roleId))
+      .toEqual(["role-doctor"]);
+    expect(fake.roleReplaceCalls).toEqual({ delete: 0, create: 0, revoke: 0 });
+  });
+
+  it("AT-BE-R7: target reserved 403 / PATIENT 404 / SSO 403 dengan roleKey valid", async () => {
+    const { fake, users } = baseFake();
+    fake.seed("ha-2", "ha2@rs-a.invalid", "rs-a", ["HOSPITAL_ADMIN"]);
+    fake.seed("patient-a", "patient@rs-a.invalid", "rs-a", ["PATIENT"]);
+    fake.seed("sso-a", "sso@rs-a.invalid", "rs-a", ["RECEPTIONIST"], { supabaseSub: "sso-sub" });
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "ha-2", {
+      roleKey: "CASHIER"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 403, code: "role-reserved" });
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "patient-a", {
+      roleKey: "CASHIER"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 404 });
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "sso-a", {
+      roleKey: "CASHIER"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 403, code: "sso-account" });
+    expect(fake.roleReplaceCalls).toEqual({ delete: 0, create: 0, revoke: 0 });
+  });
+
+  it("AT-BE-R8: self role edit → 400 validation-failed; self DISABLED tetap 403 role-reserved", async () => {
+    const { fake, users } = baseFake();
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "ha-a", {
+      roleKey: "CASHIER"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 400, code: "validation-failed" });
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "ha-a", {
+      status: "DISABLED"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 403, code: "role-reserved" });
+    expect(fake.users.find((u) => u.id === "ha-a")?.status).toBe("ACTIVE");
+  });
+
+  it("AT-BE-R9: collapse 2 role → 1, revoke 2 sesi aktif, audit revokedSessions = 2", async () => {
+    const { fake, users } = baseFake();
+    fake.assignedRoles.push({ userId: "nurse-a", roleId: "role-doctor", assignedBy: null });
+    fake.seedSession("sess-1", "nurse-a");
+    fake.seedSession("sess-2", "nurse-a");
+    const result = await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", { roleKey: "NURSE" });
+    expect(result.roles.map((r) => r.key)).toEqual(["NURSE"]);
+    expect(fake.assignedRoles.filter((g) => g.userId === "nurse-a")).toHaveLength(1);
+    expect(fake.sessions.every((s) => s.revokedAt instanceof Date)).toBe(true);
+    expect(fake.audits[0]).toMatchObject({
+      action: "ROLE_CHANGE",
+      metadata: { from: ["DOCTOR", "NURSE"], to: "NURSE", revokedSessions: 2, hospitalId: "rs-a", door: "internal" }
+    });
+  });
+
+  it("AT-BE-R10: role identik = no-op (400 tanpa field lain; USER_UPDATE bila nama berubah)", async () => {
+    const { fake, users } = baseFake();
+    expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", {
+      roleKey: "NURSE"
+    }).catch((e: unknown) => e))).toMatchObject({ status: 400, code: "validation-failed" });
+    expect(fake.roleReplaceCalls).toEqual({ delete: 0, create: 0, revoke: 0 });
+    expect(fake.audits).toHaveLength(0);
+
+    const updated = await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", {
+      name: "Nama Baru", roleKey: "NURSE"
+    });
+    expect(updated.name).toBe("Nama Baru");
+    expect(fake.roleReplaceCalls).toEqual({ delete: 0, create: 0, revoke: 0 });
+    expect(fake.audits[0]).toMatchObject({
+      action: "USER_UPDATE",
+      metadata: { changed: ["name"], hospitalId: "rs-a", door: "internal" }
+    });
+  });
+
+  it("AT-BE-R11: tanpa roleKey → perilaku lama persis", async () => {
+    const { fake, users } = baseFake();
+    const updated = await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", { status: "DISABLED" });
+    expect(updated.status).toBe("DISABLED");
+    expect(updated.roles.map((r) => r.key)).toEqual(["NURSE"]);
+    expect(fake.roleReplaceCalls).toEqual({ delete: 0, create: 0, revoke: 0 });
+    expect(fake.audits[0]).toMatchObject({
+      action: "USER_UPDATE",
+      metadata: { changed: ["status"], hospitalId: "rs-a", door: "internal" }
+    });
+  });
+
+  it("AT-BE-R12/R14: nama + roleKey → SATU audit ROLE_CHANGE from→to + tenant + tanpa PII", async () => {
+    const { fake, users } = baseFake();
+    fake.seedSession("sess-1", "nurse-a");
+    const result = await users.updateStaffForInternal("ha-a", "rs-a", "nurse-a", {
+      name: "Rahasia Nama Baru", roleKey: "CASHIER"
+    });
+    expect(result.name).toBe("Rahasia Nama Baru");
+    expect(result.roles.map((r) => r.key)).toEqual(["CASHIER"]);
+    expect(fake.audits).toHaveLength(1);
+    expect(fake.audits[0]).toMatchObject({
+      action: "ROLE_CHANGE",
+      module: "USER_MANAGEMENT",
+      entity: "User",
+      entityId: "nurse-a",
+      actorId: "ha-a",
+      hospitalId: "rs-a",
+      status: "SUCCESS",
+      metadata: {
+        changed: ["name", "role"],
+        from: ["NURSE"],
+        to: "CASHIER",
+        revokedSessions: 1,
+        hospitalId: "rs-a",
+        door: "internal"
+      }
+    });
+    expect(JSON.stringify(fake.audits)).not.toContain("Rahasia Nama Baru");
+    expect(JSON.stringify(fake.audits)).not.toContain("nurse@rs-a.invalid");
+    expect(fake.auditInSameTransaction).toBe(true);
+  });
+
+  it("AT-BE-R13: D9 fail-closed — target role custom/legacy + roleKey → 403; tanpa roleKey tetap 200", async () => {
+    const { fake, users } = baseFake();
+    fake.seed("custom-a", "custom@rs-a.invalid", "rs-a", ["CUSTOM_STAFF"]);
+    fake.seed("legacy-a", "legacy@rs-a.invalid", "rs-a", ["legacy_role"]);
+    for (const id of ["custom-a", "legacy-a"]) {
+      expect(codeOf(await users.updateStaffForInternal("ha-a", "rs-a", id, {
+        roleKey: "CASHIER"
+      }).catch((e: unknown) => e))).toMatchObject({ status: 403, code: "role-reserved" });
+    }
+    expect(fake.roleReplaceCalls).toEqual({ delete: 0, create: 0, revoke: 0 });
+    const ok = await users.updateStaffForInternal("ha-a", "rs-a", "custom-a", { name: "Ubah Nama" });
+    expect(ok.name).toBe("Ubah Nama");
+    expect(ok.roles.map((r) => r.key)).toEqual(["CUSTOM_STAFF"]);
+  });
+
+  it("AT-BE-R15: scan statis controller (guard/CSRF/throttle) & helper D10 (deny 4 role)", () => {
+    const controller = read("modules/auth/internal-auth.controller.ts");
+    const idx = controller.indexOf('@Put("staff/:id")');
+    expect(idx).toBeGreaterThan(-1);
+    const block = controller.slice(idx, idx + 900);
+    expect(block).toContain("@UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard, RequireHospitalAdminGuard)");
+    expect(block).toContain('@RequirePermissions("users.write")');
+    expect(block).toContain('@InternalAudience("staff")');
+    expect(block).toContain("this.assertCsrfDoubleSubmit(req)");
+    expect(block).toContain('@Throttle({ long: { limit: 20, ttl: 60000 } })');
+
+    const helper = read("modules/users/hospital-staff.roles.ts");
+    expect(helper).toContain("HOSPITAL_DENIED_ASSIGN_ROLES");
+    expect(helper).toContain('"SYSTEM_ADMIN"');
+    expect(helper).toContain('"ADMIN"');
+    expect(helper).toContain('"HOSPITAL_ADMIN"');
+    expect(helper).toContain('"PATIENT"');
+    expect(helper).toContain("assertHospitalAssignableRoleKeys");
+    expect(helper).toContain("normalizeRoleKey");
   });
 });

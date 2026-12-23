@@ -61,6 +61,8 @@ export type InternalStaffUpdateInput = {
   name?: string;
   email?: string;
   status?: "ACTIVE" | "DISABLED";
+  /** [SA-SIMRS-0030] SATU peran opsional (replace); tidak ada roleKeys[]. */
+  roleKey?: string;
 };
 
 export type InternalHospitalProfileView = InternalHospitalProfile;
@@ -136,7 +138,7 @@ export async function createInternalStaff(
   return unwrap<CreateInternalStaffResult>(await response.json());
 }
 
-/** PUT /v1/auth/internal/staff/:id — HANYA nama/email/status. */
+/** PUT /v1/auth/internal/staff/:id — nama/email/status dan/atau SATU roleKey. */
 export async function updateInternalStaff(
   id: string,
   input: InternalStaffUpdateInput
