@@ -15,7 +15,7 @@ import { Link } from "@tanstack/react-router";
 import { Building2, Pencil, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { PageHeader } from "@/components/shared/page";
+import { PageContainer, PageHeader } from "@/components/shared/page";
 import { ErrorState, LoadingState, toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,16 +89,22 @@ export default function DashboardHospitalProfilePage() {
     }
   });
 
-  if (profileQuery.isLoading) return <LoadingState label="Memuat profil rumah sakit..." />;
+  if (profileQuery.isLoading) {
+    return (
+      <PageContainer>
+        <LoadingState label="Memuat profil rumah sakit..." />
+      </PageContainer>
+    );
+  }
   if (profileQuery.isError || !profileQuery.data) {
     return (
-      <div className="space-y-4">
+      <PageContainer>
         <PageHeader title="Profil Rumah Sakit" />
         <ErrorState
           message="Profil rumah sakit gagal dimuat. Muat ulang halaman atau hubungi admin SIMRS."
           onRetry={() => void profileQuery.refetch()}
         />
-      </div>
+      </PageContainer>
     );
   }
 
@@ -122,7 +128,7 @@ export default function DashboardHospitalProfilePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageContainer>
       <PageHeader
         title="Profil Rumah Sakit"
         description="Identitas dan kontak institusi rumah sakit milik sesi Anda. Perubahan hanya dapat dilakukan oleh admin rumah sakit."
@@ -258,6 +264,6 @@ export default function DashboardHospitalProfilePage() {
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageContainer>
   );
 }

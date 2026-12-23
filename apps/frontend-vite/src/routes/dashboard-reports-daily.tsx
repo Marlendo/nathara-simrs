@@ -13,7 +13,7 @@ import { CalendarDays, Loader2 } from "lucide-react";
 
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
-import { PageHeader } from "@/components/shared/page";
+import { PageContainer, PageHeader } from "@/components/shared/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +38,7 @@ export default function DailyReportPage() {
   });
 
   return (
-    <div className="space-y-4">
+    <PageContainer>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <PageHeader
           description="Ringkasan kunjungan, antrian, dan pendapatan per hari."
@@ -178,6 +178,6 @@ export default function DailyReportPage() {
           </p>
         </>
       ) : null}
-    </div>
+    </PageContainer>
   );
 }
