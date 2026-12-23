@@ -8,10 +8,11 @@
  *   `code` read-only; status/settings/logoUrl tetap jalur SSO.
  * @see plan/sa_simrs_0027_hospital_profile.md §FE Impact
  * @see plan/sec_simrs_0027_hospital_profile.md (F-1, F-2, F-3)
+ * @see plan/dev_simrs_0054_manage_account.md (tombol "Kelola akun saya")
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Building2, Pencil, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -59,6 +60,36 @@ function changedFields(base: ProfileForm, next: ProfileForm): InternalHospitalPr
     if (value !== base[key]) result[key] = value;
   }
   return result;
+}
+
+/** [DEV-SIMRS-0054] Tautan eksplisit "Kelola akun saya" → /dashboard/profile. */
+export function ManageAccountLink() {
+  const navigate = useNavigate();
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link
+        to="/dashboard/profile"
+        onClick={(event) => {
+          // Klik biasa PASTI membuka /dashboard/profile (Akun Saya), tanpa
+          // mengandalkan komposisi event Slot + Link. Modifier/middle-click native.
+          if (
+            event.defaultPrevented ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.button !== 0
+          ) {
+            return;
+          }
+          event.preventDefault();
+          void navigate({ to: "/dashboard/profile" });
+        }}
+      >
+        Kelola akun saya
+      </Link>
+    </Button>
+  );
 }
 
 export default function DashboardHospitalProfilePage() {
@@ -179,9 +210,7 @@ export default function DashboardHospitalProfilePage() {
           <p className="flex-1">
             Untuk mengelola kredensial, sesi aktif, atau password akun internal Anda, buka halaman Akun Saya.
           </p>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/dashboard/profile">Kelola akun saya</Link>
-          </Button>
+          <ManageAccountLink />
         </CardContent>
       </Card>
 
