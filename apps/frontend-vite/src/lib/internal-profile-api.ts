@@ -40,6 +40,32 @@ function unwrap<T>(payload: unknown): T {
   return payload as T;
 }
 
+/**
+ * [DEV-SIMRS-0055] Normalisasi daftar sesi ke array (default []).
+ * Menerima envelope global `{ success, data: [...] }`, bentuk legacy
+ * double-wrap `{ success, data: { data: [...] } }`, `{ items: [...] }`,
+ * maupun payload non-array — sehingga halaman profil tidak pernah crash
+ * pada `.map` meski BE lama/berbeda bentuk.
+ */
+function normalizeSessionList(payload: unknown): InternalSessionView[] {
+  let current: unknown = unwrap(payload);
+  for (let depth = 0; depth < 2; depth += 1) {
+    if (current && typeof current === "object" && !Array.isArray(current) && "data" in current) {
+      current = (current as { data: unknown }).data;
+    } else {
+      break;
+    }
+  }
+  if (current && typeof current === "object" && !Array.isArray(current) && "items" in current) {
+    current = (current as { items: unknown }).items;
+  }
+  if (!Array.isArray(current)) return [];
+  return current.filter(
+    (item): item is InternalSessionView =>
+      Boolean(item) && typeof item === "object" && typeof (item as { id?: unknown }).id === "string"
+  );
+}
+
 /** GET /v1/auth/internal/sessions — milik sendiri, tanpa token/hash. */
 export async function listInternalSessions(): Promise<InternalSessionView[]> {
   const response = await fetch("/v1/auth/internal/sessions", {
@@ -48,7 +74,7 @@ export async function listInternalSessions(): Promise<InternalSessionView[]> {
     headers: { accept: "application/json" }
   });
   if (!response.ok) throw await readError(response);
-  return unwrap<InternalSessionView[]>(await response.json());
+  return normalizeSessionList(await response.json());
 }
 
 /** DELETE /v1/auth/internal/sessions — cabut satu sesi lain / semua sesi lain. */

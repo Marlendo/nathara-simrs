@@ -369,15 +369,18 @@ export class InternalAuthController {
     return { message: "Password berhasil diubah" };
   }
 
-  /** Daftar sesi aktif milik sendiri (tanpa token/hash). */
+  /**
+   * Daftar sesi aktif milik sendiri (tanpa token/hash).
+   * [DEV-SIMRS-0055] Kembalikan array langsung — envelope `{ success, data }`
+   * sudah diterapkan global `ResponseInterceptor` (double-wrap sebelumnya
+   * menghasilkan `{ success, data: { data: [...] } }` dan memecah FE `.map`).
+   */
   @Get("sessions")
   @SkipThrottle({ login: true })
   @UseGuards(InternalSessionGuard)
   @InternalAudience("staff")
   async listSessions(@Req() req: InternalRequest) {
-    return {
-      data: await this.loginService.listSessions(req.user.userId, req.internalSession.id)
-    };
+    return this.loginService.listSessions(req.user.userId, req.internalSession.id);
   }
 
   /** Cabut satu sesi (sessionId) atau semua sesi lain (tanpa sessionId). */

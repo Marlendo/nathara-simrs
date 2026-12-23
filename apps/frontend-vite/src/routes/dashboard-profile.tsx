@@ -72,8 +72,9 @@ export default function DashboardProfilePage() {
   }
 
   const me = profileQuery.data;
+  // [DEV-SIMRS-0055] Pertahanan FE: roles/sessions HARUS array sebelum `.map`.
   const roles = Array.isArray(me.roles) ? me.roles : [];
-  const sessions = sessionsQuery.data ?? [];
+  const sessions = Array.isArray(sessionsQuery.data) ? sessionsQuery.data : [];
 
   return (
     <div className="space-y-6">
