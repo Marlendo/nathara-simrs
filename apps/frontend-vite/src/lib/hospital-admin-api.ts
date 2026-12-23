@@ -1,13 +1,14 @@
 /**
  * @file hospital-admin-api.ts
  * @path apps/frontend/src/lib/hospital-admin-api.ts
- * @description API client modul admin rumah sakit.
+ * @description API client modul admin rumah sakit. [SA-SIMRS-0028 / koreksi human]
+ *   departments DIPERTAHANKAN; klien staff internal dipindah ke
+ *   `lib/internal-staff-api.ts` (pintu internal + CSRF).
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
 import { api } from "./api";
 import type { DashboardStat } from "@/components/dashboard-overview";
-import type { AuthTokenOnce, ResetPasswordResult } from "./types";
 
 type ApiEnvelope<T> = { success?: boolean; data?: T };
 
@@ -41,41 +42,6 @@ export type Department = {
   name: string;
   description?: string | null;
   hospitalId: string;
-};
-
-export type AssignableRole = { key: string; name: string };
-
-export type StaffUser = {
-  id: string;
-  email: string;
-  name: string;
-  status: string;
-  hospitalId?: string | null;
-  departmentId?: string | null;
-  roles: Array<{ id: string; key: string; name: string }>;
-  createdAt: string;
-  // [Batch 2 / A / A-T13] `/users` hanya mengembalikan id + mrn; PHI via detail pasien.
-  patientProfile?: {
-    id: string;
-    mrn: string;
-  } | null;
-};
-
-/**
- * [SA-SIMRS-0023 / P0] Allow-list pintu internal — TANPA patientProfile/MRN,
- * hospitalId, passwordHash, supabaseSub, atau token. Backend yang menentukan
- * tenant dari cookie, FE tidak pernah mengirim hospitalId.
- */
-export type InternalStaffUser = {
-  id: string;
-  email: string;
-  name: string;
-  status: string;
-  departmentId: string | null;
-  roles: Array<{ id: string; key: string; name: string }>;
-  credentialStatus: "PENDING" | "SET" | "SSO";
-  createdAt: string;
-  updatedAt: string;
 };
 
 export type DailyReport = {
@@ -162,88 +128,6 @@ export async function updateDepartment(
 ): Promise<Department> {
   const response = await api.patch<ApiEnvelope<Department>>(`/departments/${id}`, input);
   return unwrap(response.data);
-}
-
-/**
- * [SA-SIMRS-0023 / P0] Endpoint internal, BUKAN `/users` (SSO-only).
- * Halaman `/hospital-admin/staff` internal-only → tidak perlu cabang pintu.
- */
-export async function listHospitalStaff(params?: {
-  page?: number;
-  limit?: number;
-  q?: string;
-}): Promise<InternalStaffUser[]> {
-  const response = await api.get<ApiEnvelope<InternalStaffUser[]>>("/auth/internal/staff", { params });
-  return unwrap(response.data);
-}
-
-export async function listAssignableStaffRoles(): Promise<AssignableRole[]> {
-  const response = await api.get<ApiEnvelope<AssignableRole[]>>("/auth/internal/staff/assignable-roles");
-  return unwrap(response.data);
-}
-
-/** [Batch 2 / C2-a] POST /users juga mengembalikan token aktivasi sekali tampil. */
-export type CreateHospitalStaffResult = StaffUser & { activation: AuthTokenOnce };
-
-export async function createHospitalStaff(input: {
-  email: string;
-  name: string;
-  roleKeys: string[];
-  departmentId?: string;
-}): Promise<CreateHospitalStaffResult> {
-  const response = await api.post<ApiEnvelope<CreateHospitalStaffResult>>("/users", input);
-  return unwrap(response.data);
-}
-
-/**
- * [Batch 2 / C2-b] Pintu internal HOSPITAL_ADMIN: minta tautan reset staf
- * RS sendiri. Izin `users.write` + tenant dicek server dari sesi cookie.
- */
-export async function forgotHospitalStaffPassword(userId: string): Promise<ResetPasswordResult> {
-  const response = await api.post<ApiEnvelope<ResetPasswordResult>>("/auth/internal/password/forgot", { userId });
-  return unwrap(response.data);
-}
-
-export async function updateHospitalStaff(
-  id: string,
-  input: {
-    email?: string;
-    name?: string;
-    status?: "ACTIVE" | "DISABLED";
-    roleKeys?: string[];
-    departmentId?: string | null;
-  }
-): Promise<StaffUser> {
-  const response = await api.put<ApiEnvelope<StaffUser>>(`/users/${id}`, input);
-  return unwrap(response.data);
-}
-
-export async function updateHospitalPatientAccount(
-  userId: string,
-  patientId: string,
-  input: {
-    name: string;
-    email: string;
-    status?: "ACTIVE" | "DISABLED";
-    mrn: string;
-    phone?: string;
-    address?: string;
-    birthDate?: string;
-  }
-): Promise<void> {
-  await updateHospitalStaff(userId, {
-    name: input.name,
-    email: input.email,
-    status: input.status
-  });
-  const response = await api.put<ApiEnvelope<unknown>>(`/patients/${patientId}`, {
-    name: input.name,
-    mrn: input.mrn,
-    phone: input.phone,
-    address: input.address,
-    birthDate: input.birthDate || undefined
-  });
-  unwrap(response.data);
 }
 
 export async function getDailyReport(date?: string): Promise<DailyReport> {

@@ -289,3 +289,29 @@ describe("SA-0027 / sec F-1, F-2 — Profil Rumah Sakit", () => {
     expect(api).not.toContain('"/system/settings"');
   });
 });
+
+describe("SA-0028 — staff HOSPITAL_ADMIN (departments dipertahankan sesuai keputusan human)", () => {
+  const staff = NAV_BY_ID["staff"];
+
+  it("entry staff: door internal, users.read + roles HOSPITAL_ADMIN; departments tetap ada", () => {
+    expect(staff).toBeDefined();
+    expect(staff.href).toBe("/dashboard/staff");
+    expect(staff.door).toBe("internal");
+    expect(staff.permissions).toEqual(["users.read"]);
+    expect(staff.roles).toEqual(["HOSPITAL_ADMIN"]);
+    expect(NAV_BY_ID["departments"]).toBeDefined();
+  });
+
+  it("HA lolos; DOCTOR (bahkan bermock users.read) & ADMIN_SSO ditolak", () => {
+    expect(canAccessEntry(HA, staff)).toBe(true);
+    expect(canAccessEntry(DOCTOR, staff)).toBe(false);
+    expect(canAccessEntry(user([...DOCTOR_PERMS, "users.read"], undefined, ["DOCTOR"]), staff)).toBe(false);
+    expect(canAccessEntry(ADMIN_SSO, staff)).toBe(false);
+  });
+
+  it("sidebar HA memuat /dashboard/staff DAN /dashboard/departments (dipertahankan)", () => {
+    const urls = buildNavGroups(HA).flatMap((g) => g.items.map((i) => i.url));
+    expect(urls).toContain("/dashboard/staff");
+    expect(urls).toContain("/dashboard/departments");
+  });
+});

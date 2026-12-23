@@ -20,6 +20,7 @@ import { describe, expect, it } from "bun:test";
 import { PermissionsGuard } from "../../src/common/auth/permissions.guard";
 import { InternalSessionGuard } from "../../src/modules/auth/internal-session.guard";
 import type { InternalSessionService } from "../../src/modules/auth/internal-session.service";
+import { RequireHospitalAdminGuard } from "../../src/modules/auth/require-hospital-admin.guard";
 import { UsersService } from "../../src/modules/users/users.service";
 import type { PrismaService } from "../../src/shared/prisma/prisma.service";
 
@@ -302,6 +303,19 @@ describe("SA-SIMRS-0023 — default deny & kode error stabil", () => {
     } as never;
     expect(() => guard.canActivate(context)).toThrow(ForbiddenException);
   });
+
+  it("SA-0028: RequireHospitalAdminGuard menolak DOCTOR / non-HA walau punya users.read", () => {
+    const guard = new RequireHospitalAdminGuard();
+    const context = (roles: string[]) =>
+      ({
+        switchToHttp: () => ({ getRequest: () => ({ user: { roles, permissions: ["users.read"] } }) }),
+        getHandler: () => ({}),
+        getClass: () => ({})
+      }) as never;
+    expect(() => guard.canActivate(context(["DOCTOR"]))).toThrow();
+    expect(() => guard.canActivate(context([]))).toThrow();
+    expect(guard.canActivate(context(["HOSPITAL_ADMIN"]))).toBe(true);
+  });
 });
 
 // ───────────────────────────── 4. SSO ditolak di pintu internal ─────────────────────────────
@@ -357,7 +371,7 @@ describe("SA-SIMRS-0023 — wiring guard & batas SSO-only", () => {
       const decorators = [
         marker,
         "@SkipThrottle({ login: true })",
-        "@UseGuards(InternalSessionGuard, PermissionsGuard)",
+        "@UseGuards(InternalSessionGuard, PermissionsGuard, RequireHospitalAdminGuard)",
         '@RequirePermissions("users.read")',
         '@InternalAudience("staff")'
       ];
@@ -376,19 +390,23 @@ describe("SA-SIMRS-0023 — wiring guard & batas SSO-only", () => {
     expect(controller).not.toContain("@Get(\"users\")");
   });
 
-  it("FE memakai endpoint internal, tidak lagi GET /users untuk daftar staf", () => {
-    const apiCode = read(join(FE_SRC, "lib/hospital-admin-api.ts"));
-    const listFn = apiCode.slice(apiCode.indexOf("export async function listHospitalStaff"));
-    expect(listFn.slice(0, 400)).toContain('"/auth/internal/staff"');
-    expect(listFn.slice(0, 400)).not.toContain('"/users"');
-    const rolesFn = apiCode.slice(apiCode.indexOf("export async function listAssignableStaffRoles"));
-    expect(rolesFn.slice(0, 300)).toContain('"/auth/internal/staff/assignable-roles"');
+  it("SA-0028: FE memakai klien internal-staff-api, tanpa jalur /users (departments dipertahankan)", () => {
+    const apiCode = read(join(FE_SRC, "lib/internal-staff-api.ts"));
+    expect(apiCode).toContain("/v1/auth/internal/staff?limit=100&page=");
+    expect(apiCode).toContain('"/v1/auth/internal/staff/assignable-roles"');
+    expect(apiCode).toContain('"/v1/auth/internal/password/forgot"');
+    expect(apiCode).toContain("internalMutationHeaders");
 
-    const page = read(join(FE_SRC, "routes/hospital-admin-staff.tsx"));
-    expect(page).toContain("listHospitalStaff(");
-    expect(page).toContain("listAssignableStaffRoles");
-    expect(page).not.toContain("createHospitalStaff(");
-    expect(page).not.toContain("updateHospitalStaff(");
-    expect(page).not.toContain("patientProfile");
+    const legacy = read(join(FE_SRC, "lib/hospital-admin-api.ts"));
+    expect(legacy).toContain("listDepartments"); // departments dipertahankan (keputusan human)
+    expect(legacy).not.toContain("listHospitalStaff");
+    expect(legacy).not.toContain("forgotHospitalStaffPassword");
+
+    const page = read(join(FE_SRC, "routes/dashboard-staff.tsx"));
+    expect(page).toContain("fetchInternalStaff");
+    expect(page).toContain("fetchAssignableStaffRoles");
+    expect(page).not.toContain("inviteUser(");
+    expect(page).not.toContain("resetUserPassword(");
+    expect(page).not.toContain("listHospitals");
   });
 });

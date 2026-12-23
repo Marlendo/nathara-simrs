@@ -189,10 +189,12 @@ export class AdminUsersService {
   }
 
   /**
-   * [Batch 2 / C2-b] Reset oleh HOSPITAL_ADMIN untuk staf RS-nya sendiri.
-   * Pintu = InternalSessionGuard + izin `users.write`; tenant SELALU dari sesi.
-   * Target beda RS / tanpa RS → 404 (anti-enumerasi); akun SSO → 403;
-   * target SYSTEM_ADMIN → 403. TIDAK membuka /admin untuk principal internal.
+   * [Batch 2 / C2-b; SA-SIMRS-0028 / sec F-2] Reset oleh HOSPITAL_ADMIN
+   * untuk staf RS-nya sendiri. Pintu = InternalSessionGuard + izin
+   * `users.write`; tenant SELALU dari sesi. Urutan cek: tenant 404 →
+   * reserved 403 → PATIENT 404 → SSO 403. Blok EKSPLISIT semua role
+   * reserved ["SYSTEM_ADMIN","ADMIN","HOSPITAL_ADMIN"] (F-2).
+   * TIDAK membuka /admin untuk principal internal.
    */
   async resetPasswordForStaff(
     input: { userId?: string },
@@ -211,8 +213,15 @@ export class AdminUsersService {
       }
     });
     if (!target || target.hospitalId !== actor.hospitalId) throw new NotFoundException("User not found");
+
+    const targetRoles = target.roles.map((grant) => grant.role.key.toUpperCase());
+    if (
+      targetRoles.some((key) => ["SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN"].includes(key))
+    ) {
+      throw authError.roleReserved();
+    }
+    if (targetRoles.includes("PATIENT")) throw new NotFoundException("User not found");
     if (target.supabaseSub != null) throw authError.ssoAccount();
-    if (target.roles.some((grant) => grant.role.key === "SYSTEM_ADMIN")) throw authError.roleReserved();
 
     return this.issuePasswordReset(target.id, actor, "hospital-admin-reset");
   }

@@ -436,6 +436,50 @@ describe("Batch 2 / C — reset gap (C2-a, C2-b, C2-c)", () => {
     expect(codeOf(staleActivation)).toMatchObject({ status: 400, code: "token-invalid" });
   });
 
+  it("SA-0028 / sec F-2: resetPasswordForStaff memblok ADMIN, HOSPITAL_ADMIN (403) & PATIENT (404)", async () => {
+    const fake = makeFake();
+    fake.seedRole("NURSE");
+    fake.seedRole("ADMIN");
+    fake.seedRole("HOSPITAL_ADMIN");
+    fake.seedRole("PATIENT");
+    const { admin } = service(fake);
+
+    const actor = {
+      actorId: "hospital-admin-local",
+      permissions: ["users.write"],
+      hospitalId: "hospital-a"
+    };
+    const addTarget = (id: string, roleKey: string) => {
+      const user: User = {
+        id,
+        email: `${id}@example.invalid`,
+        name: id,
+        status: "ACTIVE",
+        hospitalId: "hospital-a",
+        departmentId: null,
+        passwordHash: null,
+        supabaseSub: null,
+        failedLoginAttempts: 0,
+        lockedUntil: null
+      };
+      fake.users.push(user);
+      fake.assignedRoles.push({ userId: id, roleId: `role-${roleKey.toLowerCase()}` });
+      return id;
+    };
+    const nurse = addTarget("usr-nurse", "NURSE");
+    const legacyAdmin = addTarget("usr-admin", "ADMIN");
+    const hospitalAdmin = addTarget("usr-ha", "HOSPITAL_ADMIN");
+    const patient = addTarget("usr-patient", "PATIENT");
+
+    expect(codeOf(await admin.resetPasswordForStaff({ userId: legacyAdmin }, actor).catch((e: unknown) => e)))
+      .toMatchObject({ status: 403, code: "role-reserved" });
+    expect(codeOf(await admin.resetPasswordForStaff({ userId: hospitalAdmin }, actor).catch((e: unknown) => e)))
+      .toMatchObject({ status: 403, code: "role-reserved" });
+    expect(codeOf(await admin.resetPasswordForStaff({ userId: patient }, actor).catch((e: unknown) => e)))
+      .toMatchObject({ status: 404 });
+    expect((await admin.resetPasswordForStaff({ userId: nurse }, actor)).userId).toBe(nurse);
+  });
+
   it("C2-b/C2-c: jalur /password/reset HANYA menerima token RESET", async () => {
     const fake = makeFake();
     fake.seedRole("PHARMACIST");

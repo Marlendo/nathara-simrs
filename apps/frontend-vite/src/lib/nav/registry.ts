@@ -90,7 +90,8 @@ export const NAV_REGISTRY: readonly NavEntry[] = [
   { id: "doctors", href: "/doctors", label: "Dokter", group: "Master Data", icon: Stethoscope, door: "any", permissions: ["doctors.read"], phase: "A" },
   { id: "medicines", href: "/medicines", label: "Obat", group: "Master Data", icon: Pill, door: "any", permissions: ["medicines.read"], phase: "A" },
   { id: "departments", href: "/dashboard/departments", label: "Departemen", group: "Master Data", icon: Building2, door: "any", permissions: ["departments.read"], phase: "A" },
-  { id: "staff", href: "/dashboard/staff", label: "Staf RS", group: "Master Data", icon: Users, door: "internal", permissions: ["users.read"], phase: "A" },
+  // [SA-SIMRS-0028] staff = HOSPITAL_ADMIN saja (departments dipertahankan sesuai keputusan human).
+  { id: "staff", href: "/dashboard/staff", label: "Staf RS", group: "Master Data", icon: Users, door: "internal", permissions: ["users.read"], roles: ["HOSPITAL_ADMIN"], phase: "A" },
   // Penunjang Medis
   { id: "laboratory", href: "/laboratory", label: "Laboratorium", group: "Penunjang Medis", icon: FlaskConical, door: "any", permissions: ["laboratory.read"], phase: "A" },
   { id: "radiology", href: "/radiology", label: "Radiologi", group: "Penunjang Medis", icon: Scan, door: "any", permissions: ["radiology.read"], phase: "A" },

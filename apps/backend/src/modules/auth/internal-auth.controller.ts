@@ -12,12 +12,28 @@
  *   GET/DELETE /v1/auth/internal/sessions     — list / cabut sesi sendiri (F2)
  *   POST /v1/auth/internal/logout             — revoke + audit SATU transaksi
  *   GET/PATCH /v1/auth/internal/hospital      — [SA-0027] profil RS milik sesi
+ *   POST/PUT /v1/auth/internal/staff[/:id]    — [SA-0028] kelola staf tenant-scoped
  *   Rute /auth/internal/mfa/* TIDAK didaftarkan → 404 (D5, MFA DEFERRED).
  * @see plan/sa_simrs_0020_f1_contract.md §6.1, §8
  * @see plan/sa_simrs_0027_hospital_profile.md §API/DB Contract
+ * @see plan/sa_simrs_0028_staff_tenant_users.md §API/DB Contract
+ * @see plan/sec_simrs_0028_staff_tenant_users.md (F-1, F-2)
  */
 
-import { Body, Controller, Delete, Get, Patch, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Req,
+  Res,
+  UseGuards
+} from "@nestjs/common";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
@@ -34,9 +50,11 @@ import { UsersService } from "../users/users.service";
 
 import { CsrfGuard } from "./csrf.guard";
 import { InternalChangePasswordDto } from "./dto/internal-change-password.dto";
+import { InternalCreateStaffDto } from "./dto/internal-create-staff.dto";
 import { InternalForgotPasswordDto } from "./dto/internal-forgot-password.dto";
 import { InternalLoginDto } from "./dto/internal-login.dto";
 import { InternalRevokeSessionDto } from "./dto/internal-revoke-session.dto";
+import { InternalUpdateStaffDto } from "./dto/internal-update-staff.dto";
 import { InternalAudience } from "./internal-audience.decorator";
 import { authError } from "./internal-auth.errors";
 import { SkipInternalCookieReissue } from "./internal-cookie-reissue.decorator";
@@ -80,6 +98,18 @@ export class InternalAuthController {
     ]);
   }
 
+  /**
+   * [sec F-1] CsrfGuard punya pass-through bila cookie & header CSRF sama-sama
+   * absen; mutasi tenant-scoped WAJIB menolak bila salah satu tidak ada.
+   * Pola sama dengan PATCH /hospital (`:180-183`).
+   */
+  private assertCsrfDoubleSubmit(req: InternalRequest): void {
+    const cookieToken = readCookieHeader(req.headers?.cookie, INTERNAL_CSRF_COOKIE);
+    const rawHeaderToken = req.headers?.["x-csrf-token"];
+    const headerToken = typeof rawHeaderToken === "string" ? rawHeaderToken.trim() || null : null;
+    if (!cookieToken || !headerToken) throw authError.csrfInvalid();
+  }
+
   @Get("me")
   @SkipThrottle({ login: true })
   @UseGuards(InternalSessionGuard)
@@ -119,7 +149,7 @@ export class InternalAuthController {
    */
   @Get("staff/assignable-roles")
   @SkipThrottle({ login: true })
-  @UseGuards(InternalSessionGuard, PermissionsGuard)
+  @UseGuards(InternalSessionGuard, PermissionsGuard, RequireHospitalAdminGuard)
   @RequirePermissions("users.read")
   @InternalAudience("staff")
   listStaffAssignableRoles(@Req() req: InternalRequest) {
@@ -128,10 +158,10 @@ export class InternalAuthController {
     return this.users.listAssignableRoles();
   }
 
-  /** [SA-SIMRS-0023 / P0] Response allow-list, array langsung (parity `/users`). */
+  /** [SA-SIMRS-0023 / P0; SA-0028] Response allow-list, array langsung (parity `/users`). */
   @Get("staff")
   @SkipThrottle({ login: true })
-  @UseGuards(InternalSessionGuard, PermissionsGuard)
+  @UseGuards(InternalSessionGuard, PermissionsGuard, RequireHospitalAdminGuard)
   @RequirePermissions("users.read")
   @InternalAudience("staff")
   listStaff(@Req() req: InternalRequest, @Query() query: PaginationQueryDto) {
@@ -140,6 +170,50 @@ export class InternalAuthController {
       { page: query.page, limit: query.limit, q: query.q },
       req.user.permissions
     );
+  }
+
+  /**
+   * [SA-SIMRS-0028 / B] Buat staf RS milik sesi. Tenant HANYA
+   * `principal.hospitalId`; body `hospitalId` ditolak whitelist 400.
+   * CSRF double-submit eksplisit (F-1); throttle `long` 20/menit;
+   * actor audit = `@ActorId()` User.id lokal.
+   */
+  @Post("staff")
+  @SkipThrottle({ login: true })
+  @Throttle({ long: { limit: 20, ttl: 60000 } })
+  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard, RequireHospitalAdminGuard)
+  @RequirePermissions("users.write")
+  @InternalAudience("staff")
+  createStaff(
+    @Body() dto: InternalCreateStaffDto,
+    @ActorId() actorId: string,
+    @Req() req: InternalRequest
+  ) {
+    this.assertCsrfDoubleSubmit(req);
+    if (!req.user.hospitalId) throw authError.tenantMissing();
+    return this.users.createStaffForInternal(actorId, req.user.hospitalId, dto);
+  }
+
+  /**
+   * [SA-SIMRS-0028 / C] Ubah nama/email/status staf RS milik sesi.
+   * Whitelist ketat (400 untuk hospitalId/roleKeys/departmentId/password);
+   * target lintas RS / PATIENT → 404, reserved → 403 (F-2).
+   */
+  @Put("staff/:id")
+  @SkipThrottle({ login: true })
+  @Throttle({ long: { limit: 20, ttl: 60000 } })
+  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard, RequireHospitalAdminGuard)
+  @RequirePermissions("users.write")
+  @InternalAudience("staff")
+  updateStaff(
+    @Param("id") id: string,
+    @Body() dto: InternalUpdateStaffDto,
+    @ActorId() actorId: string,
+    @Req() req: InternalRequest
+  ) {
+    this.assertCsrfDoubleSubmit(req);
+    if (!req.user.hospitalId) throw authError.tenantMissing();
+    return this.users.updateStaffForInternal(actorId, req.user.hospitalId, id, dto);
   }
 
   /**
@@ -225,10 +299,11 @@ export class InternalAuthController {
    */
   @Post("password/forgot")
   @Throttle({ login: { limit: 5, ttl: 60000 } })
-  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard)
+  @UseGuards(InternalSessionGuard, CsrfGuard, PermissionsGuard, RequireHospitalAdminGuard)
   @RequirePermissions("users.write")
   @InternalAudience("staff")
   async forgotPassword(@Body() dto: InternalForgotPasswordDto, @Req() req: InternalRequest) {
+    this.assertCsrfDoubleSubmit(req);
     const principal = req.user;
     return this.adminUsers.resetPasswordForStaff(
       { userId: dto.userId },

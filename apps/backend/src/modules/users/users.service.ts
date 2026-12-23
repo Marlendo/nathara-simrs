@@ -13,7 +13,9 @@ import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import { accountTokenOnce, issueAccountToken, persistAccountToken } from "../auth/account-token";
-import { authError } from "../auth/internal-auth.errors";
+import type { InternalCreateStaffDto } from "../auth/dto/internal-create-staff.dto";
+import type { InternalUpdateStaffDto } from "../auth/dto/internal-update-staff.dto";
+import { authError, internalAuthError } from "../auth/internal-auth.errors";
 import type { JwtPayload } from "../auth/types";
 
 import { CreateUserDto } from "./dto/create-user.dto";
@@ -239,6 +241,199 @@ export class UsersService {
       roles: user.roles.map((grant) => grant.role),
       credentialStatus: user.supabaseSub ? "SSO" : user.passwordHash ? "SET" : "PENDING"
     }));
+  }
+
+  /**
+   * [SA-SIMRS-0028 / sec F-1, F-2] Buat staf internal untuk RS sesi
+   * (HOSPITAL_ADMIN). JALUR INI SAJA — TIDAK memakai `UsersService.create`
+   * (SSO). Tenant SELALU `principal.hospitalId`, `passwordHash: null`, token
+   * aktivasi CSPRNG 32 byte (SHA-256 di DB, 24 jam, sekali pakai).
+   * Validasi role UNCONDITIONAL: reserved/PATIENT → 403, tak dikenal → 400.
+   * User + role + token + audit ditulis dalam SATU transaksi, tanpa PII audit.
+   */
+  async createStaffForInternal(
+    actorId: string,
+    hospitalId: string | null,
+    input: InternalCreateStaffDto
+  ) {
+    if (!hospitalId) throw authError.tenantMissing();
+
+    const email = (input.email ?? "").trim().toLowerCase();
+    const name = (input.name ?? "").trim();
+    const roleKeys = [...new Set((input.roleKeys ?? []).map((key) => key.trim()))];
+    if (!email || !name || roleKeys.length === 0) {
+      throw authError.validationFailed("Email, nama, dan minimal satu peran wajib diisi");
+    }
+
+    const upperRoles = roleKeys.map((key) => key.toUpperCase());
+    const reserved = new Set(["SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN", "PATIENT"]);
+    if (upperRoles.some((key) => reserved.has(key))) throw authError.roleReserved();
+    if (upperRoles.some((key) => !(HOSPITAL_ASSIGNABLE_ROLES as readonly string[]).includes(key))) {
+      throw authError.validationFailed("Peran tidak dikenal");
+    }
+
+    const duplicate = await this.prisma.user.findUnique({ where: { email } });
+    if (duplicate) throw internalAuthError(409, "validation-failed", "Email sudah terdaftar");
+
+    const issued = issueAccountToken(this.appUrl(), "ACTIVATION", new Date());
+    const created = await this.prisma.$transaction(async (tx) => {
+      const roles = await tx.role.findMany({
+        where: { key: { in: roleKeys } },
+        select: { id: true, key: true }
+      });
+      if (roles.length !== roleKeys.length) {
+        throw authError.validationFailed("Peran tidak dikenal");
+      }
+
+      const user = await tx.user.create({
+        data: {
+          email,
+          name,
+          status: "ACTIVE",
+          hospitalId,
+          passwordHash: null,
+          roles: {
+            create: roles.map((role) => ({ roleId: role.id, assignedBy: actorId }))
+          }
+        },
+        select: { id: true, email: true, name: true }
+      });
+
+      await persistAccountToken(tx.userAuthToken, user.id, "ACTIVATION", issued, actorId);
+      await tx.auditLog.create({
+        data: {
+          action: AuditAction.USER_CREATE,
+          module: AuditModule.USER_MANAGEMENT,
+          entity: "User",
+          entityId: user.id,
+          actorId,
+          hospitalId,
+          status: AuditStatus.SUCCESS,
+          // Tanpa email/nama/PII: cukup daftar role + tenant + pintu.
+          metadata: {
+            roles: roles.map((role) => role.key).sort(),
+            hospitalId,
+            door: "internal"
+          } as Prisma.InputJsonValue
+        }
+      });
+      return { user, roles };
+    });
+
+    return {
+      id: created.user.id,
+      email: created.user.email,
+      name: created.user.name,
+      roles: created.roles.map((role) => role.key).sort(),
+      // Token/link sekali tampil — TIDAK ada hospitalId di response (tenant implisit).
+      activation: accountTokenOnce(issued)
+    };
+  }
+
+  /**
+   * [SA-SIMRS-0028 / sec F-2, F-3] Ubah nama/email/status staf RS sesi.
+   * Whitelist ketat (DTO): hospitalId/roleKeys/departmentId/password ditolak
+   * 400. Urutan cek target: tenant 404 → reserved 403 → PATIENT 404 →
+   * SSO 403 → self-DISABLED 400 → email bentrok 409.
+   * `user.update` + `auditLog.create` dalam SATU transaksi, audit tanpa PII.
+   */
+  async updateStaffForInternal(
+    actorId: string,
+    hospitalId: string | null,
+    id: string,
+    input: InternalUpdateStaffDto
+  ): Promise<InternalStaffListItem> {
+    if (!hospitalId) throw authError.tenantMissing();
+    const data: Prisma.UserUpdateInput = {};
+    const changed: string[] = [];
+    if (input.name !== undefined) {
+      data.name = input.name.trim();
+      changed.push("name");
+    }
+    if (input.email !== undefined) {
+      data.email = input.email.trim().toLowerCase();
+      changed.push("email");
+    }
+    if (input.status !== undefined) {
+      data.status = input.status;
+      changed.push("status");
+    }
+    if (changed.length === 0) throw authError.validationFailed("Tidak ada perubahan");
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          hospitalId: true,
+          supabaseSub: true,
+          passwordHash: true,
+          roles: { select: { role: { select: { key: true } } } }
+        }
+      });
+      if (!target || target.hospitalId !== hospitalId) throw new NotFoundException("User not found");
+
+      const targetRoles = target.roles.map((grant) => grant.role.key);
+      const reserved = new Set(["SYSTEM_ADMIN", "ADMIN", "HOSPITAL_ADMIN"]);
+      if (targetRoles.some((key) => reserved.has(key.toUpperCase()))) throw authError.roleReserved();
+      if (targetRoles.some((key) => key.toUpperCase() === "PATIENT")) {
+        throw new NotFoundException("User not found");
+      }
+      if (target.supabaseSub != null) throw authError.ssoAccount();
+      if (id === actorId && input.status === "DISABLED") {
+        throw authError.validationFailed("Tidak dapat menonaktifkan akun sendiri");
+      }
+      if (data.email !== undefined) {
+        const conflict = await tx.user.findUnique({ where: { email: String(data.email) } });
+        if (conflict && conflict.id !== id) {
+          throw internalAuthError(409, "validation-failed", "Email sudah terdaftar");
+        }
+      }
+
+      const row = await tx.user.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          status: true,
+          departmentId: true,
+          createdAt: true,
+          updatedAt: true,
+          passwordHash: true,
+          supabaseSub: true,
+          roles: { select: { role: { select: { id: true, key: true, name: true } } } }
+        }
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: AuditAction.USER_UPDATE,
+          module: AuditModule.USER_MANAGEMENT,
+          entity: "User",
+          entityId: id,
+          actorId,
+          hospitalId,
+          status: AuditStatus.SUCCESS,
+          // Tanpa nilai lama/baru (PII tidak masuk audit).
+          metadata: { changed, hospitalId, door: "internal" } as Prisma.InputJsonValue
+        }
+      });
+      return row;
+    });
+
+    return {
+      id: updated.id,
+      email: updated.email,
+      name: updated.name,
+      status: updated.status,
+      departmentId: updated.departmentId,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+      roles: updated.roles.map((grant) => grant.role),
+      credentialStatus: updated.supabaseSub ? "SSO" : updated.passwordHash ? "SET" : "PENDING"
+    };
   }
 
   async create(actorId: string | undefined, input: CreateUserDto, actor?: JwtPayload) {
