@@ -4,13 +4,13 @@ import { PageHeader } from "@/components/shared/page";
 /**
  * @file page.tsx
  * @path apps/frontend/src/app/(dashboard)/system-admin/settings/page.tsx
- * @description Admin Sistem: konfigurasi global & maintenance.
+ * @description Admin Sistem: konfigurasi maintenance & runtime.
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Power, PowerOff, Save, Settings2 } from "lucide-react";
+import { Loader2, Power, PowerOff, Settings2 } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "@/components/shared/feedback";
@@ -35,7 +35,6 @@ import { getApiErrorMessage } from "@/lib/simrs-api";
 import {
   getSystemSettings,
   updateMaintenanceMode,
-  updateSystemSettings,
   type MaintenanceScope
 } from "@/lib/system-settings-api";
 
@@ -77,21 +76,10 @@ function fromDatetimeLocalValue(value: string): string | null {
 }
 
 const settingsSchema = z.object({
-  name: z.string().min(3, "Nama minimal 3 karakter"),
-  address: z.string().min(5, "Alamat wajib diisi"),
-  phone: z.string().min(8, "Telepon wajib diisi"),
-  email: z.string().email("Email tidak valid"),
-  logoUrl: z.string().url("URL tidak valid").or(z.literal("")),
   maintenanceMode: z.boolean(),
   maintenanceScope: z.enum(["registration", "patients", "full"]),
   maintenanceMessage: z.string(),
-  maintenanceEndsAt: z.string(),
-  allowPatientRegistration: z.boolean(),
-  backupRetentionDays: z.coerce.number().int().min(1).max(365),
-  timezone: z.string().min(1),
-  locale: z.string().min(1),
-  operatingHoursOpen: z.string().min(1),
-  operatingHoursClose: z.string().min(1)
+  maintenanceEndsAt: z.string()
 });
 
 type SettingsFormValues = z.infer<typeof settingsSchema>;
@@ -115,64 +103,31 @@ export default function SystemSettingsPage() {
   const form = useForm<SettingsFormValues>({
     resolver: zodResolver(settingsSchema),
     defaultValues: {
-      name: "",
-      address: "",
-      phone: "",
-      email: "",
-      logoUrl: "",
       maintenanceMode: false,
       maintenanceScope: "registration",
       maintenanceMessage: "",
-      maintenanceEndsAt: "",
-      allowPatientRegistration: true,
-      backupRetentionDays: 30,
-      timezone: "Asia/Jakarta",
-      locale: "id-ID",
-      operatingHoursOpen: "07:00",
-      operatingHoursClose: "21:00"
+      maintenanceEndsAt: ""
     }
   });
 
   useEffect(() => {
     if (!settingsQuery.data) return;
-    const { hospital, operational } = settingsQuery.data;
+    const { operational } = settingsQuery.data;
     form.reset({
-      name: hospital.name,
-      address: hospital.address,
-      phone: hospital.phone,
-      email: hospital.email,
-      logoUrl: hospital.logoUrl ?? "",
       maintenanceMode: operational.maintenanceMode,
       maintenanceScope: operational.maintenanceScope ?? "registration",
       maintenanceMessage: operational.maintenanceMessage,
-      maintenanceEndsAt: toDatetimeLocalValue(operational.maintenanceEndsAt),
-      allowPatientRegistration: operational.allowPatientRegistration,
-      backupRetentionDays: operational.backupRetentionDays,
-      timezone: operational.timezone,
-      locale: operational.locale,
-      operatingHoursOpen: operational.operatingHoursOpen,
-      operatingHoursClose: operational.operatingHoursClose
+      maintenanceEndsAt: toDatetimeLocalValue(operational.maintenanceEndsAt)
     });
   }, [settingsQuery.data, form]);
 
   const syncMaintenanceForm = (data: Awaited<ReturnType<typeof getSystemSettings>>) => {
-    const { hospital, operational } = data;
+    const { operational } = data;
     form.reset({
-      name: hospital.name,
-      address: hospital.address,
-      phone: hospital.phone,
-      email: hospital.email,
-      logoUrl: hospital.logoUrl ?? "",
       maintenanceMode: operational.maintenanceMode,
       maintenanceScope: operational.maintenanceScope ?? "registration",
       maintenanceMessage: operational.maintenanceMessage,
-      maintenanceEndsAt: toDatetimeLocalValue(operational.maintenanceEndsAt),
-      allowPatientRegistration: operational.allowPatientRegistration,
-      backupRetentionDays: operational.backupRetentionDays,
-      timezone: operational.timezone,
-      locale: operational.locale,
-      operatingHoursOpen: operational.operatingHoursOpen,
-      operatingHoursClose: operational.operatingHoursClose
+      maintenanceEndsAt: toDatetimeLocalValue(operational.maintenanceEndsAt)
     });
   };
 
@@ -220,39 +175,6 @@ export default function SystemSettingsPage() {
     }
   });
 
-  const saveMutation = useMutation({
-    mutationFn: (values: SettingsFormValues) =>
-      updateSystemSettings({
-        profile: {
-          name: values.name,
-          address: values.address,
-          phone: values.phone,
-          email: values.email,
-          logoUrl: values.logoUrl || undefined
-        },
-        operational: {
-          maintenanceMode: values.maintenanceMode,
-          maintenanceScope: values.maintenanceScope,
-          maintenanceMessage: values.maintenanceMessage,
-          maintenanceEndsAt: fromDatetimeLocalValue(values.maintenanceEndsAt),
-          allowPatientRegistration: values.allowPatientRegistration,
-          backupRetentionDays: values.backupRetentionDays,
-          timezone: values.timezone,
-          locale: values.locale,
-          operatingHoursOpen: values.operatingHoursOpen,
-          operatingHoursClose: values.operatingHoursClose
-        }
-      }),
-    onSuccess: () => {
-      toast.success("Pengaturan berhasil disimpan");
-      void queryClient.invalidateQueries({ queryKey: ["system-settings"] });
-      void queryClient.invalidateQueries({ queryKey: ["public-system-settings"] });
-    },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error));
-    }
-  });
-
   if (settingsQuery.isLoading) {
     return <LoadingState label="Memuat pengaturan sistem..." />;
   }
@@ -269,91 +191,12 @@ export default function SystemSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        description="Kelola profil institusi, operasional platform, dan konfigurasi runtime."
+        description="Kelola mode maintenance dan lihat konfigurasi runtime."
         title="Pengaturan Sistem"
       />
 
       <Form {...form}>
-        <form
-          className="space-y-6"
-          onSubmit={form.handleSubmit((values) => saveMutation.mutate(values))}
-        >
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Profil Institusi</CardTitle>
-              <CardDescription>
-                Informasi rumah sakit yang ditampilkan di portal dan dokumen.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>Nama Rumah Sakit</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="address"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>Alamat</FormLabel>
-                    <FormControl>
-                      <Textarea rows={2} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="phone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Telepon</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      <Input type="email" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="logoUrl"
-                render={({ field }) => (
-                  <FormItem className="md:col-span-2">
-                    <FormLabel>URL Logo (opsional)</FormLabel>
-                    <FormControl>
-                      <Input placeholder="https://..." {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </CardContent>
-          </Card>
-
+        <div className="space-y-6">
           <Card className={maintenanceActive ? "bg-warning/10" : undefined}>
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -495,126 +338,30 @@ export default function SystemSettingsPage() {
                 )}
               />
               <div className="rounded-card bg-warning/10 p-3 text-xs text-warning md:col-span-2">
-                  <p className="font-medium">Pratinjau dampak</p>
-                  <ul className="mt-2 list-inside list-disc space-y-1">
-                    {maintenanceScope === "registration" && (
-                      <>
-                        <li>Halaman /signup diblokir</li>
-                        <li>Staff dan pasien yang sudah login tidak terpengaruh</li>
-                      </>
-                    )}
-                    {maintenanceScope === "patients" && (
-                      <>
-                        <li>Signup dan login pasien diblokir</li>
-                        <li>Portal /patient dialihkan ke halaman maintenance</li>
-                        <li>Staff tetap dapat bekerja</li>
-                      </>
-                    )}
-                    {maintenanceScope === "full" && (
-                      <>
-                        <li>Hanya System Admin yang dapat login</li>
-                        <li>Semua dashboard staff/pasien dialihkan ke maintenance</li>
-                        <li>API mengembalikan HTTP 503 untuk pengguna lain</li>
-                      </>
-                    )}
-                  </ul>
-                </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Operasional</CardTitle>
-              <CardDescription>Registrasi pasien dan jam operasional rumah sakit.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="allowPatientRegistration"
-                render={({ field }) => (
-                  <FormItem className="flex items-center justify-between rounded-card bg-muted/50 p-3 md:col-span-2">
-                    <div>
-                      <FormLabel>Registrasi Pasien Online</FormLabel>
-                      <FormDescription>
-                        Izinkan pendaftaran akun pasien melalui halaman signup.
-                      </FormDescription>
-                    </div>
-                    <FormControl>
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4"
-                        checked={field.value}
-                        onChange={(e) => field.onChange(e.target.checked)}
-                      />
-                    </FormControl>
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="operatingHoursOpen"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Jam Buka</FormLabel>
-                    <FormControl>
-                      <Input type="time" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="operatingHoursClose"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Jam Tutup</FormLabel>
-                    <FormControl>
-                      <Input type="time" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="backupRetentionDays"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Retensi Backup (hari)</FormLabel>
-                    <FormControl>
-                      <Input type="number" min={1} max={365} {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="timezone"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Zona Waktu</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="locale"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Locale</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                <p className="font-medium">Pratinjau dampak</p>
+                <ul className="mt-2 list-inside list-disc space-y-1">
+                  {maintenanceScope === "registration" && (
+                    <>
+                      <li>Halaman /signup diblokir</li>
+                      <li>Staff dan pasien yang sudah login tidak terpengaruh</li>
+                    </>
+                  )}
+                  {maintenanceScope === "patients" && (
+                    <>
+                      <li>Signup dan login pasien diblokir</li>
+                      <li>Portal /patient dialihkan ke halaman maintenance</li>
+                      <li>Staff tetap dapat bekerja</li>
+                    </>
+                  )}
+                  {maintenanceScope === "full" && (
+                    <>
+                      <li>Hanya System Admin yang dapat login</li>
+                      <li>Semua dashboard staff/pasien dialihkan ke maintenance</li>
+                      <li>API mengembalikan HTTP 503 untuk pengguna lain</li>
+                    </>
+                  )}
+                </ul>
+              </div>
             </CardContent>
           </Card>
 
@@ -661,23 +408,7 @@ export default function SystemSettingsPage() {
               </div>
             </CardContent>
           </Card>
-
-          <div className="flex justify-end">
-            <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Menyimpan...
-                </>
-              ) : (
-                <>
-                  <Save className="mr-2 h-4 w-4" />
-                  Simpan Pengaturan
-                </>
-              )}
-            </Button>
-          </div>
-        </form>
+        </div>
       </Form>
     </div>
   );

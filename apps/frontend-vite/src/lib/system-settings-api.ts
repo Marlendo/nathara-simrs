@@ -50,11 +50,6 @@ export type SystemSettings = {
   runtime: RuntimeInfo;
 };
 
-export type UpdateSystemSettingsInput = {
-  profile?: Partial<Pick<HospitalProfile, "name" | "address" | "phone" | "email" | "logoUrl">>;
-  operational?: Partial<OperationalSettings>;
-};
-
 function unwrapEnvelope<T>(payload: ApiEnvelope<T> | T): T {
   if (payload && typeof payload === "object" && "data" in payload && payload.data !== undefined) {
     return payload.data as T;
@@ -64,11 +59,6 @@ function unwrapEnvelope<T>(payload: ApiEnvelope<T> | T): T {
 
 export async function getSystemSettings(): Promise<SystemSettings> {
   const response = await api.get<ApiEnvelope<SystemSettings>>("/system/settings");
-  return unwrapEnvelope(response.data);
-}
-
-export async function updateSystemSettings(input: UpdateSystemSettingsInput): Promise<SystemSettings> {
-  const response = await api.patch<ApiEnvelope<SystemSettings>>("/system/settings", input);
   return unwrapEnvelope(response.data);
 }
 
