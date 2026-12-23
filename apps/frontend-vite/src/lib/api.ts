@@ -22,8 +22,12 @@
 
 import axios from "axios";
 
+import { readCsrfToken } from "@/lib/csrf";
 import { parseRetryAfter } from "@/lib/query-retry";
 import type { AuthUser } from "@/lib/types";
+
+/** Mutasi yang memerlukan double-submit CSRF bila cookie `simrs_csrf` ada. */
+const CSRF_MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const LOCALHOST_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
@@ -79,6 +83,20 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   config.withCredentials = true;
+  // DEV-SIMRS-0050: semua mutasi axios (termasuk /activate, /reset-password,
+  // form publik lain) wajib double-submit bila cookie simrs_csrf yatim/atau
+  // masih ada. Tanpa cookie → TIDAK mengirim header (Origin check BE tetap jalan).
+  if (CSRF_MUTATION_METHODS.has((config.method ?? "GET").toUpperCase())) {
+    const csrf = readCsrfToken();
+    if (csrf) {
+      const headers = config.headers as
+        | { set?: (key: string, value: string) => void }
+        | Record<string, string>
+        | undefined;
+      if (headers && typeof headers.set === "function") headers.set("X-CSRF-Token", csrf);
+      else if (headers) (headers as Record<string, string>)["X-CSRF-Token"] = csrf;
+    }
+  }
   return config;
 });
 

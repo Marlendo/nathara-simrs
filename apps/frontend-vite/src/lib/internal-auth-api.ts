@@ -10,13 +10,15 @@
  */
 
 import { SessionHttpError } from "@/lib/api";
+import { readCsrfToken } from "@/lib/csrf";
 import {
   mapInternalLoginError,
   type InternalLoginError
 } from "@/lib/internal-auth-errors";
 import type { AuthUser } from "@/lib/types";
 
-const CSRF_COOKIE = "simrs_csrf";
+export { readCsrfToken } from "@/lib/csrf";
+
 const ME_URL = "/v1/auth/internal/me";
 const LOGIN_URL = "/v1/auth/internal/login";
 
@@ -35,22 +37,6 @@ type InternalMePayload = {
 };
 
 export type InternalLoginOutcome = { ok: true } | { ok: false; error: InternalLoginError };
-
-/** Baca cookie CSRF (sengaja NON-HttpOnly). Tidak pernah membaca `simrs_staff`. */
-export function readCsrfToken(): string {
-  if (typeof document === "undefined") return "";
-  for (const part of document.cookie.split(";")) {
-    const [name, ...rest] = part.trim().split("=");
-    if (name === CSRF_COOKIE) {
-      try {
-        return decodeURIComponent(rest.join("="));
-      } catch {
-        return rest.join("=");
-      }
-    }
-  }
-  return "";
-}
 
 /** Header mutasi internal: kirim token HANYA bila cookie sudah ada (double-submit). */
 export function internalMutationHeaders(extra?: Record<string, string>): Record<string, string> {
