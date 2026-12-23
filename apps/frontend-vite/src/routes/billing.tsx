@@ -19,7 +19,7 @@ import type { DataTableColumn } from "@/components/shared/data-table";
 import { StatusBadge, toast } from "@/components/shared/feedback";
 import { FormField, FormSection } from "@/components/shared/form";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -34,7 +34,6 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getLegacyBillingStatus } from "@/lib/f6-api";
 import { guarantorLabel } from "@/lib/guarantors-api";
 import {
   isRateLimitError,
@@ -75,14 +74,6 @@ export default function BillingPage() {
     queryKey: ["billing", "visit-options"],
     // [bug 2026-12-16] limit <= 100 (PaginationQueryDto @Max(100)); 200 → 400 → opsi kosong.
     queryFn: () => listVisits({ page: 1, limit: 100 }),
-    retry: shouldRetryQuery,
-    retryDelay: queryRetryDelay
-  });
-
-  // [F6 / AC-1] Status arsip jalur warisan (bukan data rahasia, tanpa secret).
-  const legacy = useQuery({
-    queryKey: ["f6-legacy-billing"],
-    queryFn: getLegacyBillingStatus,
     retry: shouldRetryQuery,
     retryDelay: queryRetryDelay
   });
@@ -128,14 +119,6 @@ export default function BillingPage() {
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
-
-  const legacyStatus = legacy.isLoading
-    ? "memeriksa status…"
-    : legacy.isError
-      ? "status tidak dapat dicek"
-      : legacy.data?.writeBlocked
-        ? "penulisan ditolak (data tetap utuh)"
-        : "status penulisan tidak valid";
 
   const columns = useMemo<DataTableColumn<BillingInvoice>[]>(
     () => [
@@ -208,23 +191,6 @@ export default function BillingPage() {
           description="Satu jalur invoice: BillingInvoice. Penjamin dan status lunas dipakai saat penutupan kunjungan."
           title="Kasir — Billing"
         />
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Jalur tagihan tunggal (Fase 6)</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <p>
-            Aktif: <strong>BillingInvoice</strong> — satu-satunya jalur pembuatan tagihan.
-          </p>
-          <p>
-            Diarsipkan: Billing · BillingItemV2 · Payment — {legacyStatus}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            RME harus ada sebelum tagihan dibuat; tagihan lunas/tertanggung penjamin sebelum RME difinalkan.
-          </p>
-        </CardContent>
-      </Card>
 
         <DialogContent className="max-w-2xl">
           <DialogHeader>
