@@ -15,10 +15,10 @@ import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { SupabaseSsoGuard } from "../auth/supabase-sso.guard";
 import type { JwtPayload } from "../auth/types";
 
+import { HealthDetailedService, type DetailedHealthDto } from "./health-detailed.service";
 import { HospitalOverviewService } from "./hospital-overview.service";
 import { MinioHealthIndicator } from "./minio.health";
 import { PrismaHealthIndicator } from "./prisma.health";
-import { RedisHealthIndicator } from "./redis.health";
 import { SystemOverviewService } from "./system-overview.service";
 
 @ApiTags("health")
@@ -27,8 +27,8 @@ export class HealthController {
   constructor(
     private readonly health: HealthCheckService,
     private readonly prismaHealth: PrismaHealthIndicator,
-    private readonly redisHealth: RedisHealthIndicator,
     private readonly minioHealth: MinioHealthIndicator,
+    private readonly detailedService: HealthDetailedService,
     private readonly systemOverview: SystemOverviewService,
     private readonly hospitalOverviewService: HospitalOverviewService
   ) {}
@@ -54,16 +54,18 @@ export class HealthController {
     return this.hospitalOverviewService.getOverview(scopedHospitalId);
   }
 
+  /**
+   * Dashboard admin (admin+SIMRS): jalankan tiap indicator mandiri agar satu
+   * layanan down tidak diubah GlobalExceptionFilter menjadi envelope error
+   * yang menimpa detail per-layanan. HTTP 200 + DTO stabil; probe publik
+   * `/v1/health` dan `/v1/health/ready` tetap Terminus (503 bila DB down).
+   * Redis opsional: REDIS_URL kosong = not-configured, bukan down.
+   */
   @Get("detailed")
   @UseGuards(SupabaseSsoGuard, PermissionsGuard)
   @RequirePermissions("system.config")
-  @HealthCheck()
-  detailed() {
-    return this.health.check([
-      () => this.prismaHealth.isHealthy("database"),
-      () => this.redisHealth.isHealthy("redis"),
-      () => this.minioHealth.isHealthy("r2")
-    ]);
+  detailed(): Promise<DetailedHealthDto> {
+    return this.detailedService.getDetailedHealth();
   }
 
   @Get("ready")

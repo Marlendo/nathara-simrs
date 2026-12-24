@@ -2,7 +2,7 @@
  * @file page.tsx
  * @path apps/frontend/src/app/(dashboard)/system-admin/health/page.tsx
  * @description Admin Sistem: status layanan infrastruktur.
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @see plan/sa_simrs_0031_health_page.md §8b
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -27,8 +27,11 @@ import { ErrorState, LoadingState } from "@/components/shared/feedback";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 import {
   getDetailedHealth,
+  isServiceConfigured,
+  isServiceDown,
   isServiceUp,
   mergeHealthIndicators,
+  resolveServiceKeys,
   type HealthIndicatorStatus
 } from "@/lib/health-api";
 import { cn } from "@/lib/utils";
@@ -44,15 +47,17 @@ const SERVICE_META: Record<
   },
   redis: {
     label: "Redis",
-    description: "Cache, session, dan antrian background",
+    description: "Cache, session, dan antrian background (opsional)",
     icon: Server
   },
-  minio: {
-    label: "MinIO",
-    description: "Penyimpanan objek (backup, berkas, dokumen)",
+  r2: {
+    label: "R2 (Penyimpanan Objek)",
+    description: "Cloudflare R2 — bucket nathara-simrs (backup, berkas, dokumen)",
     icon: HardDrive
   }
 };
+
+const SERVICE_META_KEYS = Object.keys(SERVICE_META);
 
 function formatCheckedAt(date: Date): string {
   return format(date, "dd MMM yyyy, HH:mm:ss", { locale: idLocale });
@@ -72,22 +77,20 @@ function ServiceCard({
   };
   const Icon = meta.icon;
   const up = isServiceUp(status);
-  const errorDetail =
-    status?.error && typeof status.error === "object"
-      ? JSON.stringify(status.error)
-      : typeof status?.error === "string"
-        ? status.error
-        : null;
+  const down = isServiceDown(status);
+  const notConfigured = status?.status === "not-configured";
 
   return (
-    <Card className={cn(!up && "bg-destructive/5")}>
+    <Card className={cn(down && "bg-destructive/5")}>
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
               className={cn(
                 "flex h-10 w-10 items-center justify-center rounded-lg",
-                up ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
+                up && "bg-success/10 text-success",
+                down && "bg-destructive/10 text-destructive",
+                notConfigured && "bg-muted/60 text-muted-foreground"
               )}
             >
               <Icon className="h-5 w-5" />
@@ -97,25 +100,36 @@ function ServiceCard({
               <CardDescription className="mt-0.5">{meta.description}</CardDescription>
             </div>
           </div>
-          <StatusBadge status={up ? "HEALTHY" : "DOWN"} label={up ? "Online" : "Offline"} />
+          {notConfigured ? (
+            <StatusBadge status="NOT_CONFIGURED" label="Tidak dikonfigurasi" tone="neutral" />
+          ) : (
+            <StatusBadge status={up ? "HEALTHY" : "DOWN"} label={up ? "Online" : "Offline"} />
+          )}
         </div>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <div className="flex items-center gap-2">
           {up ? (
             <CheckCircle2 className="h-4 w-4 text-success" />
-          ) : (
+          ) : down ? (
             <XCircle className="h-4 w-4 text-destructive" />
+          ) : (
+            <Activity className="h-4 w-4 text-muted-foreground" />
           )}
-          <span className={up ? "text-success" : "text-destructive"}>
-            {up ? "Respons normal" : "Tidak dapat dijangkau"}
+          <span
+            className={cn(
+              up && "text-success",
+              down && "text-destructive",
+              notConfigured && "text-muted-foreground"
+            )}
+          >
+            {up
+              ? "Respons normal"
+              : down
+                ? "Tidak dapat dijangkau"
+                : "Layanan opsional tidak dikonfigurasi"}
           </span>
         </div>
-        {errorDetail && (
-          <p className="rounded-control bg-destructive/5 p-2 text-xs text-destructive">
-            {errorDetail}
-          </p>
-        )}
       </CardContent>
     </Card>
   );
@@ -132,7 +146,10 @@ export default function SystemHealthPage() {
     return <LoadingState label="Memuat status layanan..." />;
   }
 
-  if (health.isError || !health.data) {
+  const services = health.data ? mergeHealthIndicators(health.data) : {};
+  const allKeys = resolveServiceKeys(services, SERVICE_META_KEYS);
+
+  if (health.isError || !health.data || allKeys.length === 0) {
     return (
       <div className="space-y-4">
         <PageHeader
@@ -144,12 +161,11 @@ export default function SystemHealthPage() {
     );
   }
 
-  const services = mergeHealthIndicators(health.data);
-  const serviceKeys = Object.keys(SERVICE_META).filter((key) => key in services);
-  const allKeys = serviceKeys.length > 0 ? serviceKeys : Object.keys(services);
-  const upCount = allKeys.filter((key) => isServiceUp(services[key])).length;
-  const allUp = allKeys.length > 0 && upCount === allKeys.length;
-  const anyDown = upCount < allKeys.length;
+  // Redis not-configured tidak dihitung sebagai layanan online maupun down.
+  const configuredKeys = allKeys.filter((key) => isServiceConfigured(services[key]));
+  const upCount = configuredKeys.filter((key) => isServiceUp(services[key])).length;
+  const anyDown = configuredKeys.some((key) => isServiceDown(services[key]));
+  const allUp = configuredKeys.length > 0 && upCount === configuredKeys.length;
   const checkedAt = health.dataUpdatedAt ? new Date(health.dataUpdatedAt) : new Date();
 
   return (
@@ -175,28 +191,37 @@ export default function SystemHealthPage() {
         </Button>
       </div>
 
-      <Card
-        className={cn(
-          allUp && "bg-success/5",
-          anyDown && "bg-destructive/5"
-        )}
-      >
+      <Card className={cn(allUp && "bg-success/5", anyDown && "bg-destructive/5")}>
         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
           <div className="flex items-center gap-3">
             <div
               className={cn(
                 "flex h-12 w-12 items-center justify-center rounded-full",
-                allUp ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
+                allUp
+                  ? "bg-success/10 text-success"
+                  : anyDown
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-muted/60 text-muted-foreground"
               )}
             >
-              {allUp ? <CheckCircle2 className="h-6 w-6" /> : <XCircle className="h-6 w-6" />}
+              {allUp ? (
+                <CheckCircle2 className="h-6 w-6" />
+              ) : anyDown ? (
+                <XCircle className="h-6 w-6" />
+              ) : (
+                <Activity className="h-6 w-6" />
+              )}
             </div>
             <div>
               <p className="font-semibold">
-                {allUp ? "Semua layanan beroperasi normal" : "Ada layanan yang bermasalah"}
+                {allUp
+                  ? "Semua layanan beroperasi normal"
+                  : anyDown
+                    ? "Ada layanan yang bermasalah"
+                    : "Belum ada layanan terkonfigurasi"}
               </p>
               <p className="text-sm text-muted-foreground">
-                {upCount} dari {allKeys.length} layanan online
+                {upCount} dari {configuredKeys.length} layanan online
               </p>
             </div>
           </div>

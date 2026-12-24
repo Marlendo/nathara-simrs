@@ -8,6 +8,7 @@
 import { Module } from "@nestjs/common";
 import { TerminusModule } from "@nestjs/terminus";
 
+import { HealthDetailedService } from "./health-detailed.service";
 import { HealthController } from "./health.controller";
 import { MetricsController } from "./metrics.controller";
 import { MinioHealthIndicator } from "./minio.health";
@@ -22,6 +23,7 @@ import { SystemOverviewService } from "./system-overview.service";
   providers: [
     PrismaHealthIndicator,
     RedisHealthIndicator,
+    HealthDetailedService,
     MinioHealthIndicator,
     SystemOverviewService,
     HospitalOverviewService
