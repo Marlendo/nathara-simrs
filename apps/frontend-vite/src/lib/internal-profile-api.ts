@@ -23,8 +23,14 @@ type ApiError = Error & { status?: number };
 async function readError(response: Response): Promise<ApiError> {
   let message = "Permintaan gagal. Coba lagi.";
   try {
-    const body = (await response.json()) as { message?: string };
-    if (body?.message) message = body.message;
+    // [DEV-SIMRS-0058] Filter global BE memakai envelope `{ error: { message } }`;
+    // ambil HANYA field message (bukan path/timestamp/detail internal).
+    const body = (await response.json()) as {
+      message?: string;
+      error?: { message?: string };
+    };
+    const policyMessage = body?.error?.message ?? body?.message;
+    if (typeof policyMessage === "string" && policyMessage.trim()) message = policyMessage.trim();
   } catch {
     // respons bukan JSON — pakai pesan generik (tanpa membocorkan detail).
   }
