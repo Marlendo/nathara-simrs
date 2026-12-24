@@ -11,7 +11,7 @@ import { id as idLocale } from "date-fns/locale";
 import { KeyRound, LogOut, Shield, UserRound } from "lucide-react";
 import { useState } from "react";
 
-import { PageHeader } from "@/components/shared/page";
+import { PageContainer, PageHeader } from "@/components/shared/page";
 import { EmptyState, ErrorState, LoadingState, toast } from "@/components/shared/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,9 +66,19 @@ export default function DashboardProfilePage() {
     onError: (error: Error) => toast.error(error.message)
   });
 
-  if (profileQuery.isLoading) return <LoadingState label="Memuat profil Anda..." />;
+  if (profileQuery.isLoading) {
+    return (
+      <PageContainer>
+        <LoadingState label="Memuat profil Anda..." />
+      </PageContainer>
+    );
+  }
   if (profileQuery.isError || !profileQuery.data) {
-    return <ErrorState message="Profil internal gagal dimuat. Muat ulang halaman." />;
+    return (
+      <PageContainer>
+        <ErrorState message="Profil internal gagal dimuat. Muat ulang halaman." />
+      </PageContainer>
+    );
   }
 
   const me = profileQuery.data;
@@ -77,7 +87,7 @@ export default function DashboardProfilePage() {
   const sessions = Array.isArray(sessionsQuery.data) ? sessionsQuery.data : [];
 
   return (
-    <div className="space-y-6">
+    <PageContainer>
       <PageHeader
         description="Identitas dan keamanan akun internal Anda. Data dibaca dari pintu internal Nathara SIMRS."
         title="Akun Saya"
@@ -222,6 +232,6 @@ export default function DashboardProfilePage() {
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }
