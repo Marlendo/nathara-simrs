@@ -13,9 +13,20 @@ import type { EncryptionService } from "../encryption/encryption.service";
 
 /** NIK wajib 16 digit angka (K1). */
 export const NIK_REGEX = /^\d{16}$/;
+/** Telepon opsional: 1–13 digit angka bila terisi (D9). */
+export const PHONE_REGEX = /^\d{1,13}$/;
 
 /** Field yang dienkripsi dan masuk metadata audit `PATIENT_READ` (nama saja, tanpa nilai). */
-export const PHI_FIELDS = ["nik", "phone", "address", "dob", "emergencyContact"] as const;
+export const PHI_FIELDS = [
+  "nik",
+  "phone",
+  "address",
+  "dob",
+  "emergencyContact",
+  "guarantorPersonName",
+  "guarantorPersonPhoneEncrypted",
+  "guarantorPersonAddressEncrypted"
+] as const;
 
 export function assertNik(nik: string | undefined | null): string {
   const digits = (nik ?? "").trim();
@@ -23,6 +34,24 @@ export function assertNik(nik: string | undefined | null): string {
     throw new BadRequestException("NIK wajib 16 digit angka");
   }
   return digits;
+}
+
+export function assertPhone(value: string | undefined | null): string | null {
+  const phone = (value ?? "").trim();
+  if (!phone) return null;
+  if (!PHONE_REGEX.test(phone)) {
+    throw new BadRequestException("Telepon hanya boleh angka, maksimal 13 digit");
+  }
+  return phone;
+}
+
+/** Tanggal lahir tidak boleh melebihi hari kalender Jakarta (UAT item 10). */
+export function assertBirthDate(value: string | undefined | null, todayJakarta: string): string | null {
+  const dob = (value ?? "").trim();
+  if (!dob) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) throw new BadRequestException("Tanggal lahir tidak valid");
+  if (dob > todayJakarta) throw new BadRequestException("Tanggal lahir tidak boleh melebihi hari ini");
+  return dob;
 }
 
 /** Masking dengan menyembunyikan semua karakter kecuali N digit terakhir. */
@@ -70,6 +99,9 @@ export type PatientPhiRow = {
   hospitalId: string;
   guarantorId: string | null;
   guarantor: { id: string; code: string; name: string } | null;
+  guarantorPersonName: string | null;
+  guarantorPersonPhoneEncrypted: string | null;
+  guarantorPersonAddressEncrypted: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -81,6 +113,8 @@ export function toPatientSummary(row: PatientPhiRow, encryption: EncryptionServi
   const address = encryption.decryptOptional(row.addressEncrypted);
   const dob = encryption.decryptOptional(row.dateOfBirthEncrypted);
   const emergencyContact = encryption.decryptOptional(row.emergencyContactEncrypted);
+  // [F-04] List hanya nama + ekor telepon termask; alamat & telepon penuh TIDAK ikut.
+  const guarantorPersonPhone = encryption.decryptOptional(row.guarantorPersonPhoneEncrypted);
   return {
     id: row.id,
     mrn: row.mrn,
@@ -94,6 +128,8 @@ export function toPatientSummary(row: PatientPhiRow, encryption: EncryptionServi
     addressMasked: maskAddress(address),
     emergencyContactMasked: maskTail(emergencyContact),
     guarantor: row.guarantor ? { id: row.guarantor.id, code: row.guarantor.code, name: row.guarantor.name } : null,
+    guarantorPersonName: row.guarantorPersonName ?? null,
+    guarantorPersonPhoneMasked: maskTail(guarantorPersonPhone),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt
   };
@@ -119,6 +155,9 @@ export function toPatientDetail(row: PatientPhiRow, encryption: EncryptionServic
     address: encryptedAddress ?? null,
     guarantorId: row.guarantorId,
     guarantor: row.guarantor ? { id: row.guarantor.id, code: row.guarantor.code, name: row.guarantor.name } : null,
+    guarantorPersonName: row.guarantorPersonName ?? null,
+    guarantorPersonPhone: encryption.decryptOptional(row.guarantorPersonPhoneEncrypted) ?? null,
+    guarantorPersonAddress: encryption.decryptOptional(row.guarantorPersonAddressEncrypted) ?? null,
     hospitalId: row.hospitalId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt

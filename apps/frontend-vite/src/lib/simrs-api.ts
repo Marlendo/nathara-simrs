@@ -103,9 +103,9 @@ export async function fetchMe() {
   return unwrap<AuthUser>(response.data);
 }
 
-/** [Batch 2 / A] Payload pasien — NIK + gender wajib saat create. */
+/** [Batch 2 / A + UAT 28] Payload pasien — MRN auto saat create, NIK + gender MALE/FEMALE wajib. */
 export type PatientPayload = {
-  mrn: string;
+  mrn?: string;
   name: string;
   nik: string;
   gender: "MALE" | "FEMALE" | "OTHER";
@@ -116,6 +116,9 @@ export type PatientPayload = {
   phone?: string;
   address?: string;
   guarantorId?: string;
+  guarantorPersonName?: string;
+  guarantorPersonPhone?: string;
+  guarantorPersonAddress?: string;
   /** Hanya untuk ADMIN_SSO — principal internal akan ditolak 403 oleh BE. */
   hospitalId?: string;
 };
@@ -145,13 +148,13 @@ export async function deletePatient(id: string) {
   return unwrap<{ id: string }>(response.data);
 }
 
-export async function listDoctors(params?: { page?: number; limit?: number; q?: string }) {
+export async function listDoctors(params?: { page?: number; limit?: number; q?: string; departmentId?: string }) {
   const response = await api.get<ApiEnvelope<Doctor[]>>("/doctors", { params });
   return unwrapPaginated<Doctor>(response.data as ApiEnvelope<Doctor[]>);
 }
 
 export async function createDoctor(input: {
-  code: string;
+  code?: string;
   name: string;
   specialty?: string;
   phone?: string;
@@ -165,7 +168,13 @@ export async function deleteDoctor(id: string) {
   return unwrap<{ id: string }>(response.data);
 }
 
-export async function listAppointments(params?: { page?: number; limit?: number; q?: string }) {
+export async function listAppointments(params?: {
+  page?: number;
+  limit?: number;
+  q?: string;
+  doctorId?: string;
+  date?: string;
+}) {
   const response = await api.get<ApiEnvelope<Appointment[]>>("/appointments", { params });
   return unwrapPaginated<Appointment>(response.data as ApiEnvelope<Appointment[]>);
 }
@@ -199,6 +208,14 @@ export async function getMyPatient() {
   return unwrap<Patient>(response.data);
 }
 
+export async function updateAppointment(
+  id: string,
+  input: { patientId?: string; doctorId?: string; scheduledAt?: string; notes?: string }
+) {
+  const response = await api.put<ApiEnvelope<Appointment>>(`/appointments/${id}`, input);
+  return unwrap<Appointment>(response.data);
+}
+
 export async function setAppointmentStatus(id: string, status: AppointmentStatus) {
   const response = await api.put<ApiEnvelope<Appointment>>(`/appointments/${id}/status`, { status });
   return unwrap<Appointment>(response.data);
@@ -219,6 +236,7 @@ export async function queueDashboard(date?: string) {
 export async function createQueueEntry(input: {
   patientId: string;
   doctorId?: string;
+  departmentId?: string;
   date: string;
 }) {
   const response = await api.post<ApiEnvelope<QueueEntry>>("/queues", input);
@@ -259,6 +277,20 @@ export async function listVisits(params?: { page?: number; limit?: number; q?: s
 export async function listMyVisits(params?: { page?: number; limit?: number; q?: string }) {
   const response = await api.get<ApiEnvelope<Visit[]>>("/visits/me", { params });
   return unwrapPaginated<Visit>(response.data as ApiEnvelope<Visit[]>);
+}
+
+export type BillingVisitOption = {
+  id: string;
+  startedAt: string;
+  patient: { id: string; mrn: string; name: string };
+  doctor?: { id: string; name: string } | null;
+  department?: { id: string; name: string } | null;
+};
+
+/** [D3 / F-01] Endpoint khusus kasir: kunjungan terbuka tanpa invoice, tenant sesi. */
+export async function listBillingVisitOptions(params?: { page?: number; limit?: number; q?: string }) {
+  const response = await api.get<ApiEnvelope<BillingVisitOption[]>>("/billing/visit-options", { params });
+  return unwrapPaginated<BillingVisitOption>(response.data as ApiEnvelope<BillingVisitOption[]>);
 }
 
 export async function listBilling(params?: { page?: number; limit?: number; q?: string }) {

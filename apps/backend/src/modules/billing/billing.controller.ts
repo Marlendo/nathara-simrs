@@ -10,11 +10,13 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 
 import { ActorId } from "../../common/auth/actor-id.decorator";
+import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
 import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { DoorResolutionGuard } from "../auth/door-resolution.guard";
 import { InternalAudience } from "../auth/internal-audience.decorator";
+import type { JwtPayload } from "../auth/types";
 
 import { BillingService } from "./billing.service";
 import { BillingListQueryDto } from "./dto/billing-list-query.dto";
@@ -54,6 +56,14 @@ export class BillingController {
     return this.billing.legacyStatus();
   }
 
+  /** [D3 / F-01] Deklarasi SEBELUM `@Get(":id")`; permission `billing.read` (tanpa visits.read). */
+  @RequirePermissions("billing.read")
+  @Get("visit-options")
+  async visitOptions(@CurrentUser() actor: JwtPayload, @Query() query: PaginationQueryDto) {
+    const result = await this.billing.visitOptions(query, actor);
+    return { success: true, data: result.data, meta: result.meta };
+  }
+
   @RequirePermissions("billing.read")
   @Get(":id")
   get(@Param("id") id: string) {
@@ -62,8 +72,8 @@ export class BillingController {
 
   @RequirePermissions("billing.write")
   @Post("invoices")
-  create(@ActorId() actorId: string, @Body() dto: CreateInvoiceDto) {
-    return this.billing.create(actorId, dto.visitId, dto.items, dto.guarantorId);
+  create(@ActorId() actorId: string, @CurrentUser() actor: JwtPayload, @Body() dto: CreateInvoiceDto) {
+    return this.billing.create(actorId, dto.visitId, dto.items, dto.guarantorId, actor);
   }
 
   @RequirePermissions("billing.write")

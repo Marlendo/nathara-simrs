@@ -62,7 +62,7 @@ export const ROLE_SEEDS: ReadonlyArray<{
       "patients.read", "patients.write", "doctors.read", "doctors.write",
       "appointments.read", "appointments.write", "queues.read", "queues.write",
       "visits.read", "billing.read", "billing.write", "billing.export",
-      "medicines.read", "laboratory.read", "radiology.read", "pharmacy.read",
+      "medicines.read", "medicines.write", "laboratory.read", "radiology.read", "pharmacy.read",
       "reports.read", "reports.export", "audit.read", "audit.export",
       "hospitals.read", "files.read", "files.write"
     ]
@@ -121,7 +121,7 @@ export const ROLE_SEEDS: ReadonlyArray<{
     name: "Resepsionis",
     description: "Front desk dan registrasi",
     permissions: [
-      "patients.read", "patients.write", "doctors.read",
+      "patients.read", "patients.write", "doctors.read", "departments.read",
       "appointments.read", "appointments.write", "queues.read", "queues.write",
       "visits.read", "billing.read", "files.read"
     ]

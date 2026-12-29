@@ -1,11 +1,12 @@
 /**
  * @file page.tsx
- * @path apps/frontend/src/app/(app)/patients/new/page.tsx
- * @description [Batch 2 / A] Tambah pasien — NIK + gender wajib, field PHI lengkap.
+ * @path apps/frontend-vite/src/routes/patients-new.tsx
+ * @description [Batch 2 / A + UAT 28] Tambah pasien — MRN auto, NIK + gender wajib,
+ *   DOB ≤ hari ini, telepon digit ≤13, penjamin eksklusif. Mendukung `returnTo=queues`.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "@/lib/navigation";
+import { useRouter, useSearchParams } from "@/lib/navigation";
 
 import { PageContainer, PageHeader } from "@/components/shared";
 import { toast } from "@/components/shared/feedback";
@@ -17,6 +18,8 @@ import { createPatient, getApiErrorMessage, listHospitals, type PatientPayload }
 
 export default function NewPatientPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTo = searchParams.get("returnTo");
   const qc = useQueryClient();
 
   const profile = useQuery({ queryKey: ["profile"], queryFn: getMyProfile });
@@ -26,9 +29,13 @@ export default function NewPatientPage() {
 
   const create = useMutation({
     mutationFn: createPatient,
-    onSuccess: () => {
-      toast.success("Pasien berhasil ditambahkan");
-      router.replace("/patients");
+    onSuccess: (patient) => {
+      toast.success(`Pasien berhasil ditambahkan — No. RM ${patient.mrn}`);
+      if (returnTo === "queues") {
+        router.replace("/queues", { patientId: patient.id });
+      } else {
+        router.replace("/patients");
+      }
     },
     onError: (error) => toast.error(getApiErrorMessage(error)),
     onSettled: async () => {
@@ -43,18 +50,22 @@ export default function NewPatientPage() {
       <Card>
         <CardContent className="pt-6">
           <PatientForm
+            mrnAuto
             defaultValues={{
-              mrn: "",
               name: "",
               nik: "",
-              gender: "OTHER",
+              gender: "",
               birthDate: "",
               bloodType: "",
               allergies: "",
               emergencyContact: "",
               phone: "",
               address: "",
+              guarantorMode: "NONE",
               guarantorId: "",
+              guarantorPersonName: "",
+              guarantorPersonPhone: "",
+              guarantorPersonAddress: "",
               hospitalId: ""
             }}
             guarantors={guarantors.data ?? []}
@@ -62,10 +73,9 @@ export default function NewPatientPage() {
             showHospitalField={isAdminSso}
             onSubmit={(values) =>
               create.mutate({
-                mrn: values.mrn,
                 name: values.name,
                 nik: values.nik,
-                gender: values.gender,
+                gender: values.gender as "MALE" | "FEMALE",
                 ...(values.birthDate ? { birthDate: values.birthDate } : {}),
                 ...(values.bloodType
                   ? { bloodType: values.bloodType as NonNullable<PatientPayload["bloodType"]> }
@@ -78,8 +88,17 @@ export default function NewPatientPage() {
                 ...(values.emergencyContact ? { emergencyContact: values.emergencyContact } : {}),
                 ...(values.phone ? { phone: values.phone } : {}),
                 ...(values.address ? { address: values.address } : {}),
-                ...(values.guarantorId && values.guarantorId !== NO_GUARANTOR
+                ...(values.guarantorMode === "INSTITUTION" &&
+                values.guarantorId &&
+                values.guarantorId !== NO_GUARANTOR
                   ? { guarantorId: values.guarantorId }
+                  : {}),
+                ...(values.guarantorMode === "PERSON"
+                  ? {
+                      ...(values.guarantorPersonName ? { guarantorPersonName: values.guarantorPersonName } : {}),
+                      ...(values.guarantorPersonPhone ? { guarantorPersonPhone: values.guarantorPersonPhone } : {}),
+                      ...(values.guarantorPersonAddress ? { guarantorPersonAddress: values.guarantorPersonAddress } : {})
+                    }
                   : {}),
                 ...(isAdminSso && values.hospitalId ? { hospitalId: values.hospitalId } : {})
               })

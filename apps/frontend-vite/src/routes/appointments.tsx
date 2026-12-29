@@ -1,10 +1,9 @@
 /**
- * @file page.tsx
- * @path apps/frontend/src/app/(app)/appointments/page.tsx
- * @description Jadwal konsultasi pasien — design system Nathara SIMRS (FASE 6).
- * @see plan/sa_simrs_0008_audit_ui.md §5 D2/D4/D5/D6.
- *
- * Hanya lapis presentasi: query/mutasi, query key, dan payload tetap sama persis.
+ * @file appointments.tsx
+ * @path apps/frontend-vite/src/routes/appointments.tsx
+ * @description Jadwal konsultasi pasien — Nathara SIMRS.
+ *   UAT 28 Des 2026: edit/reschedule via PUT /appointments/:id, WIB konsisten
+ *   (kirim +07:00, tampil WIB), gating `appointments.write` (F-03).
  */
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,8 +16,7 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { FormField, FormSection } from "@/components/shared/form";
-import { StatusBadge, statusLabel } from "@/components/shared/feedback";
-import { toast } from "@/components/shared/feedback";
+import { StatusBadge, statusLabel, toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -28,22 +26,25 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
-  DialogTrigger
+  DialogTitle
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { hasPermission } from "@/lib/nav/registry";
+import { getMyProfile } from "@/lib/profile-api";
 import {
   createAppointment,
   getApiErrorMessage,
   listAppointments,
   listDoctors,
   listPatients,
-  setAppointmentStatus
+  setAppointmentStatus,
+  updateAppointment
 } from "@/lib/simrs-api";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
+import { formatJakartaDateTime, jakartaInputValue, localInputToJakartaIso } from "@/lib/waktu-jakarta";
 
 const appointmentSchema = z.object({
   patientId: z.string().min(1, "Pasien wajib dipilih"),
@@ -58,15 +59,18 @@ const statuses: AppointmentStatus[] = ["SCHEDULED", "CHECKED_IN", "IN_PROGRESS",
 
 export default function AppointmentsPage() {
   const [q, setQ] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<Appointment | null>(null);
   const qc = useQueryClient();
+
+  const profile = useQuery({ queryKey: ["profile"], queryFn: getMyProfile });
+  const canWrite = hasPermission(profile.data ?? { permissions: [], roles: [] }, "appointments.write");
 
   const appointments = useQuery({
     queryKey: ["appointments", q],
     queryFn: () => listAppointments({ page: 1, limit: 50, q: q || undefined })
   });
-  // [bug 2026-12-16] Opsi dropdown wajib limit <= 100 (PaginationQueryDto @Max(100)).
-  // limit 200 ditolak ValidationPipe (400) → query error → SelectItem kosong.
+  // limit <= 100 (PaginationQueryDto @Max(100)).
   const patients = useQuery({
     queryKey: ["appointments", "patients-options"],
     queryFn: () => listPatients({ page: 1, limit: 100 })
@@ -81,12 +85,42 @@ export default function AppointmentsPage() {
     defaultValues: { patientId: "", doctorId: "", scheduledAt: "", notes: "" }
   });
 
-  const create = useMutation({
-    mutationFn: createAppointment,
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setEditing(null);
+    form.reset();
+  };
+
+  const openCreate = () => {
+    setEditing(null);
+    form.reset({ patientId: "", doctorId: "", scheduledAt: "", notes: "" });
+    setDialogOpen(true);
+  };
+
+  const openEdit = (row: Appointment) => {
+    setEditing(row);
+    form.reset({
+      patientId: row.patientId,
+      doctorId: row.doctorId,
+      scheduledAt: jakartaInputValue(row.scheduledAt),
+      notes: row.notes ?? ""
+    });
+    setDialogOpen(true);
+  };
+
+  const save = useMutation({
+    mutationFn: (values: AppointmentFormValues) => {
+      const payload = {
+        patientId: values.patientId,
+        doctorId: values.doctorId,
+        scheduledAt: localInputToJakartaIso(values.scheduledAt),
+        notes: values.notes
+      };
+      return editing ? updateAppointment(editing.id, payload) : createAppointment(payload);
+    },
     onSuccess: async () => {
-      toast.success("Jadwal berhasil dibuat");
-      form.reset();
-      setCreateOpen(false);
+      toast.success(editing ? "Jadwal berhasil diperbarui" : "Jadwal berhasil dibuat");
+      closeDialog();
       await qc.invalidateQueries({ queryKey: ["appointments"] });
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
@@ -105,10 +139,10 @@ export default function AppointmentsPage() {
     () => [
       {
         id: "scheduledAt",
-        header: "Jadwal",
+        header: "Jadwal (WIB)",
         sortable: true,
         value: (row) => row.scheduledAt,
-        cell: (row) => new Date(row.scheduledAt).toLocaleString("id-ID")
+        cell: (row) => formatJakartaDateTime(row.scheduledAt)
       },
       {
         id: "patient",
@@ -139,33 +173,31 @@ export default function AppointmentsPage() {
   );
 
   return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) form.reset();
-        setCreateOpen(open);
-      }}
-      open={createOpen}
-    >
+    <Dialog onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())} open={dialogOpen}>
       <PageContainer>
         <PageHeader
           action={
-            <DialogTrigger asChild>
-              <Button>Tambah Janji Temu</Button>
-            </DialogTrigger>
+            canWrite ? (
+              <Button onClick={openCreate}>Tambah Janji Temu</Button>
+            ) : (
+              <span className="text-sm text-muted-foreground">Anda hanya dapat melihat jadwal.</span>
+            )
           }
-          description="Kelola jadwal konsultasi pasien dengan dokter."
+          description="Kelola jadwal konsultasi pasien dengan dokter (WIB)."
           title="Jadwal Berobat"
         />
 
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Tambah Janji Temu</DialogTitle>
-            <DialogDescription>Buat jadwal konsultasi pasien dengan dokter.</DialogDescription>
+            <DialogTitle>{editing ? "Edit / Reschedule Janji Temu" : "Tambah Janji Temu"}</DialogTitle>
+            <DialogDescription>
+              {editing ? "Ubah jadwal atau dokter; waktu diisi dalam WIB (Asia/Jakarta)." : "Buat jadwal konsultasi pasien dengan dokter (WIB)."}
+            </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form
               className="grid gap-4 md:grid-cols-2"
-              onSubmit={form.handleSubmit((values) => create.mutate(values))}
+              onSubmit={form.handleSubmit((values) => save.mutate(values))}
             >
               <FormSection title="Data jadwal" columns={2} className="md:col-span-2">
                 <FormField control={form.control} name="patientId" label="Pasien" required>
@@ -200,7 +232,7 @@ export default function AppointmentsPage() {
                     </Select>
                   )}
                 </FormField>
-                <FormField control={form.control} name="scheduledAt" label="Waktu jadwal" required>
+                <FormField control={form.control} name="scheduledAt" label="Waktu jadwal (WIB)" required>
                   {(field) => <Input id="scheduledAt" type="datetime-local" {...field} />}
                 </FormField>
                 <FormField control={form.control} name="notes" label="Catatan">
@@ -211,67 +243,74 @@ export default function AppointmentsPage() {
               </FormSection>
               <DialogFooter className="md:col-span-2">
                 <DialogClose asChild>
-                  <Button disabled={create.isPending} type="button" variant="secondary">
+                  <Button disabled={save.isPending} type="button" variant="secondary">
                     Batal
                   </Button>
                 </DialogClose>
-                <Button disabled={create.isPending} type="submit">
-                  {create.isPending ? "Menyimpan…" : "Simpan jadwal"}
+                <Button disabled={save.isPending} type="submit">
+                  {save.isPending ? "Menyimpan…" : editing ? "Simpan perubahan" : "Simpan jadwal"}
                 </Button>
               </DialogFooter>
             </form>
           </Form>
         </DialogContent>
 
-      <Card>
-        <CardContent className="space-y-4 pt-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1 space-y-1.5">
-              <Label htmlFor="appointment-search">Cari jadwal</Label>
-              <Input
-                id="appointment-search"
-                onChange={(event) => setQ(event.target.value)}
-                placeholder="Cari pasien atau dokter…"
-                value={q}
-              />
-            </div>
-            <Button
-              disabled={appointments.isFetching}
-              onClick={() => appointments.refetch()}
-              variant="secondary"
-            >
-              Cari
-            </Button>
-          </div>
-
-          <DataTable
-            columns={columns}
-            data={appointments.data?.data ?? []}
-            emptyMessage="Belum ada jadwal berobat."
-            error={appointments.isError ? getApiErrorMessage(appointments.error) : null}
-            getRowId={(row) => row.id}
-            loading={appointments.isLoading}
-            onRetry={() => { void appointments.refetch(); }}
-            rowActions={(row) => (
-              <div className="flex flex-wrap justify-end gap-1">
-                {statuses.map((status) => (
-                  <Button
-                    key={status}
-                    disabled={updateStatus.isPending}
-                    onClick={() => updateStatus.mutate({ id: row.id, status })}
-                    size="sm"
-                    variant={status === row.status ? "default" : "outline"}
-                  >
-                    {statusLabel(status)}
-                  </Button>
-                ))}
+        <Card>
+          <CardContent className="space-y-4 pt-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1 space-y-1.5">
+                <Label htmlFor="appointment-search">Cari jadwal</Label>
+                <Input
+                  id="appointment-search"
+                  onChange={(event) => setQ(event.target.value)}
+                  placeholder="Cari pasien atau dokter…"
+                  value={q}
+                />
               </div>
-            )}
-            searchable={false}
-          />
-        </CardContent>
-      </Card>
-    </PageContainer>
+              <Button
+                disabled={appointments.isFetching}
+                onClick={() => appointments.refetch()}
+                variant="secondary"
+              >
+                Cari
+              </Button>
+            </div>
+
+            <DataTable
+              columns={columns}
+              data={appointments.data?.data ?? []}
+              emptyMessage="Belum ada jadwal berobat."
+              error={appointments.isError ? getApiErrorMessage(appointments.error) : null}
+              getRowId={(row) => row.id}
+              loading={appointments.isLoading}
+              onRetry={() => { void appointments.refetch(); }}
+              rowActions={(row) => (
+                <div className="flex flex-wrap justify-end gap-1">
+                  {canWrite && row.status !== "COMPLETED" && row.status !== "CANCELLED" ? (
+                    <Button onClick={() => openEdit(row)} size="sm" variant="outline">
+                      Edit / Reschedule
+                    </Button>
+                  ) : null}
+                  {canWrite
+                    ? statuses.map((status) => (
+                        <Button
+                          key={status}
+                          disabled={updateStatus.isPending}
+                          onClick={() => updateStatus.mutate({ id: row.id, status })}
+                          size="sm"
+                          variant={status === row.status ? "default" : "outline"}
+                        >
+                          {statusLabel(status)}
+                        </Button>
+                      ))
+                    : null}
+                </div>
+              )}
+              searchable={false}
+            />
+          </CardContent>
+        </Card>
+      </PageContainer>
     </Dialog>
   );
 }

@@ -34,6 +34,8 @@ import {
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { hasPermission } from "@/lib/nav/registry";
+import { getMyProfile } from "@/lib/profile-api";
 import { createMedicine, deleteMedicine, getApiErrorMessage, listMedicines } from "@/lib/simrs-api";
 import type { Medicine } from "@/lib/types";
 
@@ -51,6 +53,9 @@ export default function MedicinesPage() {
   const [q, setQ] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const qc = useQueryClient();
+
+  const profile = useQuery({ queryKey: ["profile"], queryFn: getMyProfile });
+  const canWrite = hasPermission(profile.data ?? { permissions: [], roles: [] }, "medicines.write");
 
   const medicines = useQuery({
     queryKey: ["medicines", q],
@@ -118,14 +123,16 @@ export default function MedicinesPage() {
     >
     <div className="space-y-6 p-6">
       <PageHeader
-        action={
-          <DialogTrigger asChild>
-            <Button>Tambah Obat</Button>
-          </DialogTrigger>
-        }
+        action={canWrite ? <DialogTrigger asChild><Button>Tambah Obat</Button></DialogTrigger> : null}
         description="Stok dan harga obat"
         title="Obat dan Farmasi"
       />
+
+      {!canWrite ? (
+        <p className="text-sm text-muted-foreground">
+          Anda hanya dapat melihat katalog — hubungi Apoteker/Admin Sistem untuk mengubah obat.
+        </p>
+      ) : null}
 
       <DialogContent className="max-w-2xl">
         <DialogHeader>
@@ -193,16 +200,18 @@ export default function MedicinesPage() {
             getRowId={(row) => row.id}
             loading={medicines.isLoading}
             onRetry={() => { void medicines.refetch(); }}
-            rowActions={(row) => (
-              <Button
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(row.id)}
-                size="sm"
-                variant="destructive"
-              >
-                Hapus
-              </Button>
-            )}
+            rowActions={(row) =>
+              canWrite ? (
+                <Button
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(row.id)}
+                  size="sm"
+                  variant="destructive"
+                >
+                  Hapus
+                </Button>
+              ) : null
+            }
             searchable={false}
           />
         </CardContent>

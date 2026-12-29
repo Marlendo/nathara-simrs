@@ -10,13 +10,17 @@ import { randomUUID } from "crypto";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, AuditAction, MedicalRecordStatus } from "@prisma/client";
 
+import { requireTenantHospitalId } from "../../common/auth/tenant.util";
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import type { JwtPayload } from "../auth/types";
 import { assertVisitOpen } from "../visit-closure/visit-open.util";
 
 import { BillingListQueryDto } from "./dto/billing-list-query.dto";
 import { InvoiceItemDto } from "./dto/create-invoice.dto";
+
+type BillingActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "localUserId">;
 
 function makeNumber() {
   const d = new Date();
@@ -173,9 +177,52 @@ export class BillingService {
     return inv;
   }
 
-  async create(actorId: string | undefined, visitId: string, items?: InvoiceItemDto[], requestedGuarantorId?: string) {
+  /**
+   * [D3 / F-01] Opsi kunjungan yang masih bisa ditagih: terbuka + belum ber-invoice,
+   * tenant RS sesi untuk principal internal; ADMIN_SSO lintas RS. Tanpa field klinis.
+   */
+  async visitOptions(query: PaginationQueryDto, actor?: BillingActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const { skip, take, page, limit } = toSkipTake(query.page, query.limit);
+    const where: Prisma.VisitWhereInput = {
+      ...(tenant ? { hospitalId: tenant } : {}),
+      endedAt: null,
+      invoice: { is: null },
+      ...(query.q
+        ? {
+            OR: [
+              { patient: { name: { contains: query.q, mode: "insensitive" as const } } },
+              { patient: { mrn: { contains: query.q, mode: "insensitive" as const } } }
+            ]
+          }
+        : {})
+    };
+    const select = {
+      id: true,
+      startedAt: true,
+      patient: { select: { id: true, mrn: true, name: true } },
+      doctor: { select: { id: true, name: true } },
+      department: { select: { id: true, name: true } }
+    } satisfies Prisma.VisitSelect;
+
+    const [total, data] = await Promise.all([
+      this.prisma.visit.count({ where }),
+      this.prisma.visit.findMany({ where, skip, take, orderBy: { startedAt: "desc" }, select })
+    ]);
+    return { data, meta: { page, limit, total } };
+  }
+
+  async create(
+    actorId: string | undefined,
+    visitId: string,
+    items?: InvoiceItemDto[],
+    requestedGuarantorId?: string,
+    actor?: BillingActor
+  ) {
+    const tenant = requireTenantHospitalId(actor);
     const visit = await this.prisma.visit.findUnique({ where: { id: visitId } });
-    if (!visit) throw new NotFoundException("Visit not found");
+    // [F-01] Internal lintas RS = 404 (tidak membocorkan keberadaan kunjungan RS lain).
+    if (!visit || (tenant && visit.hospitalId !== tenant)) throw new NotFoundException("Visit not found");
     // [F5 / AC-4] Kunjungan tertutup menolak tagihan baru.
     await assertVisitOpen(this.prisma, visitId);
 
@@ -226,7 +273,14 @@ export class BillingService {
       action: AuditAction.OTHER,
       entity: "BillingInvoice",
       entityId: invoice.id,
-      metadata: { number: invoice.number, total: invoice.total, guarantorId, rmeStatus: rme.status }
+      metadata: {
+        number: invoice.number,
+        total: invoice.total,
+        guarantorId,
+        rmeStatus: rme.status,
+        hospitalId: visit.hospitalId,
+        crossHospital: tenant === null
+      }
     });
     return this.get(invoice.id);
   }

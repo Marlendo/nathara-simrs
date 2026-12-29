@@ -2,10 +2,10 @@
  * @file create-queue-entry.dto.ts
  * @path apps/backend/src/modules/queues/dto/create-queue-entry.dto.ts
  * @description DTO validasi request queues: create-queue-entry (class-validator).
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ *   `date` menerima `YYYY-MM-DD` (tanggal daftar Jakarta) atau datetime ber-offset eksplisit.
  */
 
-import { IsDateString, IsOptional, IsString } from "class-validator";
+import { IsOptional, IsString, Matches } from "class-validator";
 
 export class CreateQueueEntryDto {
   @IsString()
@@ -15,7 +15,13 @@ export class CreateQueueEntryDto {
   @IsString()
   doctorId?: string;
 
-  @IsDateString()
+  @IsOptional()
+  @IsString()
+  departmentId?: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$|(?:Z|[+-]\d{2}:\d{2})$/i, {
+    message: "date wajib YYYY-MM-DD atau ISO dengan zona waktu (contoh: +07:00)"
+  })
   date!: string;
 }
-

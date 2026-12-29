@@ -10,14 +10,16 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 
 import { ActorId } from "../../common/auth/actor-id.decorator";
+import { CurrentUser } from "../../common/auth/current-user.decorator";
 import { RequirePermissions } from "../../common/auth/permissions.decorator";
 import { PermissionsGuard } from "../../common/auth/permissions.guard";
-import { PaginationQueryDto } from "../../common/pagination/pagination";
 import { DoorResolutionGuard } from "../auth/door-resolution.guard";
 import { InternalAudience } from "../auth/internal-audience.decorator";
+import type { JwtPayload } from "../auth/types";
 
 import { DoctorsService } from "./doctors.service";
 import { CreateDoctorDto } from "./dto/create-doctor.dto";
+import { ListDoctorsDto } from "./dto/list-doctors.dto";
 import { UpdateDoctorDto } from "./dto/update-doctor.dto";
 
 @ApiTags("doctors")
@@ -32,8 +34,8 @@ export class DoctorsController {
 
   @RequirePermissions("doctors.read")
   @Get()
-  async list(@Query() query: PaginationQueryDto) {
-    const result = await this.doctors.list(query);
+  async list(@CurrentUser() actor: JwtPayload, @Query() query: ListDoctorsDto) {
+    const result = await this.doctors.list(query, actor);
     return { success: true, data: result.data, meta: result.meta };
   }
 

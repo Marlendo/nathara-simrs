@@ -1,11 +1,14 @@
 /**
  * @file patients.service.ts
  * @path apps/backend/src/modules/patients/patients.service.ts
- * @description [Batch 2 / A] Service pasien: identitas lengkap + PHI.
- *   - Write: NIK/gender wajib saat create, enkripsi + blind index, TANPA plaintext baru.
+ * @description [Batch 2 / A + UAT 28 Des 2026] Service pasien: identitas lengkap + PHI.
+ *   - Write: MRN auto `MRN`+6 digit per RS (advisory lock), NIK 16 digit,
+ *     gender MALE/FEMALE (legacy OTHER grandfather), DOB ≤ hari ini Jakarta,
+ *     telepon digit 1–13, penjamin orang eksklusif (terenkripsi, tanpa blind index).
  *   - Read: list masked, detail penuh + audit `PATIENT_READ` strict (fail-closed).
  *   - Tenant: hospitalId dari sesi/DB; body hospitalId internal = 403.
  * @see plan/sa_simrs_0021_batch2.md §1 A.3/A.4/A.6
+ * @see plan/sa_simrs_0032_uat_feedback.md §4 + addendum F-04
  */
 
 import {
@@ -15,9 +18,11 @@ import {
   Injectable,
   NotFoundException
 } from "@nestjs/common";
-import { AuditAction, AuditModule, AuditStatus, Prisma } from "@prisma/client";
+import { AuditAction, AuditModule, AuditStatus, Gender, Prisma } from "@prisma/client";
 
+import { requireTenantHospitalId } from "../../common/auth/tenant.util";
 import { PaginationQueryDto, toSkipTake } from "../../common/pagination/pagination";
+import { jakartaDayKey } from "../../common/time/jakarta";
 import { HospitalContextService } from "../../shared/context/hospital-context.service";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import type { JwtPayload } from "../auth/types";
@@ -26,9 +31,16 @@ import { EncryptionService } from "../encryption/encryption.service";
 import { CreatePatientDto } from "./dto/create-patient.dto";
 import { ListPatientsDto } from "./dto/list-patients.dto";
 import { UpdatePatientDto } from "./dto/update-patient.dto";
-import { assertNik, PHI_FIELDS, toPatientDetail, toPatientSummary } from "./patient-phi.util";
+import {
+  assertBirthDate,
+  assertNik,
+  assertPhone,
+  PHI_FIELDS,
+  toPatientDetail,
+  toPatientSummary
+} from "./patient-phi.util";
 
-/** Kolom aman + ciphertext (dipakai internal untuk masking; TIDAK pernah dikirim ke response). */
+/** Kolom aman + ciphertext (dipakai internal untuk masking; TIDAK pernah dikirim mentah ke response). */
 const PHI_SELECT = {
   id: true,
   mrn: true,
@@ -44,11 +56,17 @@ const PHI_SELECT = {
   hospitalId: true,
   guarantorId: true,
   guarantor: { select: { id: true, code: true, name: true } },
+  guarantorPersonName: true,
+  guarantorPersonPhoneEncrypted: true,
+  guarantorPersonAddressEncrypted: true,
   createdAt: true,
   updatedAt: true
 } satisfies Prisma.PatientSelect;
 
 type PatientActor = JwtPayload;
+type MrnTx = Pick<Prisma.TransactionClient, "patient">;
+
+const MRN_FORMAT = /^MRN(\d{6})$/;
 
 function isAdminSso(actor?: PatientActor): boolean {
   // Guard SSO sudah memvalidasi klaim admin+SIMRS exact-match (kontrak F1).
@@ -65,6 +83,18 @@ function p2002Targets(error: unknown): string[] {
   return typeof target === "string" ? [target] : [];
 }
 
+function hasPersonInput(input: {
+  guarantorPersonName?: string;
+  guarantorPersonPhone?: string;
+  guarantorPersonAddress?: string;
+}): boolean {
+  return Boolean(
+    input.guarantorPersonName?.trim() ||
+      input.guarantorPersonPhone?.trim() ||
+      input.guarantorPersonAddress?.trim()
+  );
+}
+
 @Injectable()
 export class PatientsService {
   constructor(
@@ -75,11 +105,7 @@ export class PatientsService {
 
   /** ADMIN_SSO bypass tenant; principal internal SELALU terikat hospitalId dari DB/sesi. */
   private requireTenantHospitalId(actor?: PatientActor): string | null {
-    if (isAdminSso(actor)) return null;
-    if (!actor?.hospitalId) {
-      throw new ForbiddenException("Akses ditolak — tenant RS tidak tersedia, silakan login ulang");
-    }
-    return actor.hospitalId;
+    return requireTenantHospitalId(actor);
   }
 
   /** hospitalId dari body HANYA untuk ADMIN_SSO; internal mengirim body = 403. */
@@ -131,6 +157,23 @@ export class PatientsService {
         metadata: input.metadata
       }
     });
+  }
+
+  /** MRN berikutnya per RS dari suffix berpola terbesar; lompat legacy tak berpola. */
+  private async nextMrn(tx: MrnTx, hospitalId: string): Promise<string> {
+    const rows = await tx.patient.findMany({ where: { hospitalId }, select: { mrn: true } });
+    let maxSuffix = 0;
+    for (const row of rows) {
+      const match = MRN_FORMAT.exec(row.mrn);
+      if (match) maxSuffix = Math.max(maxSuffix, Number(match[1]));
+    }
+    let candidate = maxSuffix + 1;
+    while (true) {
+      const mrn = `MRN${String(candidate).padStart(6, "0")}`;
+      const clash = await tx.patient.findFirst({ where: { mrn, hospitalId }, select: { id: true } });
+      if (!clash) return mrn;
+      candidate += 1;
+    }
   }
 
   /** LIST — summary masked. Ciphertext dipakai internal, TIDAK ikut ke response. */
@@ -222,18 +265,13 @@ export class PatientsService {
     return toPatientDetail(row, this.encryption);
   }
 
-  /** CREATE — satu transaksi (patient + audit), NIK unik per RS, tanpa plaintext baru. */
+  /** CREATE — satu transaksi (lock MRN + patient + audit), NIK unik per RS, tanpa plaintext baru. */
   async create(actor: PatientActor | undefined, actorId: string | undefined, input: CreatePatientDto) {
     const hospitalId = await this.resolveCreateHospitalId(actor, input.hospitalId);
-    const mrn = input.mrn?.trim();
-    if (!mrn) throw new BadRequestException("No. RM wajib diisi");
 
-    const duplicateMrn = await this.prisma.patient.findFirst({
-      where: { mrn, hospitalId },
-      select: { id: true }
-    });
-    if (duplicateMrn) throw new ConflictException("No. RM sudah dipakai, gunakan nomor lain");
-
+    if (input.gender === Gender.OTHER) {
+      throw new BadRequestException("Jenis kelamin wajib Laki-laki atau Perempuan");
+    }
     const nik = assertNik(input.nik);
     const nikBlindIndex = this.encryption.blindIndex(nik);
     const duplicateNik = await this.prisma.patient.findFirst({
@@ -242,11 +280,20 @@ export class PatientsService {
     });
     if (duplicateNik) throw new ConflictException("NIK sudah terdaftar di RS ini");
 
+    const birthDate = assertBirthDate(input.birthDate, jakartaDayKey());
+    const phone = assertPhone(input.phone);
+    const personPhone = assertPhone(input.guarantorPersonPhone);
+
+    // [D7] Eksklusivitas: institusi ATAU orang lain (kombinasi → 400).
+    if (input.guarantorId && hasPersonInput(input)) {
+      throw new BadRequestException("Penjamin institusi dan penjamin orang lain tidak dapat dipilih bersamaan");
+    }
     if (input.guarantorId) await this.assertGuarantor(input.guarantorId, hospitalId);
 
     const fields: string[] = ["mrn", "name", "nik", "gender"];
     const data: Prisma.PatientUncheckedCreateInput = {
-      mrn,
+      // mrn diisi di dalam transaksi setelah advisory lock.
+      mrn: "",
       name: input.name.trim(),
       gender: input.gender,
       nikEncrypted: this.encryption.encryptField(nik),
@@ -256,13 +303,13 @@ export class PatientsService {
       hospitalId,
       departmentId: this.hospitalContext.getDefaultDepartmentId()
     };
-    if (input.birthDate?.trim()) {
-      data.dateOfBirthEncrypted = this.encryption.encryptField(input.birthDate);
+    if (birthDate) {
+      data.dateOfBirthEncrypted = this.encryption.encryptField(birthDate);
       fields.push("dob");
     }
-    if (input.phone?.trim()) {
-      data.phoneEncrypted = this.encryption.encryptField(input.phone.trim());
-      data.phoneBlindIndex = this.encryption.blindIndex(input.phone.trim());
+    if (phone) {
+      data.phoneEncrypted = this.encryption.encryptField(phone);
+      data.phoneBlindIndex = this.encryption.blindIndex(phone);
       fields.push("phone");
     }
     if (input.address?.trim()) {
@@ -277,11 +324,25 @@ export class PatientsService {
       data.guarantorId = input.guarantorId;
       fields.push("guarantorId");
     }
+    if (input.guarantorPersonName?.trim()) {
+      data.guarantorPersonName = input.guarantorPersonName.trim();
+      fields.push("guarantorPersonName");
+    }
+    if (personPhone) {
+      data.guarantorPersonPhoneEncrypted = this.encryption.encryptField(personPhone);
+      fields.push("guarantorPersonPhoneEncrypted");
+    }
+    if (input.guarantorPersonAddress?.trim()) {
+      data.guarantorPersonAddressEncrypted = this.encryption.encryptField(input.guarantorPersonAddress.trim());
+      fields.push("guarantorPersonAddressEncrypted");
+    }
 
     let created;
     try {
       created = await this.prisma.$transaction(async (tx) => {
-        const patient = await tx.patient.create({ data, select: PHI_SELECT });
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"mrn:" + hospitalId}))`;
+        const mrn = await this.nextMrn(tx, hospitalId);
+        const patient = await tx.patient.create({ data: { ...data, mrn }, select: PHI_SELECT });
         await tx.auditLog.create({
           data: {
             action: AuditAction.PATIENT_CREATE,
@@ -314,7 +375,7 @@ export class PatientsService {
     const tenant = this.requireTenantHospitalId(actor);
     const current = await this.prisma.patient.findFirst({
       where: { id, ...(tenant ? { hospitalId: tenant } : {}) },
-      select: { id: true, hospitalId: true, mrn: true }
+      select: { id: true, hospitalId: true, mrn: true, gender: true }
     });
     if (!current) throw new NotFoundException("Pasien tidak ditemukan");
     if (input.hospitalId !== undefined) {
@@ -340,6 +401,10 @@ export class PatientsService {
       fields.push("name");
     }
     if (input.gender !== undefined) {
+      // [D8] Grandfather: OTHER hanya boleh bila sama dengan nilai tersimpan.
+      if (input.gender === Gender.OTHER && current.gender !== Gender.OTHER) {
+        throw new BadRequestException("Jenis kelamin wajib Laki-laki atau Perempuan");
+      }
       data.gender = input.gender;
       fields.push("gender");
     }
@@ -364,7 +429,7 @@ export class PatientsService {
       fields.push("nik");
     }
     if (input.phone !== undefined) {
-      const phone = input.phone.trim();
+      const phone = assertPhone(input.phone);
       data.phoneEncrypted = phone ? this.encryption.encryptField(phone) : null;
       data.phoneBlindIndex = phone ? this.encryption.blindIndex(phone) : null;
       fields.push("phone");
@@ -375,7 +440,7 @@ export class PatientsService {
       fields.push("address");
     }
     if (input.birthDate !== undefined) {
-      const birthDate = input.birthDate.trim();
+      const birthDate = assertBirthDate(input.birthDate, jakartaDayKey());
       data.dateOfBirthEncrypted = birthDate ? this.encryption.encryptField(birthDate) : null;
       fields.push("dob");
     }
@@ -384,10 +449,36 @@ export class PatientsService {
       data.emergencyContactEncrypted = contact ? this.encryption.encryptField(contact) : null;
       fields.push("emergencyContact");
     }
+
+    // [D7] Eksklusivitas penjamin + pembersihan field mode lawan saat pindah mode.
+    const personProvided =
+      input.guarantorPersonName !== undefined ||
+      input.guarantorPersonPhone !== undefined ||
+      input.guarantorPersonAddress !== undefined;
+    const hasInstitution = Boolean(input.guarantorId?.trim());
+    const hasPerson = hasPersonInput(input);
+    if (hasInstitution && hasPerson) {
+      throw new BadRequestException("Penjamin institusi dan penjamin orang lain tidak dapat dipilih bersamaan");
+    }
     if (input.guarantorId !== undefined) {
-      if (input.guarantorId) await this.assertGuarantor(input.guarantorId, current.hospitalId);
+      if (hasInstitution) await this.assertGuarantor(input.guarantorId!, current.hospitalId);
       data.guarantorId = input.guarantorId || null;
       fields.push("guarantorId");
+    }
+    if (hasInstitution) {
+      data.guarantorPersonName = null;
+      data.guarantorPersonPhoneEncrypted = null;
+      data.guarantorPersonAddressEncrypted = null;
+    }
+    if (personProvided || hasPerson) {
+      const personName = input.guarantorPersonName?.trim() || null;
+      const personPhone = assertPhone(input.guarantorPersonPhone);
+      const personAddress = input.guarantorPersonAddress?.trim() || null;
+      data.guarantorPersonName = personName;
+      data.guarantorPersonPhoneEncrypted = personPhone ? this.encryption.encryptField(personPhone) : null;
+      data.guarantorPersonAddressEncrypted = personAddress ? this.encryption.encryptField(personAddress) : null;
+      if (hasPerson) data.guarantorId = null;
+      fields.push("guarantorPersonName", "guarantorPersonPhoneEncrypted", "guarantorPersonAddressEncrypted");
     }
 
     let updated;

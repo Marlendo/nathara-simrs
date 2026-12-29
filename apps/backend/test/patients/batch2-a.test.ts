@@ -31,6 +31,7 @@ type PatientRow = Record<string, unknown> & {
   id: string;
   mrn: string;
   name: string;
+  gender: string;
   hospitalId: string;
   nikEncrypted: string | null;
   nikBlindIndex: string | null;
@@ -40,6 +41,9 @@ type PatientRow = Record<string, unknown> & {
   dateOfBirthEncrypted: string | null;
   emergencyContactEncrypted: string | null;
   guarantorId: string | null;
+  guarantorPersonName: string | null;
+  guarantorPersonPhoneEncrypted: string | null;
+  guarantorPersonAddressEncrypted: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -135,6 +139,7 @@ function makeFake() {
           id: `patient-${++seq}`,
           mrn: String(data.mrn),
           name: String(data.name),
+          gender: String(data.gender),
           hospitalId: String(data.hospitalId),
           nikEncrypted: (data.nikEncrypted as string | null) ?? null,
           nikBlindIndex: (data.nikBlindIndex as string | null) ?? null,
@@ -144,6 +149,9 @@ function makeFake() {
           dateOfBirthEncrypted: (data.dateOfBirthEncrypted as string | null) ?? null,
           emergencyContactEncrypted: (data.emergencyContactEncrypted as string | null) ?? null,
           guarantorId: (data.guarantorId as string | null) ?? null,
+          guarantorPersonName: (data.guarantorPersonName as string | null) ?? null,
+          guarantorPersonPhoneEncrypted: (data.guarantorPersonPhoneEncrypted as string | null) ?? null,
+          guarantorPersonAddressEncrypted: (data.guarantorPersonAddressEncrypted as string | null) ?? null,
           createdAt: new Date(),
           updatedAt: new Date()
         };
@@ -172,6 +180,7 @@ function makeFake() {
         return data;
       }
     },
+    $executeRaw: async () => 0,
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(prisma)
   };
 
@@ -220,7 +229,6 @@ const staffActor = (hospitalId: string): JwtPayload => ({
 });
 
 const validCreate = {
-  mrn: "MRN-0001",
   name: "Pasien Fiktif Satu",
   nik: NIK_1,
   gender: "FEMALE" as const,
@@ -279,19 +287,20 @@ describe("Batch 2 / A — write path enkripsi & duplikat", () => {
     expect(JSON.stringify(fake.audits[0])).not.toContain(NIK_1);
   });
 
-  it("A-T03: NIK sama di RS sama → 409; NIK sama di RS beda → 201", async () => {
+  it("A-T03: NIK sama di RS sama → 409; NIK sama di RS beda → 201 (MRN auto per RS)", async () => {
     const fake = makeFake();
-    await fake.service.create(ssoActor(), "local-admin-1", { ...validCreate, mrn: "MRN-0001" });
+    const first = await fake.service.create(ssoActor(), "local-admin-1", validCreate);
+    expect(first.mrn).toBe("MRN000001");
     await expect(
-      fake.service.create(ssoActor(), "local-admin-1", { ...validCreate, mrn: "MRN-0002" })
+      fake.service.create(ssoActor(), "local-admin-1", validCreate)
     ).rejects.toBeInstanceOf(ConflictException);
 
     const other = await fake.service.create(ssoActor(), "local-admin-1", {
       ...validCreate,
-      mrn: "MRN-0002",
       hospitalId: HOSPITAL_B
     });
     expect(other.hospitalId).toBe(HOSPITAL_B);
+    expect(other.mrn).toBe("MRN000001");
     expect(fake.patients).toHaveLength(2);
   });
 
@@ -411,7 +420,6 @@ describe("Batch 2 / A — tenant isolation & permission", () => {
     const fake = makeFake();
     const other = await fake.service.create(ssoActor(), "local-admin-1", {
       ...validCreate,
-      mrn: "MRN-B",
       nik: NIK_2,
       hospitalId: HOSPITAL_B
     });
@@ -447,5 +455,133 @@ describe("Batch 2 / A — tenant isolation & permission", () => {
 
   it("A-T11: ENCRYPTION_KEY hilang → EncryptionService gagal start (fail-closed)", () => {
     expect(() => new EncryptionService({ get: () => undefined } as never)).toThrow();
+  });
+});
+
+const nikFor = (n: number) => String(9999999999990000 + n);
+
+describe("UAT 28 Des 2026 — validasi pasien & penjamin orang (D1/D7/D8/D9/F-04)", () => {
+  it("MRN otomatis berurutan MRN+6 digit per RS; lompat legacy tak berpola", async () => {
+    const fake = makeFake();
+    fake.patients.push({
+      id: "legacy-1",
+      mrn: "MRN-LEGACY",
+      name: "Legacy",
+      gender: "MALE",
+      hospitalId: HOSPITAL_A,
+      nikEncrypted: null,
+      nikBlindIndex: null,
+      phoneEncrypted: null,
+      phoneBlindIndex: null,
+      addressEncrypted: null,
+      dateOfBirthEncrypted: null,
+      emergencyContactEncrypted: null,
+      guarantorId: null,
+      guarantorPersonName: null,
+      guarantorPersonPhoneEncrypted: null,
+      guarantorPersonAddressEncrypted: null,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    const first = await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, nik: nikFor(1) });
+    const second = await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, nik: nikFor(2) });
+    expect(first.mrn).toBe("MRN000001");
+    expect(second.mrn).toBe("MRN000002");
+    expect(first.mrn).not.toContain("LEGACY");
+  });
+
+  it("gender OTHER ditolak create; legacy OTHER grandfather saat edit bila nilai sama", async () => {
+    const fake = makeFake();
+    await expect(
+      fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, gender: "OTHER" as const })
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const legacy = await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", validCreate);
+    fake.patients[0].gender = "OTHER";
+    const same = await fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", legacy.id, { gender: "OTHER" as const });
+    expect(same.gender).toBe("OTHER");
+    // D8: OTHER → FEMALE (koreksi legacy) diperbolehkan, sebaliknya ditolak.
+    const corrected = await fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", legacy.id, {
+      gender: "FEMALE" as const
+    });
+    expect(corrected.gender).toBe("FEMALE");
+    await expect(
+      fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", legacy.id, { gender: "OTHER" as const })
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("DOB masa depan ditolak create & update; hari ini diterima", async () => {
+    const fake = makeFake();
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    await expect(
+      fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, birthDate: tomorrow })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const created = await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", validCreate);
+    await expect(
+      fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", created.id, { birthDate: tomorrow })
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("telepon 14 digit / huruf ditolak; kosong diterima (create & update)", async () => {
+    const fake = makeFake();
+    await expect(
+      fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, phone: "08123456789012" })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, phone: "+628123456789" })
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const created = await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", { ...validCreate, phone: "" });
+    expect(created.phone).toBeNull();
+    await expect(
+      fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", created.id, { phone: "0812abc" })
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("F-04/D7: penjamin orang eksklusif, terenkripsi, list hanya nama + ekor termask, audit tanpa nilai", async () => {
+    const fake = makeFake();
+    const personPhone = "081234567899";
+    const personAddress = "Jl. Penjamin Fiktif 9";
+    await expect(
+      fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", {
+        ...validCreate,
+        guarantorId: "guarantor-1",
+        guarantorPersonName: "Penjamin Fiktif"
+      })
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const created = await fake.service.create(staffActor(HOSPITAL_A), "local-staff-1", {
+      ...validCreate,
+      guarantorPersonName: "Penjamin Fiktif",
+      guarantorPersonPhone: personPhone,
+      guarantorPersonAddress: personAddress
+    });
+    expect(created.guarantorPersonName).toBe("Penjamin Fiktif");
+    expect(created.guarantorPersonPhone).toBe(personPhone);
+    expect(created.guarantorPersonAddress).toBe(personAddress);
+    expect(fake.patients[0].guarantorPersonPhoneEncrypted?.startsWith("enc:")).toBe(true);
+    expect(fake.patients[0].guarantorPersonAddressEncrypted?.startsWith("enc:")).toBe(true);
+
+    const list = await fake.service.list({ page: 1, limit: 20 }, staffActor(HOSPITAL_A));
+    const serialized = JSON.stringify(list);
+    expect(serialized).not.toContain(personPhone);
+    expect(serialized).not.toContain(personAddress);
+    expect(list.data[0].guarantorPersonName).toBe("Penjamin Fiktif");
+    expect(list.data[0].guarantorPersonPhoneMasked?.endsWith("7899")).toBe(true);
+
+    const createAudit = fake.audits[0];
+    expect(JSON.stringify(createAudit)).not.toContain(personPhone);
+    expect(JSON.stringify(createAudit)).not.toContain(personAddress);
+    expect(createAudit.metadata).toMatchObject({
+      fields: expect.arrayContaining(["guarantorPersonName", "guarantorPersonPhoneEncrypted", "guarantorPersonAddressEncrypted"])
+    });
+
+    // Pindah mode Orang → Institusi membersihkan field orang.
+    await fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", created.id, { guarantorId: "guarantor-1" });
+    expect(fake.patients[0].guarantorPersonName).toBeNull();
+    expect(fake.patients[0].guarantorPersonPhoneEncrypted).toBeNull();
+    expect(fake.patients[0].guarantorPersonAddressEncrypted).toBeNull();
+    // "Tanpa penjamin" benar-benar mengosongkan institusi.
+    await fake.service.update(staffActor(HOSPITAL_A), "local-staff-1", created.id, { guarantorId: "" });
+    expect(fake.patients[0].guarantorId).toBeNull();
   });
 });

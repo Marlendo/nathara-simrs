@@ -594,6 +594,12 @@ model Patient {
   guarantorId String?
   guarantor   Guarantor? @relation(fields: [guarantorId], references: [id], onDelete: SetNull)
 
+  // [UAT 28 Des 2026 / D7] Penjamin orang lain (eksklusif dengan guarantorId);
+  // telepon & alamat terenkripsi pola PHI existing, tanpa blind index baru.
+  guarantorPersonName               String?
+  guarantorPersonPhoneEncrypted     String?
+  guarantorPersonAddressEncrypted   String?
+
   visits        Visit[]
   appointments  Appointment[]
   queueEntries  QueueEntry[]

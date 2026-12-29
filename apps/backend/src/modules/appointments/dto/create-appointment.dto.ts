@@ -2,10 +2,10 @@
  * @file create-appointment.dto.ts
  * @path apps/backend/src/modules/appointments/dto/create-appointment.dto.ts
  * @description DTO validasi request appointments: create-appointment (class-validator).
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ *   `scheduledAt` WAJIB menyertakan offset zona eksplisit (UAT 28 Des 2026).
  */
 
-import { IsDateString, IsOptional, IsString } from "class-validator";
+import { IsDateString, IsOptional, IsString, Matches } from "class-validator";
 
 export class CreateAppointmentDto {
   @IsString()
@@ -14,11 +14,13 @@ export class CreateAppointmentDto {
   @IsString()
   doctorId!: string;
 
-  @IsDateString()
+  @IsDateString({}, { message: "scheduledAt tidak valid" })
+  @Matches(/(?:Z|[+-]\d{2}:\d{2})$/i, {
+    message: "scheduledAt wajib menyertakan zona waktu (contoh: +07:00)"
+  })
   scheduledAt!: string;
 
   @IsOptional()
   @IsString()
   notes?: string;
 }
-

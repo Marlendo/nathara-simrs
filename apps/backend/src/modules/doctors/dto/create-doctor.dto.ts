@@ -1,15 +1,17 @@
 /**
  * @file create-doctor.dto.ts
  * @path apps/backend/src/modules/doctors/dto/create-doctor.dto.ts
- * @description DTO validasi request doctors: create-doctor (class-validator).
- * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
+ * @description DTO validasi request doctors: kode diabaikan saat create (auto DR+3 digit),
+ *   telepon digit 1–13 bila terisi (D1/D9).
  */
 
-import { IsOptional, IsString } from "class-validator";
+import { IsOptional, IsString, Matches, MaxLength, ValidateIf } from "class-validator";
 
 export class CreateDoctorDto {
+  /** Diterima untuk kompatibilitas klien; service SELALU menghasilkan kode otomatis. */
+  @IsOptional()
   @IsString()
-  code!: string;
+  code?: string;
 
   @IsString()
   name!: string;
@@ -19,7 +21,8 @@ export class CreateDoctorDto {
   specialty?: string;
 
   @IsOptional()
-  @IsString()
+  @ValidateIf((obj?: CreateDoctorDto) => typeof obj?.phone === "string" && obj.phone.trim().length > 0)
+  @Matches(/^\d{1,13}$/, { message: "Telepon hanya boleh angka, maksimal 13 digit" })
+  @MaxLength(13)
   phone?: string;
 }
-

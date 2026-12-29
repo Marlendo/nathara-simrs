@@ -33,14 +33,16 @@ import {
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { createDoctor, deleteDoctor, getApiErrorMessage, listDoctors } from "@/lib/simrs-api";
 import type { Doctor } from "@/lib/types";
 
 const doctorSchema = z.object({
-  code: z.string().min(2, "Kode wajib diisi"),
   name: z.string().min(2, "Nama wajib diisi"),
   specialty: z.string().optional(),
-  phone: z.string().optional()
+  phone: z
+    .union([z.literal(""), z.string().regex(/^\d{1,13}$/, "Telepon hanya boleh angka, maksimal 13 digit")])
+    .optional()
 });
 
 type DoctorFormValues = z.infer<typeof doctorSchema>;
@@ -57,7 +59,7 @@ export default function DoctorsPage() {
 
   const form = useForm<DoctorFormValues>({
     resolver: zodResolver(doctorSchema),
-    defaultValues: { code: "", name: "", specialty: "", phone: "" }
+    defaultValues: { name: "", specialty: "", phone: "" }
   });
 
   const create = useMutation({
@@ -122,14 +124,12 @@ export default function DoctorsPage() {
               className="grid gap-4 md:grid-cols-2"
               onSubmit={form.handleSubmit((values) => create.mutate(values))}
             >
-              <FormField
-                control={form.control}
-                label="Kode dokter"
-                name="code"
-                required
-              >
-                {(field) => <Input {...field} id="code" placeholder="DR003" />}
-              </FormField>
+              <div className="space-y-1.5">
+                <Label>Kode dokter</Label>
+                <p className="rounded-md border border-dashed border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                  Kode dibuat otomatis saat disimpan (DR + 3 digit).
+                </p>
+              </div>
               <FormField
                 control={form.control}
                 label="Nama dokter"
@@ -143,9 +143,20 @@ export default function DoctorsPage() {
                   <Input {...field} value={field.value ?? ""} id="specialty" placeholder="Spesialis" />
                 )}
               </FormField>
-              <FormField control={form.control} label="Telepon" name="phone">
+              <FormField
+                control={form.control}
+                label="Telepon"
+                name="phone"
+                description="Opsional; hanya angka, maksimal 13 digit."
+              >
                 {(field) => (
-                  <Input {...field} value={field.value ?? ""} id="phone" placeholder="08xxxxxxxxxx" />
+                  <Input
+                    {...field}
+                    value={field.value ?? ""}
+                    id="phone"
+                    inputMode="numeric"
+                    placeholder="08xxxxxxxxxx"
+                  />
                 )}
               </FormField>
               <DialogFooter className="md:col-span-2">

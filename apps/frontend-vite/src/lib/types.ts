@@ -98,6 +98,8 @@ export type Patient = {
   addressMasked?: string | null;
   emergencyContactMasked?: string | null;
   guarantor?: GuarantorRef | null;
+  guarantorPersonName?: string | null;
+  guarantorPersonPhoneMasked?: string | null;
   // Detail (penuh, terenkripsi di DB — butuh patients.read + audit)
   nik?: string | null;
   birthDate?: string | null;
@@ -105,6 +107,8 @@ export type Patient = {
   phone?: string | null;
   address?: string | null;
   guarantorId?: string | null;
+  guarantorPersonPhone?: string | null;
+  guarantorPersonAddress?: string | null;
   hospitalId?: string;
 };
 
@@ -117,6 +121,7 @@ export type Doctor = {
   name: string;
   specialty?: string | null;
   phone?: string | null;
+  departmentId?: string | null;
   createdAt: string;
   updatedAt: string;
 };
