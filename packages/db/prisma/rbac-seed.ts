@@ -72,7 +72,8 @@ export const ROLE_SEEDS: ReadonlyArray<{
     name: "Dokter",
     description: "Tenaga medis",
     permissions: [
-      "patients.read", "doctors.read", "appointments.read", "appointments.write",
+      "patients.read", "patients.write", "doctors.read", "doctors.write",
+      "appointments.read", "appointments.write",
       "queues.read", "visits.read", "visits.write",
       "medical-records.read", "medical-records.write", "medical-records.finalize",
       "pharmacy.read", "medicines.read",
