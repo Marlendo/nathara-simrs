@@ -191,16 +191,34 @@ export class VisitClosureService {
 
     const resolved = await this.resolveActor(actor);
     const now = new Date();
+    let appointmentStatusAfter: AppointmentStatus | null = null;
+    let appointmentSkipped = false;
     await this.prisma.$transaction(async (tx: any) => {
       await tx.visit.update({
         where: { id: visitId },
         data: { endedAt: now, status: VisitStatus.DONE }
       });
       if (visit.appointmentId) {
-        await tx.appointment.update({
-          where: { id: visit.appointmentId },
+        // [SA-SIMRS-0034 §3.7] Hanya janji IN_PROGRESS yang boleh ditutup menjadi
+        // COMPLETED (+ queue DONE); janji CANCELLED/COMPLETED tetap apa adanya.
+        const guarded = await tx.appointment.updateMany({
+          where: { id: visit.appointmentId, status: AppointmentStatus.IN_PROGRESS },
           data: { status: AppointmentStatus.COMPLETED }
         });
+        if (guarded.count === 1) {
+          await tx.queueEntry.updateMany({
+            where: { appointmentId: visit.appointmentId },
+            data: { status: "DONE" }
+          });
+          appointmentStatusAfter = AppointmentStatus.COMPLETED;
+        } else {
+          const current = await tx.appointment.findUnique({
+            where: { id: visit.appointmentId },
+            select: { status: true }
+          });
+          appointmentStatusAfter = current?.status ?? null;
+          appointmentSkipped = true;
+        }
       }
     });
 
@@ -219,7 +237,9 @@ export class VisitClosureService {
         rmeId: visit.medicalRecord.id,
         rmeStatus: visit.medicalRecord.status,
         resumeId: visit.resume.id,
-        endedAt: now.toISOString()
+        endedAt: now.toISOString(),
+        appointmentStatusAfter,
+        ...(appointmentSkipped ? { appointmentSkipped: true } : {})
       }
     });
 

@@ -135,14 +135,17 @@ export type Appointment = {
   notes?: string | null;
   patientId: string;
   doctorId: string;
+  departmentId?: string | null;
   patient?: Pick<Patient, "id" | "mrn" | "name">;
-  doctor?: Pick<Doctor, "id" | "code" | "name" | "specialty">;
+  doctor?: Pick<Doctor, "id" | "code" | "name" | "specialty" | "departmentId">;
+  department?: { id: string; code: string; name: string } | null;
   visit?: { id: string } | null;
+  queue?: { id: string; number: number; date: string; status: QueueStatus } | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type QueueStatus = "WAITING" | "CALLED" | "IN_SERVICE" | "DONE" | "CANCELLED";
+export type QueueStatus = "WAITING" | "CALLED" | "IN_PROGRESS" | "DONE" | "SKIP" | "CANCEL";
 
 export type QueueEntry = {
   id: string;
@@ -151,8 +154,12 @@ export type QueueEntry = {
   status: QueueStatus;
   patientId: string;
   doctorId?: string | null;
+  appointmentId?: string | null;
+  departmentId?: string | null;
   patient?: Pick<Patient, "id" | "mrn" | "name">;
   doctor?: Pick<Doctor, "id" | "code" | "name" | "specialty"> | null;
+  department?: { id: string; code: string; name: string } | null;
+  appointment?: { id: string; status: AppointmentStatus; scheduledAt: string } | null;
   createdAt: string;
   updatedAt: string;
 };

@@ -28,18 +28,20 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { guarantorLabel } from "@/lib/guarantors-api";
+import { listDepartments } from "@/lib/hospital-admin-api";
 import { Link } from "@/lib/navigation";
 import { hasPermission } from "@/lib/nav/registry";
 import { getMyProfile } from "@/lib/profile-api";
 import { createVisit, getApiErrorMessage as getApiError, listDoctors, listPatients, listVisits } from "@/lib/simrs-api";
 import type { Visit, VisitJalur } from "@/lib/types";
+import { formatJakartaDateTime } from "@/lib/waktu-jakarta";
 
-type VisitForm = { patientId: string; doctorId: string; jalur: VisitJalur; complaint: string };
+type VisitForm = { patientId: string; departmentId: string; doctorId: string; jalur: VisitJalur; complaint: string };
 type VisitSubmitStatus = "idle" | "loading" | "success" | "error";
 
 const JALUR: VisitJalur[] = ["RAJAL", "IGD", "RANAP"];
 const LABEL: Record<VisitJalur, string> = { RAJAL: "Rawat Jalan", IGD: "IGD", RANAP: "Rawat Inap" };
-const EMPTY_FORM: VisitForm = { patientId: "", doctorId: "", jalur: "RAJAL", complaint: "" };
+const EMPTY_FORM: VisitForm = { patientId: "", departmentId: "", doctorId: "", jalur: "RAJAL", complaint: "" };
 const selectClass =
   "h-9 w-full rounded-control border border-input bg-background px-2 text-sm hover:border-border-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -54,6 +56,7 @@ export default function DashboardVisitsPage() {
 
   const profile = useQuery({ queryKey: ["profile"], queryFn: getMyProfile });
   const canWrite = hasPermission(profile.data ?? { permissions: [], roles: [] }, "visits.write");
+  const canReadDepartments = hasPermission(profile.data ?? { permissions: [], roles: [] }, "departments.read");
 
   const visits = useQuery({
     queryKey: ["dashboard-visits", { jalur, q }],
@@ -65,9 +68,17 @@ export default function DashboardVisitsPage() {
     queryFn: () => listPatients({ page: 1, limit: 100 }),
     enabled: open && canWrite
   });
+  // Graceful: tanpa departments.read / error query, tujuan ditentukan otomatis dari dokter (D2: grant departments.read).
+  const departments = useQuery({
+    queryKey: ["dashboard-visits", "departments"],
+    queryFn: listDepartments,
+    enabled: open && canWrite && canReadDepartments,
+    retry: false
+  });
+  const showDepartmentField = canReadDepartments && !departments.isError;
   const doctors = useQuery({
-    queryKey: ["dashboard-visits", "doctors"],
-    queryFn: () => listDoctors({ page: 1, limit: 100 }),
+    queryKey: ["dashboard-visits", "doctors", form.departmentId],
+    queryFn: () => listDoctors({ page: 1, limit: 100, departmentId: form.departmentId || undefined }),
     enabled: open && canWrite
   });
 
@@ -87,6 +98,7 @@ export default function DashboardVisitsPage() {
       createVisit({
         patientId: form.patientId,
         doctorId: form.doctorId,
+        ...(form.departmentId ? { departmentId: form.departmentId } : {}),
         jalur: form.jalur,
         ...(form.complaint.trim() ? { complaint: form.complaint.trim() } : {})
       }),
@@ -158,7 +170,7 @@ export default function DashboardVisitsPage() {
         header: "Mulai",
         sortable: true,
         value: (row) => row.startedAt,
-        cell: (row) => new Date(row.startedAt).toLocaleString("id-ID")
+        cell: (row) => formatJakartaDateTime(row.startedAt)
       }
     ],
     []
@@ -209,6 +221,37 @@ export default function DashboardVisitsPage() {
                   ))}
                 </select>
               </div>
+              {showDepartmentField ? (
+                <div className="space-y-1">
+                  <Label>Departemen / Poli</Label>
+                  <select
+                    className={selectClass}
+                    value={form.departmentId}
+                    onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value, doctorId: "" }))}
+                  >
+                    <option value="">— tujuan otomatis (dari dokter) —</option>
+                    {(departments.data ?? []).map((dept) => (
+                      <option key={dept.id} value={dept.id}>
+                        {dept.code} · {dept.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground md:col-span-2">
+                  Tujuan ditentukan otomatis dari dokter yang dipilih.
+                </div>
+              )}
+              {departments.isError ? (
+                <p className="text-xs text-destructive md:col-span-2">
+                  Gagal memuat departemen: {getApiError(departments.error)}
+                </p>
+              ) : null}
+              {doctors.isError ? (
+                <p className="text-xs text-destructive md:col-span-2">
+                  Gagal memuat dokter: {getApiError(doctors.error)}
+                </p>
+              ) : null}
               <div className="space-y-1">
                 <Label>Dokter</Label>
                 <select

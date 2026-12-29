@@ -195,6 +195,7 @@ export async function listMyAppointments(params?: { page?: number; limit?: numbe
 export async function createAppointment(input: {
   patientId: string;
   doctorId: string;
+  departmentId?: string;
   scheduledAt: string;
   notes?: string;
 }) {
@@ -218,7 +219,7 @@ export async function getMyPatient() {
 
 export async function updateAppointment(
   id: string,
-  input: { patientId?: string; doctorId?: string; scheduledAt?: string; notes?: string }
+  input: { patientId?: string; doctorId?: string; departmentId?: string; scheduledAt?: string; notes?: string }
 ) {
   const response = await api.put<ApiEnvelope<Appointment>>(`/appointments/${id}`, input);
   return unwrap<Appointment>(response.data);
@@ -298,6 +299,7 @@ export async function getVisit(id: string): Promise<VisitDetail> {
 export async function createVisit(input: {
   patientId: string;
   doctorId: string;
+  departmentId?: string;
   jalur: VisitJalur;
   complaint?: string;
 }): Promise<VisitDetail> {

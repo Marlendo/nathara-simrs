@@ -14,6 +14,10 @@ export class CreateAppointmentDto {
   @IsString()
   doctorId!: string;
 
+  @IsOptional()
+  @IsString()
+  departmentId?: string;
+
   @IsDateString({}, { message: "scheduledAt tidak valid" })
   @Matches(/(?:Z|[+-]\d{2}:\d{2})$/i, {
     message: "scheduledAt wajib menyertakan zona waktu (contoh: +07:00)"

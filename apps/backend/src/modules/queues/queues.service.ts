@@ -5,7 +5,7 @@
  *   nomor unik per RS per hari-Jakarta (advisory lock), tenant-scoped internal (F-02).
  */
 
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { AuditAction, Prisma, type QueueStatus } from "@prisma/client";
 
 import { requireTenantHospitalId } from "../../common/auth/tenant.util";
@@ -24,13 +24,15 @@ import type { JwtPayload } from "../auth/types";
 import { resolveDepartmentId, resolveDoctorDepartmentId } from "../doctors/doctor-department.util";
 
 import { CreateQueueEntryDto } from "./dto/create-queue-entry.dto";
+import { nextQueueNumber } from "./queue-number.util";
 
 type QueueActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "localUserId">;
 
 const QUEUE_INCLUDE = {
   patient: { select: { id: true, mrn: true, name: true } },
   doctor: { select: { id: true, code: true, name: true, specialty: true } },
-  department: { select: { id: true, code: true, name: true } }
+  department: { select: { id: true, code: true, name: true } },
+  appointment: { select: { id: true, status: true, scheduledAt: true } }
 } satisfies Prisma.QueueEntryInclude;
 
 @Injectable()
@@ -129,24 +131,17 @@ export class QueuesService {
       hospitalId
     );
     const date = parseQueueDate(input.date);
-    const { dayKey, from, to } = jakartaWindowForInstant(date);
-    // Lock key DAN aggregate sama-sama memakai hospitalId (F-02).
-    const lockKey = `queue:${hospitalId}:${dayKey}`;
+    const dayKey = jakartaWindowForInstant(date).dayKey;
 
     const entry = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
-      const agg = await tx.queueEntry.aggregate({
-        where: { hospitalId, date: { gte: from, lt: to } },
-        _max: { number: true }
-      });
-      const nextNumber = (agg._max.number ?? 0) + 1;
+      const { number } = await nextQueueNumber(tx, hospitalId, date);
       return tx.queueEntry.create({
         data: {
           patientId: input.patientId,
           doctorId: input.doctorId,
           departmentId,
           date,
-          number: nextNumber,
+          number,
           status: "WAITING",
           hospitalId
         }
@@ -163,8 +158,24 @@ export class QueuesService {
     return this.get(entry.id, actor);
   }
 
+  /**
+   * [SA-SIMRS-0034 §3.5] Antrean asal janji terkunci: tenant dicek LEBIH DULU
+   * (`this.get` → 404 lintas RS), baru kunci asal-janji → 409.
+   * CATATAN: setiap endpoint mutasi QueueEntry yang ditambahkan kelak WAJIB
+   * memasang guard `appointmentId != null` yang sama sebelum menulis.
+   */
   async setStatus(actorId: string | undefined, id: string, status: QueueStatus, actor?: QueueActor) {
-    await this.get(id, actor);
+    const entry = await this.get(id, actor);
+    if (entry.appointmentId != null) {
+      await this.audit.create({
+        actorId,
+        action: "status",
+        entity: "QueueEntry",
+        entityId: id,
+        metadata: { reason: "APPOINTMENT_LINKED", attemptedStatus: status }
+      });
+      throw new ConflictException("Antrean berasal dari janji temu — ubah lewat Janji Temu");
+    }
     await this.prisma.queueEntry.update({ where: { id }, data: { status } });
     await this.audit.create({
       actorId,

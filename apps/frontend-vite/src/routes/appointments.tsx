@@ -16,7 +16,7 @@ import { PageContainer, PageHeader } from "@/components/shared";
 import { DataTable } from "@/components/shared/data-table";
 import type { DataTableColumn } from "@/components/shared/data-table";
 import { FormField, FormSection } from "@/components/shared/form";
-import { StatusBadge, statusLabel, toast } from "@/components/shared/feedback";
+import { StatusBadge, toast } from "@/components/shared/feedback";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -32,6 +32,7 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { listDepartments } from "@/lib/hospital-admin-api";
 import { hasPermission } from "@/lib/nav/registry";
 import { getMyProfile } from "@/lib/profile-api";
 import {
@@ -48,6 +49,7 @@ import { formatJakartaDateTime, jakartaInputValue, localInputToJakartaIso } from
 
 const appointmentSchema = z.object({
   patientId: z.string().min(1, "Pasien wajib dipilih"),
+  departmentId: z.string().optional(),
   doctorId: z.string().min(1, "Dokter wajib dipilih"),
   scheduledAt: z.string().min(1, "Tanggal wajib diisi"),
   notes: z.string().optional()
@@ -55,7 +57,7 @@ const appointmentSchema = z.object({
 
 type AppointmentFormValues = z.infer<typeof appointmentSchema>;
 
-const statuses: AppointmentStatus[] = ["SCHEDULED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED"];
+const NONE_DEPARTMENT_VALUE = "__none__";
 
 export default function AppointmentsPage() {
   const [q, setQ] = useState("");
@@ -65,6 +67,7 @@ export default function AppointmentsPage() {
 
   const profile = useQuery({ queryKey: ["profile"], queryFn: getMyProfile });
   const canWrite = hasPermission(profile.data ?? { permissions: [], roles: [] }, "appointments.write");
+  const canReadDepartments = hasPermission(profile.data ?? { permissions: [], roles: [] }, "departments.read");
 
   const appointments = useQuery({
     queryKey: ["appointments", q],
@@ -75,25 +78,43 @@ export default function AppointmentsPage() {
     queryKey: ["appointments", "patients-options"],
     queryFn: () => listPatients({ page: 1, limit: 100 })
   });
-  const doctors = useQuery({
-    queryKey: ["appointments", "doctors-options"],
-    queryFn: () => listDoctors({ page: 1, limit: 100 })
+  // Graceful: tanpa departments.read / error query, tujuan otomatis dari dokter (D2: grant departments.read).
+  const departments = useQuery({
+    queryKey: ["appointments", "departments-options"],
+    queryFn: listDepartments,
+    enabled: canReadDepartments,
+    retry: false
   });
+  const showDepartmentField = canReadDepartments && !departments.isError;
 
   const form = useForm<AppointmentFormValues>({
     resolver: zodResolver(appointmentSchema),
-    defaultValues: { patientId: "", doctorId: "", scheduledAt: "", notes: "" }
+    defaultValues: { patientId: "", departmentId: "", doctorId: "", scheduledAt: "", notes: "" }
   });
+
+  const selectedDepartmentId = form.watch("departmentId") || "";
+  const doctors = useQuery({
+    queryKey: ["appointments", "doctors-options", selectedDepartmentId],
+    queryFn: () => listDoctors({ page: 1, limit: 100, departmentId: selectedDepartmentId || undefined })
+  });
+
+  const invalidateFlow = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["appointments"] }),
+      qc.invalidateQueries({ queryKey: ["queues-dashboard"] }),
+      qc.invalidateQueries({ queryKey: ["dashboard-visits"] })
+    ]);
+  };
 
   const closeDialog = () => {
     setDialogOpen(false);
     setEditing(null);
-    form.reset();
+    form.reset({ patientId: "", departmentId: "", doctorId: "", scheduledAt: "", notes: "" });
   };
 
   const openCreate = () => {
     setEditing(null);
-    form.reset({ patientId: "", doctorId: "", scheduledAt: "", notes: "" });
+    form.reset({ patientId: "", departmentId: "", doctorId: "", scheduledAt: "", notes: "" });
     setDialogOpen(true);
   };
 
@@ -101,6 +122,7 @@ export default function AppointmentsPage() {
     setEditing(row);
     form.reset({
       patientId: row.patientId,
+      departmentId: row.departmentId ?? "",
       doctorId: row.doctorId,
       scheduledAt: jakartaInputValue(row.scheduledAt),
       notes: row.notes ?? ""
@@ -113,24 +135,33 @@ export default function AppointmentsPage() {
       const payload = {
         patientId: values.patientId,
         doctorId: values.doctorId,
+        ...(values.departmentId ? { departmentId: values.departmentId } : {}),
         scheduledAt: localInputToJakartaIso(values.scheduledAt),
         notes: values.notes
       };
       return editing ? updateAppointment(editing.id, payload) : createAppointment(payload);
     },
-    onSuccess: async () => {
-      toast.success(editing ? "Jadwal berhasil diperbarui" : "Jadwal berhasil dibuat");
+    onSuccess: async (result) => {
+      toast.success(
+        editing
+          ? "Jadwal berhasil diperbarui"
+          : `Jadwal berhasil dibuat — No. antrean ${result.queue?.number ?? "-"}`
+      );
       closeDialog();
-      await qc.invalidateQueries({ queryKey: ["appointments"] });
+      await invalidateFlow();
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: AppointmentStatus }) => setAppointmentStatus(id, status),
-    onSuccess: async () => {
-      toast.success("Status jadwal berhasil diperbarui");
-      await qc.invalidateQueries({ queryKey: ["appointments"] });
+    onSuccess: async (_result, variables) => {
+      toast.success(
+        variables.status === "CHECKED_IN"
+          ? "Pasien ditandai datang — kunjungan otomatis dibuat (RAJAL)"
+          : "Status jadwal berhasil diperbarui"
+      );
+      await invalidateFlow();
     },
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
@@ -160,6 +191,12 @@ export default function AppointmentsPage() {
         header: "Dokter",
         value: (row) => row.doctor?.name ?? "",
         cell: (row) => row.doctor?.name ?? "-"
+      },
+      {
+        id: "department",
+        header: "Tujuan",
+        value: (row) => row.department?.name ?? "",
+        cell: (row) => row.department?.name ?? "-"
       },
       {
         id: "status",
@@ -216,6 +253,45 @@ export default function AppointmentsPage() {
                     </Select>
                   )}
                 </FormField>
+                {showDepartmentField ? (
+                  <FormField control={form.control} name="departmentId" label="Departemen / Poli">
+                    {(field) => (
+                      <Select
+                        value={field.value || NONE_DEPARTMENT_VALUE}
+                        onValueChange={(value) => {
+                          field.onChange(value === NONE_DEPARTMENT_VALUE ? "" : value);
+                          form.setValue("doctorId", "");
+                        }}
+                      >
+                        <SelectTrigger id="appointment-department">
+                          <SelectValue placeholder="Pilih tujuan" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE_DEPARTMENT_VALUE}>Tujuan otomatis (dari dokter)</SelectItem>
+                          {(departments.data ?? []).map((dept) => (
+                            <SelectItem key={dept.id} value={dept.id}>
+                              {dept.code} — {dept.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </FormField>
+                ) : (
+                  <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+                    Tujuan ditentukan otomatis dari dokter yang dipilih.
+                  </div>
+                )}
+                {departments.isError ? (
+                  <p className="text-xs text-destructive md:col-span-2">
+                    Gagal memuat departemen: {getApiErrorMessage(departments.error)}
+                  </p>
+                ) : null}
+                {doctors.isError ? (
+                  <p className="text-xs text-destructive md:col-span-2">
+                    Gagal memuat dokter: {getApiErrorMessage(doctors.error)}
+                  </p>
+                ) : null}
                 <FormField control={form.control} name="doctorId" label="Dokter" required>
                   {(field) => (
                     <Select value={field.value || undefined} onValueChange={field.onChange}>
@@ -291,19 +367,35 @@ export default function AppointmentsPage() {
                       Edit / Reschedule
                     </Button>
                   ) : null}
-                  {canWrite
-                    ? statuses.map((status) => (
-                        <Button
-                          key={status}
-                          disabled={updateStatus.isPending}
-                          onClick={() => updateStatus.mutate({ id: row.id, status })}
-                          size="sm"
-                          variant={status === row.status ? "default" : "outline"}
-                        >
-                          {statusLabel(status)}
-                        </Button>
-                      ))
-                    : null}
+                  {canWrite && (row.status === "SCHEDULED" || (row.status === "IN_PROGRESS" && !row.visit)) ? (
+                    <Button
+                      disabled={updateStatus.isPending}
+                      onClick={() => updateStatus.mutate({ id: row.id, status: "CHECKED_IN" })}
+                      size="sm"
+                    >
+                      Tandai datang
+                    </Button>
+                  ) : null}
+                  {canWrite && (row.status === "SCHEDULED" || row.status === "IN_PROGRESS") ? (
+                    <Button
+                      disabled={updateStatus.isPending}
+                      onClick={() => updateStatus.mutate({ id: row.id, status: "COMPLETED" })}
+                      size="sm"
+                      variant="outline"
+                    >
+                      Selesaikan
+                    </Button>
+                  ) : null}
+                  {canWrite && (row.status === "SCHEDULED" || row.status === "IN_PROGRESS") ? (
+                    <Button
+                      disabled={updateStatus.isPending}
+                      onClick={() => updateStatus.mutate({ id: row.id, status: "CANCELLED" })}
+                      size="sm"
+                      variant="destructive"
+                    >
+                      Batalkan
+                    </Button>
+                  ) : null}
                 </div>
               )}
               searchable={false}

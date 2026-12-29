@@ -78,13 +78,42 @@ function makeAppointmentsFixture() {
     { id: "d-nod", departmentId: null, name: "Dokter Tanpa Departemen", code: "DR004" }
   ];
   const rows: Array<Record<string, any>> = [];
+  const queueRows: Array<Record<string, any>> = [];
+  const visitRows: Array<Record<string, any>> = [];
   let seq = 0;
+  let qSeq = 0;
   const includeRow = (row: Record<string, any>) => ({
     ...row,
     patient: patients.find((p) => p.id === row.patientId) ?? null,
     doctor: doctors.find((d) => d.id === row.doctorId) ?? null,
-    visit: null
+    department: departments.find((d) => d.id === row.departmentId) ?? null,
+    visit: visitRows.find((v) => v.appointmentId === row.id) ?? null,
+    queue: queueRows.find((q) => q.appointmentId === row.id) ?? null
   });
+  const queueEntry = {
+    aggregate: async ({ where }: any) => {
+      const matching = queueRows.filter(
+        (r) => r.hospitalId === where.hospitalId && r.date >= where.date.gte && r.date < where.date.lt
+      );
+      return { _max: { number: matching.length ? Math.max(...matching.map((m) => m.number)) : null } };
+    },
+    create: async ({ data }: any) => {
+      const row = { id: `q-${++qSeq}`, status: "WAITING", ...data };
+      queueRows.push(row);
+      return row;
+    },
+    updateMany: async ({ where, data }: any) => {
+      let count = 0;
+      for (const r of queueRows) {
+        if (where.appointmentId && r.appointmentId === where.appointmentId) {
+          Object.assign(r, data);
+          count++;
+        }
+      }
+      return { count };
+    },
+    findFirst: async ({ where }: any) => queueRows.find((r) => r.appointmentId === where.appointmentId) ?? null
+  };
   const prisma = {
     patient: {
       findFirst: async ({ where }: any) =>
@@ -139,7 +168,16 @@ function makeAppointmentsFixture() {
         return row;
       },
       delete: async ({ where }: any) => { rows.splice(rows.findIndex((r) => r.id === where.id), 1); return { id: where.id }; }
-    }
+    },
+    queueEntry,
+    visit: { findFirst: async ({ where }: any) => visitRows.find((r) => r.appointmentId === where.appointmentId) ?? null },
+    $transaction: async (fn: any) =>
+      fn({
+        $executeRaw: async () => 0,
+        appointment: prisma.appointment,
+        queueEntry,
+        visit: { findUnique: async ({ where }: any) => visitRows.find((v) => v.appointmentId === where.appointmentId) ?? null }
+      })
   };
   const context = { getDefaultHospitalId: () => H_A, getDefaultDepartmentId: () => DEPT_A };
   const service = new AppointmentsService(prisma as any, audit.service as any, context as any);

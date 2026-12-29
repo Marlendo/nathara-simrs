@@ -57,7 +57,7 @@ const queueSchema = z.object({
 
 type QueueFormValues = z.infer<typeof queueSchema>;
 
-const queueStatuses: QueueStatus[] = ["WAITING", "CALLED", "IN_SERVICE", "DONE", "CANCELLED"];
+const queueStatuses: QueueStatus[] = ["WAITING", "CALLED", "IN_PROGRESS", "DONE", "SKIP", "CANCEL"];
 const NONE_DOCTOR_VALUE = "__none__";
 const NONE_DEPARTMENT_VALUE = "__none__";
 
@@ -155,7 +155,7 @@ export default function QueuesPage() {
     return {
       total: list.length,
       waiting: list.filter((entry) => entry.status === "WAITING").length,
-      inService: list.filter((entry) => entry.status === "IN_SERVICE").length,
+      inService: list.filter((entry) => entry.status === "IN_PROGRESS").length,
       done: list.filter((entry) => entry.status === "DONE").length
     };
   }, [dashboard.data]);
@@ -167,7 +167,14 @@ export default function QueuesPage() {
         header: "No. antrian",
         sortable: true,
         value: (row) => row.number,
-        cell: (row) => <span className="font-mono font-semibold">#{row.number}</span>
+        cell: (row) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono font-semibold">#{row.number}</span>
+            {row.appointmentId ? (
+              <StatusBadge status="INFO" label="Dari janji temu" />
+            ) : null}
+          </div>
+        )
       },
       {
         id: "patient",
@@ -183,8 +190,8 @@ export default function QueuesPage() {
       {
         id: "department",
         header: "Tujuan",
-        value: (row) => (row as QueueEntry & { department?: { name?: string } }).department?.name ?? "",
-        cell: (row) => (row as QueueEntry & { department?: { name?: string } }).department?.name ?? "-"
+        value: (row) => row.department?.name ?? "",
+        cell: (row) => row.department?.name ?? "-"
       },
       {
         id: "doctor",
@@ -200,11 +207,19 @@ export default function QueuesPage() {
         cell: (row) => formatJakartaDate(row.date)
       },
       {
+        id: "appointmentTime",
+        header: "Jam janji (WIB)",
+        value: (row) => (row.appointment?.scheduledAt ? jakartaTimeLabel(row.appointment.scheduledAt) : ""),
+        cell: (row) => (row.appointment?.scheduledAt ? jakartaTimeLabel(row.appointment.scheduledAt) : "—")
+      },
+      {
         id: "status",
         header: "Status",
         sortable: true,
         value: (row) => row.status,
-        cell: (row) => <StatusBadge status={row.status} />
+        cell: (row) => (
+          <StatusBadge status={row.status} label={row.status === "IN_PROGRESS" ? "Dilayani" : undefined} />
+        )
       }
     ],
     []
@@ -428,7 +443,9 @@ export default function QueuesPage() {
               loading={dashboard.isLoading}
               onRetry={() => { void dashboard.refetch(); }}
               rowActions={(row) =>
-                canWriteQueue ? (
+                row.appointmentId ? (
+                  <span className="text-xs text-muted-foreground">Diubah lewat Janji Temu</span>
+                ) : canWriteQueue ? (
                   <div className="flex flex-wrap justify-end gap-1">
                     {queueStatuses.map((status) => (
                       <Button
@@ -438,7 +455,7 @@ export default function QueuesPage() {
                         size="sm"
                         variant={status === row.status ? "default" : "outline"}
                       >
-                        {statusLabel(status)}
+                        {status === "IN_PROGRESS" ? "Dilayani" : statusLabel(status)}
                       </Button>
                     ))}
                   </div>

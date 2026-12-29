@@ -28,6 +28,7 @@ import { RecordClosureDto } from "../visit-closure/dto/visit-closure.dto";
 import { CreateVisitDto } from "./dto/create-visit.dto";
 import { ListVisitsDto } from "./dto/list-visits.dto";
 import { UpdateVisitDto } from "./dto/update-visit.dto";
+import { createVisitRecord } from "./visit-record.util";
 
 /** Principal penuh dari guard (internal maupun ADMIN_SSO) — TANPA klaim peran klinis baru. */
 export type VisitActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "localUserId" | "sub">;
@@ -176,6 +177,10 @@ export class VisitsService {
       if (appt.patientId !== input.patientId || appt.doctorId !== input.doctorId) {
         throw new NotFoundException("Appointment does not match patient and doctor");
       }
+      // [SA-SIMRS-0034 §3.7] Janji terminal tidak boleh dihidupkan oleh visit manual.
+      if (appt.status === AppointmentStatus.COMPLETED || appt.status === AppointmentStatus.CANCELLED) {
+        throw new BadRequestException("Janji temu sudah selesai/dibatalkan dan tidak dapat dibuat kunjungan");
+      }
     }
 
     // [F1] Rantai departemen hasil: eksplisit → dokter → UMUM RS sesi → default warisan.
@@ -191,39 +196,29 @@ export class VisitsService {
     await this.ensureGuarantor(input.guarantorId, hospitalId);
 
     // [F1] Satu transaksi: Visit + record jalur minimum. Tanpa jalur sudah ditolak DTO (400).
-    const visit = await this.prisma.$transaction(async (tx: any) => {
-      const created = await tx.visit.create({
-        data: {
-          patientId: input.patientId,
-          doctorId: input.doctorId,
-          appointmentId: input.appointmentId,
-          jalur: input.jalur,
-          complaint: input.complaint,
-          hospitalId,
-          departmentId,
-          // [F2] NULL → UMUM/MANDIRI; bukan data seed, bukan penjamin ganda.
-          guarantorId: input.guarantorId
-        }
-      });
-      // Rajal & IGD: asesmen minimum (IGD reuse struktur — struktur final DITAHAN).
-      if (input.jalur === VisitJalur.RAJAL || input.jalur === VisitJalur.IGD) {
-        await tx.visitAssessment.create({ data: { visitId: created.id } });
-      }
-      // IGD WAJIB punya Triage sebelum order (AC-3).
-      if (input.jalur === VisitJalur.IGD) {
-        await tx.emergencyTriage.create({ data: { visitId: created.id } });
-      }
-      // Ranap WAJIB punya Admisi + (penempatan dikelola modul hunian Opsi B) sebelum order (AC-4).
-      if (input.jalur === VisitJalur.RANAP) {
-        await tx.inpatientAdmission.create({ data: { visitId: created.id } });
-      }
-      return created;
-    });
+    // [SA-SIMRS-0034 §3.3] Util bersama dengan jalur check-in appointment.
+    const visit = await this.prisma.$transaction(async (tx) =>
+      createVisitRecord(tx, {
+        patientId: input.patientId,
+        doctorId: input.doctorId,
+        appointmentId: input.appointmentId,
+        jalur: input.jalur,
+        complaint: input.complaint,
+        hospitalId,
+        departmentId,
+        guarantorId: input.guarantorId
+      })
+    );
 
     if (input.appointmentId) {
       await this.prisma.appointment.update({
         where: { id: input.appointmentId },
         data: { status: AppointmentStatus.IN_PROGRESS }
+      });
+      // [SA-SIMRS-0034 §3.7] Mirror antrean asal janji (0 baris untuk janji legacy = lolos).
+      await this.prisma.queueEntry.updateMany({
+        where: { appointmentId: input.appointmentId },
+        data: { status: "IN_PROGRESS" }
       });
     }
 

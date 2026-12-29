@@ -664,6 +664,7 @@ model Appointment {
   hospital   Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
   department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   visit      Visit?
+  queue      QueueEntry?
 
   @@index([patientId])
   @@index([doctorId])
@@ -680,15 +681,17 @@ model QueueEntry {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
-  patientId    String
-  doctorId     String?
-  hospitalId   String
-  departmentId String?
+  patientId     String
+  doctorId      String?
+  appointmentId String?  @unique
+  hospitalId    String
+  departmentId  String?
 
-  patient    Patient     @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  doctor     Doctor?     @relation(fields: [doctorId], references: [id], onDelete: SetNull)
-  hospital   Hospital    @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor      Doctor?      @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  hospital    Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  department  Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
   @@index([date])
   @@index([hospitalId])

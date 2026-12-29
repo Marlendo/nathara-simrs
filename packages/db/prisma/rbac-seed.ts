@@ -64,7 +64,10 @@ export const ROLE_SEEDS: ReadonlyArray<{
       "visits.read", "billing.read", "billing.write", "billing.export",
       "medicines.read", "medicines.write", "laboratory.read", "radiology.read", "pharmacy.read",
       "reports.read", "reports.export", "audit.read", "audit.export",
-      "hospitals.read", "files.read", "files.write"
+      "hospitals.read", "files.read", "files.write",
+      // [SA-SIMRS-0034 addendum M-1 / gate M-2] 4 grant manual operasional dipertahankan
+      // (visits.write sengaja TIDAK dipertahankan — pembuat kunjungan manual = dokter/perawat).
+      "medical-records.read", "medical-records.write", "medical-records.finalize", "visits.manage-queue"
     ]
   },
   {
@@ -72,7 +75,7 @@ export const ROLE_SEEDS: ReadonlyArray<{
     name: "Dokter",
     description: "Tenaga medis",
     permissions: [
-      "patients.read", "patients.write", "doctors.read", "doctors.write",
+      "patients.read", "patients.write", "doctors.read", "doctors.write", "departments.read",
       "appointments.read", "appointments.write",
       "queues.read", "visits.read", "visits.write",
       "medical-records.read", "medical-records.write", "medical-records.finalize",
@@ -86,7 +89,7 @@ export const ROLE_SEEDS: ReadonlyArray<{
     name: "Perawat",
     description: "Tenaga keperawatan",
     permissions: [
-      "patients.read", "queues.read", "visits.read", "visits.write",
+      "patients.read", "queues.read", "visits.read", "visits.write", "departments.read",
       "medical-records.read", "medical-records.write", "appointments.read"
     ]
   },
