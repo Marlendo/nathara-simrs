@@ -134,7 +134,7 @@ export const CLINICAL_ROLE_MATRIX: readonly MatrixRow[] = [
 
   // ── F6: Billing tunggal + RME resume ──
   ...group("F6", [...BILLING, ...READ], "Baca tagihan & status arsip", [
-    "GET /billing", "GET /billing/me", "GET /billing/legacy/status", "GET /billing/:id"
+    "GET /billing", "GET /billing/me", "GET /billing/legacy/status", "GET /billing/visit-options", "GET /billing/:id"
   ]),
   ...group("F6", BILLING, "Buat/lunasi invoice (jalur tunggal F6)", [
     "POST /billing/invoices", "PUT /billing/invoices/:id/paid"
