@@ -244,11 +244,10 @@ function makeQueuesFixture() {
   const prisma = {
     patient: { findFirst: async ({ where }: any) => patients.find((p) => p.id === where.id && p.hospitalId === where.hospitalId) ?? null },
     doctor: {
-      findFirst: async ({ where }: any) => {
-        const doc = doctors.find((d) => d.id === where.id);
-        const dept = doc ? departments.find((x) => x.id === doc.departmentId) : null;
-        return doc && dept?.hospitalId === where.department?.hospitalId ? doc : null;
-      }
+      // DEV-0061: tenant dokter divalidasi di service lewat departmentId/jejak RS,
+      // bukan lagi relation filter `department: { hospitalId }` yang menolak
+      // dokter tanpa departemen (departmentId = null).
+      findFirst: async ({ where }: any) => doctors.find((d) => d.id === where.id) ?? null
     },
     department: { findFirst: async ({ where }: any) => departments.find((d) => d.id === where.id && d.hospitalId === where.hospitalId) ?? null },
     queueEntry: {

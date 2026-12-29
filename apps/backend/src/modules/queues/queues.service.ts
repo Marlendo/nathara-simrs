@@ -133,6 +133,54 @@ export class QueuesService {
     return umum?.id ?? this.hospitalContext.getDefaultDepartmentId();
   }
 
+  /**
+   * F-02 + perbaikan "Doctor not found" (bug 2026-12-29):
+   * - Dokter dengan departmentId terisi WAJIB departemennya milik RS sesi → 404 bila beda RS.
+   * - Dokter tanpa departmentId (dibuat via POST /doctors tanpa departemen, sehingga tidak
+   *   memiliki hospitalId pada tabel Doctor) dicek terhadap jejak RS historis
+   *   (Appointment/QueueEntry/Visit): bila pernah terikat RS lain → 404.
+   *   Bila tidak pernah terikat RS mana pun, dokter belum memiliki afiliasi RS dan diikat
+   *   eksplisit ke RS sesi melalui departemen RS sesi pada QueueEntry yang dibuat.
+   */
+  private async resolveDoctorDepartmentId(doctorId: string, hospitalId: string): Promise<string | null> {
+    const doctor = await this.prisma.doctor.findFirst({
+      where: { id: doctorId },
+      select: { id: true, departmentId: true }
+    });
+    if (!doctor) throw new NotFoundException("Doctor not found");
+
+    const CROSS_HOSPITAL_DOCTOR_MESSAGE =
+      "Doctor not found in current hospital — dokter dari RS lain tidak dapat digunakan";
+
+    if (doctor.departmentId) {
+      const dept = await this.prisma.department.findFirst({
+        where: { id: doctor.departmentId, hospitalId },
+        select: { id: true }
+      });
+      if (!dept) throw new NotFoundException(CROSS_HOSPITAL_DOCTOR_MESSAGE);
+      return doctor.departmentId;
+    }
+
+    const [crossAppointment, crossQueue, crossVisit] = await Promise.all([
+      this.prisma.appointment.findFirst({
+        where: { doctorId: doctor.id, hospitalId: { not: hospitalId } },
+        select: { id: true }
+      }),
+      this.prisma.queueEntry.findFirst({
+        where: { doctorId: doctor.id, hospitalId: { not: hospitalId } },
+        select: { id: true }
+      }),
+      this.prisma.visit.findFirst({
+        where: { doctorId: doctor.id, hospitalId: { not: hospitalId } },
+        select: { id: true }
+      })
+    ]);
+    if (crossAppointment || crossQueue || crossVisit) {
+      throw new NotFoundException(CROSS_HOSPITAL_DOCTOR_MESSAGE);
+    }
+    return null;
+  }
+
   async create(actorId: string | undefined, input: CreateQueueEntryDto, actor?: QueueActor) {
     const tenant = this.tenant(actor);
     const hospitalId = tenant ?? this.hospitalContext.getDefaultHospitalId();
@@ -144,15 +192,9 @@ export class QueuesService {
     });
     if (!patient) throw new NotFoundException("Patient not found");
 
-    let doctorDepartmentId: string | null = null;
-    if (input.doctorId) {
-      const doctor = await this.prisma.doctor.findFirst({
-        where: { id: input.doctorId, department: { hospitalId } },
-        select: { id: true, departmentId: true }
-      });
-      if (!doctor) throw new NotFoundException("Doctor not found");
-      doctorDepartmentId = doctor.departmentId;
-    }
+    const doctorDepartmentId = input.doctorId
+      ? await this.resolveDoctorDepartmentId(input.doctorId, hospitalId)
+      : null;
 
     const departmentId = await this.resolveDepartmentId(input.departmentId, doctorDepartmentId, hospitalId);
     const date = parseQueueDate(input.date);
