@@ -8,12 +8,11 @@ import { Module } from "@nestjs/common";
 
 import { AuditLogsModule } from "../audit-logs/audit-logs.module";
 
-import { VisitClosureController } from "./visit-closure.controller";
 import { VisitClosureService } from "./visit-closure.service";
 
 @Module({
   imports: [AuditLogsModule],
-  controllers: [VisitClosureController],
+  controllers: [],
   providers: [VisitClosureService],
   exports: [VisitClosureService]
 })

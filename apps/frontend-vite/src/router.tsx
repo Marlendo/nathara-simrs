@@ -37,6 +37,10 @@ import DashboardDepartmentsPage from "@/routes/dashboard-departments";
 import DashboardReportsDailyPage from "@/routes/dashboard-reports-daily";
 import DashboardProfilePage from "@/routes/dashboard-profile";
 import DashboardHospitalProfilePage from "@/routes/dashboard-hospital-profile";
+import DashboardVisitsPage from "@/routes/dashboard-visits";
+import DashboardVisitDetailPage from "@/routes/dashboard-visit-detail";
+import DashboardVisitClosurePage from "@/routes/dashboard-visit-closure";
+import DashboardVisitResumePage from "@/routes/dashboard-visit-resume";
 import AdminPage from "@/routes/admin";
 import AdminActivityLogPage from "@/routes/admin-activity-log";
 import AdminBackupPage from "@/routes/admin-backup";
@@ -57,10 +61,11 @@ import DoctorHistoryPage from "@/routes/doctor-history";
 import DoctorPatientsPage from "@/routes/doctor-patients";
 import DoctorSchedulePage from "@/routes/doctor-schedule";
 
-// [SA-SIMRS-0026 / DEV-0043] FASE B/C DIBATALKAN: 9 halaman legacy
-// (visits/visit-detail/closure/resume/rooms/occupancy/guarantors/quality/
-// analytics) DIHAPUS TOTAL dari codebase (addendum PM 2026-12-22). Tidak ada
-// import/route yang mengarah ke file/page tersebut. Tombstone tetap dipertahankan.
+// [SA-SIMRS-0026 / DEV-0043] FASE B/C DIBATALKAN: 5 halaman legacy
+// (rooms/occupancy/guarantors/quality/analytics) DIHAPUS TOTAL dari codebase
+// (addendum PM 2026-12-22). [SA-SIMRS-0033] 4 halaman Kunjungan
+// (visits/visit-detail/closure/resume) DIRESTORASI di /dashboard/visits...
+// dengan guard `requireEntry(location, "visits", context.me)`. Tombstone tetap.
 
 // [DEV-0044] /system-admin/etl & /system-admin/role-matrix DIHAPUS TOTAL
 // (keputusan human 2026-12-22). Tidak ada import/route ke kedua halaman itu.
@@ -337,6 +342,11 @@ const dashboardDepartmentsRoute = createRoute({ getParentRoute: () => appLayoutR
 const dashboardReportsDailyRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/reports/daily", beforeLoad: ({ location, context }) => requireEntry(location, "reports-daily", context.me), component: DashboardReportsDailyPage });
 const dashboardProfileRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/profile", beforeLoad: ({ location, context }) => requireEntry(location, "profile", context.me), component: DashboardProfilePage });
 const dashboardHospitalProfileRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/hospital-profile", beforeLoad: ({ location, context }) => requireEntry(location, "hospital-profile", context.me), component: DashboardHospitalProfilePage });
+// [SA-SIMRS-0033] 4 route Kunjungan — satu entry `visits` (visits.read), gating tulis per aksi.
+const dashboardVisitsRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/visits", beforeLoad: ({ location, context }) => requireEntry(location, "visits", context.me), component: DashboardVisitsPage });
+const dashboardVisitDetailRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/visits/$id", beforeLoad: ({ location, context }) => requireEntry(location, "visits", context.me), component: DashboardVisitDetailPage });
+const dashboardVisitClosureRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/visits/$id/closure", beforeLoad: ({ location, context }) => requireEntry(location, "visits", context.me), component: DashboardVisitClosurePage });
+const dashboardVisitResumeRoute = createRoute({ getParentRoute: () => appLayoutRoute, path: "dashboard/visits/$id/resume", beforeLoad: ({ location, context }) => requireEntry(location, "visits", context.me), component: DashboardVisitResumePage });
 
 // ---- (dashboard) layouts + guard (peran existing — TIDAK diubah CR ini) ----
 const doctorLayoutRoute = createRoute({
@@ -410,6 +420,10 @@ const routeTree = rootRoute.addChildren([
   legacyHospitalAdminSplatRoute,
   appLayoutRoute.addChildren([
     dashboardRoute,
+    dashboardVisitsRoute,
+    dashboardVisitDetailRoute,
+    dashboardVisitClosureRoute,
+    dashboardVisitResumeRoute,
     dashboardStaffRoute,
     dashboardDepartmentsRoute,
     dashboardReportsDailyRoute,

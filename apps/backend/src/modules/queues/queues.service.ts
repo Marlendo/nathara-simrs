@@ -21,6 +21,7 @@ import { HospitalContextService } from "../../shared/context/hospital-context.se
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
 import type { JwtPayload } from "../auth/types";
+import { resolveDepartmentId, resolveDoctorDepartmentId } from "../doctors/doctor-department.util";
 
 import { CreateQueueEntryDto } from "./dto/create-queue-entry.dto";
 
@@ -105,82 +106,6 @@ export class QueuesService {
     return entry;
   }
 
-  private async resolveDepartmentId(
-    inputDepartmentId: string | undefined,
-    doctorDepartmentId: string | null,
-    hospitalId: string
-  ): Promise<string | null> {
-    if (inputDepartmentId) {
-      const dept = await this.prisma.department.findFirst({
-        where: { id: inputDepartmentId, hospitalId },
-        select: { id: true }
-      });
-      if (!dept) throw new NotFoundException("Department not found");
-      return dept.id;
-    }
-    if (doctorDepartmentId) {
-      const dept = await this.prisma.department.findFirst({
-        where: { id: doctorDepartmentId, hospitalId },
-        select: { id: true }
-      });
-      if (!dept) throw new NotFoundException("Department not found");
-      return dept.id;
-    }
-    const umum = await this.prisma.department.findFirst({
-      where: { hospitalId, code: "UMUM" },
-      select: { id: true }
-    });
-    return umum?.id ?? this.hospitalContext.getDefaultDepartmentId();
-  }
-
-  /**
-   * F-02 + perbaikan "Doctor not found" (bug 2026-12-29):
-   * - Dokter dengan departmentId terisi WAJIB departemennya milik RS sesi → 404 bila beda RS.
-   * - Dokter tanpa departmentId (dibuat via POST /doctors tanpa departemen, sehingga tidak
-   *   memiliki hospitalId pada tabel Doctor) dicek terhadap jejak RS historis
-   *   (Appointment/QueueEntry/Visit): bila pernah terikat RS lain → 404.
-   *   Bila tidak pernah terikat RS mana pun, dokter belum memiliki afiliasi RS dan diikat
-   *   eksplisit ke RS sesi melalui departemen RS sesi pada QueueEntry yang dibuat.
-   */
-  private async resolveDoctorDepartmentId(doctorId: string, hospitalId: string): Promise<string | null> {
-    const doctor = await this.prisma.doctor.findFirst({
-      where: { id: doctorId },
-      select: { id: true, departmentId: true }
-    });
-    if (!doctor) throw new NotFoundException("Doctor not found");
-
-    const CROSS_HOSPITAL_DOCTOR_MESSAGE =
-      "Doctor not found in current hospital — dokter dari RS lain tidak dapat digunakan";
-
-    if (doctor.departmentId) {
-      const dept = await this.prisma.department.findFirst({
-        where: { id: doctor.departmentId, hospitalId },
-        select: { id: true }
-      });
-      if (!dept) throw new NotFoundException(CROSS_HOSPITAL_DOCTOR_MESSAGE);
-      return doctor.departmentId;
-    }
-
-    const [crossAppointment, crossQueue, crossVisit] = await Promise.all([
-      this.prisma.appointment.findFirst({
-        where: { doctorId: doctor.id, hospitalId: { not: hospitalId } },
-        select: { id: true }
-      }),
-      this.prisma.queueEntry.findFirst({
-        where: { doctorId: doctor.id, hospitalId: { not: hospitalId } },
-        select: { id: true }
-      }),
-      this.prisma.visit.findFirst({
-        where: { doctorId: doctor.id, hospitalId: { not: hospitalId } },
-        select: { id: true }
-      })
-    ]);
-    if (crossAppointment || crossQueue || crossVisit) {
-      throw new NotFoundException(CROSS_HOSPITAL_DOCTOR_MESSAGE);
-    }
-    return null;
-  }
-
   async create(actorId: string | undefined, input: CreateQueueEntryDto, actor?: QueueActor) {
     const tenant = this.tenant(actor);
     const hospitalId = tenant ?? this.hospitalContext.getDefaultHospitalId();
@@ -193,10 +118,16 @@ export class QueuesService {
     if (!patient) throw new NotFoundException("Patient not found");
 
     const doctorDepartmentId = input.doctorId
-      ? await this.resolveDoctorDepartmentId(input.doctorId, hospitalId)
+      ? await resolveDoctorDepartmentId(this.prisma, input.doctorId, hospitalId)
       : null;
 
-    const departmentId = await this.resolveDepartmentId(input.departmentId, doctorDepartmentId, hospitalId);
+    const departmentId = await resolveDepartmentId(
+      this.prisma,
+      this.hospitalContext,
+      input.departmentId,
+      doctorDepartmentId,
+      hospitalId
+    );
     const date = parseQueueDate(input.date);
     const { dayKey, from, to } = jakartaWindowForInstant(date);
     // Lock key DAN aggregate sama-sama memakai hospitalId (F-02).

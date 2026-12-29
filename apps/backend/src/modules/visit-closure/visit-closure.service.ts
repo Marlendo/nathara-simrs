@@ -6,6 +6,8 @@
  * - `record`: tulis 3 bentuk keluaran (PULANG/DISCHARGE/RUJUKAN) + penanda Visit + audit.
  * - `end`: cek lunas/tertanggung-penjamin + RME FINAL + resume terbit + penanda, baru tutup.
  * - Visit tertutup = read-only (dipakai hook di order/hasil/billing F2–F4).
+ * SA-SIMRS-0033 / F-1: `const tenant = requireTenantHospitalId(actor);` dengan actor
+ * wajib di setiap method (ADMIN_SSO → null lintas RS; tanpa actor/hospitalId → 403).
  * DITAHAN (roadmap Fase 5): kriteria tutup final, kasir↔RME urutan (§9.5), beda
  * Pulang vs Discharge, rujukan internal/eksternal + format surat, pengecualian koreksi.
  * NOL perubahan auth/guard/sesi, NOL seed demo, NOL data historis diubah.
@@ -21,13 +23,15 @@ import {
   VisitStatus
 } from "@prisma/client";
 
+import { requireTenantHospitalId } from "../../common/auth/tenant.util";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import type { JwtPayload } from "../auth/types";
 
 import { RecordClosureDto } from "./dto/visit-closure.dto";
 
-/** Identitas dari SupabaseSsoGuard kanonis — TANPA klaim peran klinis baru. */
-export type F5Actor = { sub: string; localUserId?: string };
+/** Principal penuh dari guard (internal maupun ADMIN_SSO) — TANPA klaim peran klinis baru. */
+export type VisitClosureActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "localUserId" | "sub">;
 
 @Injectable()
 export class VisitClosureService {
@@ -36,8 +40,15 @@ export class VisitClosureService {
     private readonly audit: AuditLogsService
   ) {}
 
-  /** Aktor audit = User lokal bila `sub` SSO dipetakan; selain itu NULL + `actorSub` di metadata. */
-  private async resolveActor(actorSub?: string) {
+  /** Aktor audit = localUserId bila ada; actorSub hanya untuk ADMIN_SSO; fallback supabaseSub jalur SSO lama. */
+  private async resolveActor(actor?: VisitClosureActor) {
+    if (actor?.localUserId) {
+      return {
+        actorId: actor.localUserId as string | null,
+        actorSub: actor.principalKind === "ADMIN_SSO" ? (actor.sub ?? null) : null
+      };
+    }
+    const actorSub = actor?.sub ?? null;
     if (!actorSub) return { actorId: null as string | null, actorSub: null as string | null };
     const user = await this.prisma.user.findUnique({
       where: { supabaseSub: actorSub },
@@ -47,9 +58,10 @@ export class VisitClosureService {
   }
 
   /** Kontrak baca penutupan untuk FE (detail kunjungan). */
-  async get(visitId: string) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id: visitId },
+  async get(visitId: string, actor: VisitClosureActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenant ? { hospitalId: tenant } : {}) },
       select: { id: true, endedAt: true, closureType: true }
     });
     if (!visit) throw new NotFoundException("Visit tidak ditemukan");
@@ -63,9 +75,10 @@ export class VisitClosureService {
   }
 
   /** [F5 / AC-2] Catat Pulang/Discharge/Rujukan. Boleh dikoreksi SEBELUM `end`. */
-  async record(actor: F5Actor, visitId: string, dto: RecordClosureDto) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id: visitId },
+  async record(actor: VisitClosureActor, visitId: string, dto: RecordClosureDto) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenant ? { hospitalId: tenant } : {}) },
       select: { id: true, endedAt: true }
     });
     if (!visit) throw new NotFoundException("Visit tidak ditemukan");
@@ -73,7 +86,7 @@ export class VisitClosureService {
       throw new BadRequestException("Kunjungan sudah ditutup — penutupan tidak bisa diubah (Fase 5 read-only)");
     }
 
-    const resolved = await this.resolveActor(actor.sub);
+    const resolved = await this.resolveActor(actor);
     const now = new Date();
     const data = {
       type: dto.type,
@@ -84,7 +97,7 @@ export class VisitClosureService {
       actorLocalId: resolved.actorId
     };
 
-    const closure = await this.prisma.$transaction(async (tx) => {
+    const closure = await this.prisma.$transaction(async (tx: any) => {
       const saved = await tx.visitClosure.upsert({
         where: { visitId },
         create: { visitId, ...data },
@@ -116,9 +129,10 @@ export class VisitClosureService {
    * [F5 / AC-1..4] Tutup kunjungan hanya bila: penanda eksplisit ADA, tagihan
    * lunas/tertanggung penjamin, dan RME ADA. Semua penolakan = 400 dengan pesan jelas.
    */
-  async end(actorSub: string | undefined, visitId: string) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id: visitId },
+  async end(actor: VisitClosureActor, visitId: string) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenant ? { hospitalId: tenant } : {}) },
       select: {
         id: true,
         appointmentId: true,
@@ -175,9 +189,9 @@ export class VisitClosureService {
       );
     }
 
-    const resolved = await this.resolveActor(actorSub);
+    const resolved = await this.resolveActor(actor);
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx: any) => {
       await tx.visit.update({
         where: { id: visitId },
         data: { endedAt: now, status: VisitStatus.DONE }
@@ -209,6 +223,6 @@ export class VisitClosureService {
       }
     });
 
-    return this.get(visitId);
+    return this.get(visitId, actor);
   }
 }

@@ -10,6 +10,9 @@
  *   entri `phase="A"` — entri B/C tidak boleh termuat di build ini (cegah menu
  *   ke halaman yang belum ada / 401 storm).
  *
+ *   [SA-SIMRS-0033] Entri `visits` direstorasi phase A (pintu internal `/visits`,
+ *   permission `visits.read`); 5 halaman lain tetap terhapus.
+ *
  *   Aturan `door` (addendum F-3): `internal` hanya untuk principal internal;
  *   `sso` hanya untuk `ADMIN_SSO`; `any` untuk keduanya (tetap butuh izin).
  *   Wildcard `*` milik `ADMIN_SSO` TIDAK membuka halaman `door="internal"`.
@@ -25,6 +28,7 @@ import {
   Activity,
   Building2,
   Calendar,
+  CalendarClock,
   ClipboardList,
   Database,
   FileText,
@@ -73,15 +77,16 @@ export type NavEntry = {
 export type MeView = Pick<AuthUser, "permissions" | "ssoPrincipal" | "roles">;
 
 /**
- * SSOT FASE A. Hanya entri phase="A". Halaman FASE B/C (kunjungan, ruang,
- * penempatan, penjamin, mutu, analitik, resume) DIHAPUS TOTAL dari codebase
- * (addendum PM 2026-12-22) — lihat laporan DEV-0043.
+ * SSOT FASE A. Hanya entri phase="A". [SA-SIMRS-0033] Halaman Kunjungan
+ * (`visits` + detail/closure/resume) direstorasi; ruang, penempatan, penjamin,
+ * mutu, analitik tetap DIHAPUS TOTAL (addendum PM 2026-12-22 / DEV-0043).
  */
 export const NAV_REGISTRY: readonly NavEntry[] = [
   // Operasional
   { id: "dashboard", href: "/dashboard", label: "Ringkasan", group: "Operasional", icon: LayoutDashboard, door: "any", phase: "A" },
   { id: "appointments", href: "/appointments", label: "Janji Temu", group: "Operasional", icon: Calendar, door: "any", permissions: ["appointments.read"], phase: "A" },
   { id: "queues", href: "/queues", label: "Antrean", group: "Operasional", icon: ClipboardList, door: "any", permissions: ["queues.read"], phase: "A" },
+  { id: "visits", href: "/dashboard/visits", label: "Kunjungan", group: "Operasional", icon: CalendarClock, door: "any", permissions: ["visits.read"], phase: "A" },
   { id: "billing", href: "/billing", label: "Tagihan", group: "Operasional", icon: Wallet, door: "any", permissions: ["billing.read"], phase: "A" },
   // Master Data
   { id: "patients", href: "/patients", label: "Pasien", group: "Master Data", icon: Activity, door: "any", permissions: ["patients.read"], phase: "A" },

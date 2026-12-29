@@ -1,41 +1,18 @@
 /**
  * @file f1-api.ts
  * @path apps/frontend/src/lib/f1-api.ts
- * @description [F1 / Opsi B] Klien API tiga jalur + Master Ruang/Bed + hunian Nathara SIMRS.
- * Semua request memakai `api` (withCredentials → cookie sesi SSO httpOnly). NOL token lokal.
+ * @description [F1 / Opsi B] Klien API Master Ruang/Bed + hunian Nathara SIMRS.
+ * [SA-SIMRS-0033] Fungsi `/pathways/visits*` dihapus; halaman internal memakai
+ * `lib/simrs-api.ts` (pintu `/visits`). Semua request lewat `api` existing. NOL token lokal.
  */
 
 import { api } from "@/lib/api";
-import type { GuarantorRef } from "@/lib/guarantors-api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
+import type { VisitJalur } from "@/lib/types";
 
-export type VisitJalur = "RAJAL" | "IGD" | "RANAP";
+/** [SA-SIMRS-0033] SSOT jalur di lib/types.ts — re-export untuk f3-api & staff-orders. */
+export type { VisitJalur } from "@/lib/types";
 export type HunianStatus = "TERISI" | "KOSONG" | "NON_AKTIF";
-
-export type F1Visit = {
-  id: string;
-  jalur: VisitJalur;
-  status: string;
-  complaint: string | null;
-  diagnosis: string | null;
-  startedAt: string;
-  endedAt: string | null;
-  patient: { id: string; mrn: string; name: string };
-  doctor: { id: string; code: string; name: string };
-  department: { id: string; code: string; name: string } | null;
-  /** [F2 / AC-2] Penjamin kunjungan (null = UMUM/MANDIRI). */
-  guarantor: GuarantorRef | null;
-  assessments: { id: string; notes: string | null; assessedAt: string }[];
-  triages: { id: string; notes: string | null; actionReferred: boolean; triagedAt: string }[];
-  admission: { id: string; reason: string | null; careReferred: boolean; admittedAt: string } | null;
-  occupancies: {
-    id: string;
-    bedId: string;
-    startedAt: string;
-    endedAt: string | null;
-    bed: { id: string; code: string; room: { id: string; code: string; name: string } };
-  }[];
-};
 
 export type F1Room = {
   id: string;
@@ -96,45 +73,9 @@ function unwrapList<T>(payload: unknown): T[] {
 
 export { getApiErrorMessage };
 
-// ── 3 jalur ──
-export async function listPathwayVisits(params?: { jalur?: VisitJalur; page?: number; limit?: number; q?: string }) {
-  const res = await api.get("/pathways/visits", { params });
-  const body = res.data as { success?: boolean; data?: F1Visit[]; meta?: { total: number } };
-  return { data: body.data ?? [], meta: body.meta ?? { total: 0 } };
-}
-
-export async function createPathwayVisit(input: {
-  patientId: string;
-  doctorId: string;
-  jalur: VisitJalur;
-  departmentId?: string;
-  complaint?: string;
-  /** [F2] Opsional; kosong = UMUM/MANDIRI. */
-  guarantorId?: string;
-}) {
-  const res = await api.post("/pathways/visits", input);
-  return unwrap<F1Visit>(res.data);
-}
-
-export async function getPathwayVisit(id: string) {
-  const res = await api.get(`/pathways/visits/${id}`);
-  return unwrap<F1Visit>(res.data);
-}
-
-export async function upsertAssessment(id: string, notes: string) {
-  const res = await api.post(`/pathways/visits/${id}/assessment`, { notes });
-  return unwrap<{ id: string }>(res.data);
-}
-
-export async function upsertTriage(id: string, input: { notes: string; actionReferred?: boolean }) {
-  const res = await api.post(`/pathways/visits/${id}/triage`, input);
-  return unwrap<{ id: string }>(res.data);
-}
-
-export async function updateAdmission(id: string, input: { reason?: string; careReferred?: boolean }) {
-  const res = await api.patch(`/pathways/visits/${id}/admission`, input);
-  return unwrap<{ id: string }>(res.data);
-}
+// [SA-SIMRS-0033 §4] Fungsi jalur SSOVisit (/pathways/visits*) DIHAPUS:
+// pemanggil hidup bermigrasi ke klien internal simrs-api.ts (listVisits, getVisit,
+// createVisit, upsertVisitAssessment, upsertVisitTriage, updateVisitAdmission).
 
 // ── Master Ruang / Bed ──
 export async function listRooms() {

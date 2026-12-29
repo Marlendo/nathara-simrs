@@ -10,19 +10,6 @@
 import { api } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
-export type F6Resume = {
-  id: string;
-  visitId: string;
-  medicalRecordId: string;
-  /** Ringkasan: Diagnosis • Tindakan • Resep • Hasil tersedia (APPROVED). */
-  summary: string;
-  issuedAt: string;
-  actorSub: string | null;
-  actorLocalId: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
 export type F6LegacyBillingStatus = {
   activePath: "BillingInvoice";
   archivedPaths: string[];
@@ -38,11 +25,8 @@ function unwrap<T>(payload: unknown): T {
   return (body?.data ?? body) as T;
 }
 
-/** [AC-2] Resume per Visit — tersedia setelah RME difinalkan. */
-export async function getResume(visitId: string): Promise<F6Resume> {
-  const res = await api.get(`/medical-records/visit/${visitId}/resume`);
-  return unwrap<F6Resume>(res.data);
-}
+// [SA-SIMRS-0033 §4] getResume (jalur SSO /medical-records/visit/:id/resume) DIHAPUS;
+// pengganti internal: getVisitResume di simrs-api.ts → GET /visits/:id/resume.
 
 /** [AC-1] Bukti terukur: satu jalur invoice aktif, jalur warisan dibekukan. */
 export async function getLegacyBillingStatus(): Promise<F6LegacyBillingStatus> {

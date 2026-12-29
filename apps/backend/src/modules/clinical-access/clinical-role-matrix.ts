@@ -76,6 +76,9 @@ export const CLINICAL_ROLE_MATRIX: readonly MatrixRow[] = [
   ...group("F1", ORDER, "Asesmen Rajal/IGD & admisi Ranap (tahap 4a–4c)", [
     "POST /pathways/visits/:id/assessment", "POST /pathways/visits/:id/triage", "PATCH /pathways/visits/:id/admission"
   ]),
+  ...group("F1", ["DOCTOR", "NURSE", "SYSTEM_ADMIN"], "Asesmen/triage/admisi via pintu internal visits.write", [
+    "POST /visits/:id/assessment", "POST /visits/:id/triage", "PATCH /visits/:id/admission"
+  ]),
   ...group("F1", READ, "Baca master ruang/bed", ["GET /rooms", "GET /rooms/:id", "GET /beds", "GET /beds/:id"]),
   ...group("F1", MASTER, "Master Ruang/Bed penuh (Opsi B — AC-R1)", [
     "POST /rooms", "PATCH /rooms/:id", "DELETE /rooms/:id", "POST /beds", "PATCH /beds/:id", "DELETE /beds/:id"
@@ -125,7 +128,8 @@ export const CLINICAL_ROLE_MATRIX: readonly MatrixRow[] = [
   ...group("F5", READ, "Baca kunjungan & status penutupan", [
     "GET /visits", "GET /visits/me", "GET /visits/:id", "GET /visits/:id/closure"
   ]),
-  ...group("F5", REGISTRATION, "Registrasi & data kunjungan", ["POST /visits", "PUT /visits/:id"]),
+  ...group("F5", REGISTRATION, "Data kunjungan (update)", ["PUT /visits/:id"]),
+  ...group("F5", ["DOCTOR", "NURSE", "SYSTEM_ADMIN"], "Registrasi kunjungan oleh DOCTOR/NURSE (visits.write) — kunci human 2026-12-29", ["POST /visits"]),
   ...group("F5", ["DOCTOR", "NURSE", "RECEPTIONIST", "HOSPITAL_ADMIN", "SYSTEM_ADMIN"],
     "Penutupan eksplisit Pulang/Discharge/Rujukan (tahap 9)", ["POST /visits/:id/closure"]),
   ...group("F5", ["DOCTOR", "NURSE", "HOSPITAL_ADMIN", "SYSTEM_ADMIN"], "Akhir kunjungan dengan cek lunas/RME", [
@@ -140,7 +144,7 @@ export const CLINICAL_ROLE_MATRIX: readonly MatrixRow[] = [
     "POST /billing/invoices", "PUT /billing/invoices/:id/paid"
   ]),
   ...group("F6", READ, "Baca RME & resume", [
-    "GET /medical-records/visit/:visitId", "GET /medical-records/visit/:visitId/resume", "GET /medical-records/:id"
+    "GET /medical-records/visit/:visitId", "GET /medical-records/visit/:visitId/resume", "GET /medical-records/:id", "GET /visits/:id/resume"
   ]),
   ...group("F6", RME, "Tulis/finalkan RME & resume", [
     "POST /medical-records/visit/:visitId", "PATCH /medical-records/:id",

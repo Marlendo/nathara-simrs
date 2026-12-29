@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { listPathwayVisits, type VisitJalur } from "@/lib/f1-api";
 import {
   createClinicalOrder,
   createMedicalAction,
@@ -34,7 +33,8 @@ import {
   type F3OrderStatus,
   type F3OrderType
 } from "@/lib/f3-api";
-import { listDoctors } from "@/lib/simrs-api";
+import { listDoctors, listVisits } from "@/lib/simrs-api";
+import type { VisitJalur } from "@/lib/types";
 
 const TYPES: { value: F3OrderType; label: string }[] = [
   { value: "LABORATORY", label: "Laboratorium" },
@@ -92,7 +92,8 @@ export default function ClinicalOrdersPage() {
     await qc.invalidateQueries({ queryKey: ["f3-catalog"] });
   };
 
-  const visits = useQuery({ queryKey: ["f1-visits"], queryFn: () => listPathwayVisits({ limit: 100 }) });
+  // [SA-SIMRS-0033 §4] Satu jalur internal untuk semua FE (pintu /visits, bukan /pathways/visits).
+  const visits = useQuery({ queryKey: ["f1-visits"], queryFn: () => listVisits({ limit: 100 }) });
   const doctors = useQuery({ queryKey: ["f3-doctors"], queryFn: () => listDoctors({ limit: 100 }) });
   const catalog = useQuery({ queryKey: ["f3-catalog"], queryFn: listMedicalActions });
   const orders = useQuery({
@@ -102,7 +103,7 @@ export default function ClinicalOrdersPage() {
 
   const selectedVisit = visits.data?.data?.find((v) => v.id === form.visitId);
   useEffect(() => {
-    if (selectedVisit) setForm((f) => ({ ...f, doctorId: f.doctorId || selectedVisit.doctor.id }));
+    if (selectedVisit) setForm((f) => ({ ...f, doctorId: f.doctorId || selectedVisit.doctor?.id || "" }));
   }, [selectedVisit]);
 
   const create = useMutation({
@@ -209,13 +210,13 @@ export default function ClinicalOrdersPage() {
                 <option value="">— pilih kunjungan —</option>
                 {(visits.data?.data ?? []).map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.patient.name} · {v.jalur} · {new Date(v.startedAt).toLocaleDateString("id-ID")}
+                    {v.patient?.name ?? "-"} · {v.jalur} · {new Date(v.startedAt).toLocaleDateString("id-ID")}
                   </option>
                 ))}
               </select>
               {selectedVisit ? (
                 <p className="text-xs text-muted-foreground">
-                  Jalur {selectedVisit.jalur} · {selectedVisit.patient.mrn}
+                  Jalur {selectedVisit.jalur} · {selectedVisit.patient?.mrn ?? "-"}
                   {selectedVisit.jalur === "IGD"
                     ? " · Triage IGD wajib tercatat sebelum order (F1 AC-3)"
                     : ""}

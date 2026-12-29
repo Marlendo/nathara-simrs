@@ -31,8 +31,16 @@ import type {
   ResetPasswordResult,
   Role,
   User,
-  Visit
+  Visit,
+  VisitClosure,
+  VisitClosureState,
+  VisitClosureType,
+  VisitDetail,
+  VisitJalur,
+  VisitResume
 } from "@/lib/types";
+
+export type { VisitClosure, VisitClosureState, VisitClosureType, VisitDetail, VisitJalur, VisitResume } from "@/lib/types";
 
 function unwrap<T>(payload: ApiEnvelope<T> | T): T {
   if (
@@ -269,7 +277,7 @@ export async function deleteMedicine(id: string) {
   return unwrap<{ id: string }>(response.data);
 }
 
-export async function listVisits(params?: { page?: number; limit?: number; q?: string }) {
+export async function listVisits(params?: { jalur?: VisitJalur; page?: number; limit?: number; q?: string }) {
   const response = await api.get<ApiEnvelope<Visit[]>>("/visits", { params });
   return unwrapPaginated<Visit>(response.data as ApiEnvelope<Visit[]>);
 }
@@ -277,6 +285,75 @@ export async function listVisits(params?: { page?: number; limit?: number; q?: s
 export async function listMyVisits(params?: { page?: number; limit?: number; q?: string }) {
   const response = await api.get<ApiEnvelope<Visit[]>>("/visits/me", { params });
   return unwrapPaginated<Visit>(response.data as ApiEnvelope<Visit[]>);
+}
+
+// ── [SA-SIMRS-0033] Klien internal halaman Kunjungan (pintu /visits, BUKAN /pathways/*) ──
+
+export async function getVisit(id: string): Promise<VisitDetail> {
+  const response = await api.get<ApiEnvelope<VisitDetail>>(`/visits/${id}`);
+  return unwrap<VisitDetail>(response.data);
+}
+
+/** [D1] Form v1 tanpa penjamin → guarantorId null (UMUM/MANDIRI). */
+export async function createVisit(input: {
+  patientId: string;
+  doctorId: string;
+  jalur: VisitJalur;
+  complaint?: string;
+}): Promise<VisitDetail> {
+  const response = await api.post<ApiEnvelope<VisitDetail>>("/visits", input);
+  return unwrap<VisitDetail>(response.data);
+}
+
+export async function upsertVisitAssessment(id: string, notes: string): Promise<{ id: string }> {
+  const response = await api.post<ApiEnvelope<{ id: string }>>(`/visits/${id}/assessment`, { notes });
+  return unwrap<{ id: string }>(response.data);
+}
+
+export async function upsertVisitTriage(
+  id: string,
+  input: { notes?: string; actionReferred?: boolean }
+): Promise<{ id: string }> {
+  const response = await api.post<ApiEnvelope<{ id: string }>>(`/visits/${id}/triage`, input);
+  return unwrap<{ id: string }>(response.data);
+}
+
+export async function updateVisitAdmission(
+  id: string,
+  input: { reason?: string; careReferred?: boolean }
+): Promise<{ id: string }> {
+  const response = await api.patch<ApiEnvelope<{ id: string }>>(`/visits/${id}/admission`, input);
+  return unwrap<{ id: string }>(response.data);
+}
+
+/** [F5] Penanda + rekam penutupan (GET /visits/:id/closure). */
+export async function getVisitClosure(id: string): Promise<VisitClosureState> {
+  const response = await api.get<ApiEnvelope<VisitClosureState>>(`/visits/${id}/closure`);
+  return unwrap<VisitClosureState>(response.data);
+}
+
+/** [F5] Catat/koreksi PULANG | DISCHARGE | RUJUKAN sebelum Visit ditutup. */
+export async function recordVisitClosure(
+  id: string,
+  input: { type: VisitClosureType; destination?: string; notes?: string }
+): Promise<VisitClosure & { endedAt: string | null }> {
+  const response = await api.post<ApiEnvelope<VisitClosure & { endedAt: string | null }>>(
+    `/visits/${id}/closure`,
+    input
+  );
+  return unwrap<VisitClosure & { endedAt: string | null }>(response.data);
+}
+
+/** [F5] Akhiri kunjungan — BE memeriksa penanda, tagihan, RME FINAL & resume. */
+export async function endVisit(id: string): Promise<VisitClosureState> {
+  const response = await api.put<ApiEnvelope<VisitClosureState>>(`/visits/${id}/end`);
+  return unwrap<VisitClosureState>(response.data);
+}
+
+/** [F6 / D5] Baca resume per Visit melalui pintu internal. */
+export async function getVisitResume(id: string): Promise<VisitResume> {
+  const response = await api.get<ApiEnvelope<VisitResume>>(`/visits/${id}/resume`);
+  return unwrap<VisitResume>(response.data);
 }
 
 export type BillingVisitOption = {

@@ -1,8 +1,9 @@
 /**
  * @file prune-dormant.test.ts — [DEV-0043] Prune 9 halaman dormant.
  * @description Murni (tanpa DOM/fetch/secret/PII). Mengunci addendum PM
- *   2026-12-22: FASE B/C dibatalkan, 9 halaman DIHAPUS TOTAL, tombstone tetap,
+ *   2026-12-22: FASE B/C dibatalkan, 5 halaman DIHAPUS TOTAL, tombstone tetap,
  *   tidak ada import/file mati, /admin /system-admin /users tetap SSO-only.
+ *   [SA-SIMRS-0033] 4 halaman Kunjungan direstorasi di /dashboard/visits...
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,11 +33,7 @@ const DELETED_PAGES = [
   "hospital-admin-guarantors",
   "hospital-admin-occupancy",
   "hospital-admin-quality",
-  "hospital-admin-rooms",
-  "hospital-admin-visit-closure",
-  "hospital-admin-visit-detail",
-  "hospital-admin-visit-resume",
-  "hospital-admin-visits"
+  "hospital-admin-rooms"
 ] as const;
 
 const DELETED_MODULES = ["f5-api"] as const;
@@ -49,7 +46,7 @@ const RETAINED_MODULES = [
   "guarantors-api", "hospital-admin-api"
 ] as const;
 
-describe("DEV-0043 — 9 halaman dormant + modul eksklusif dihapus total", () => {
+describe("DEV-0043 — 5 halaman dormant + modul eksklusif dihapus total", () => {
   it("file page dan f5-api tidak ada lagi di disk", () => {
     for (const page of DELETED_PAGES) {
       expect(existsSync(join(srcRoot, "routes", `${page}.tsx`)), page).toBe(false);
@@ -86,12 +83,19 @@ describe("DEV-0043 — 9 halaman dormant + modul eksklusif dihapus total", () =>
 describe("DEV-0043 — route: terhapus tidak bisa diakses, tombstone & SSO tetap", () => {
   const fullPaths = Object.values(router.routesById).map((r) => r.fullPath);
 
-  it("route 9 halaman terhapus TIDAK terdaftar", () => {
+  it("[SA-SIMRS-0033] 4 route Kunjungan direstorasi dengan guard visits.read", () => {
     for (const p of [
       "/dashboard/visits",
       "/dashboard/visits/$id",
       "/dashboard/visits/$id/closure",
-      "/dashboard/visits/$id/resume",
+      "/dashboard/visits/$id/resume"
+    ]) {
+      expect(fullPaths, p).toContain(p);
+    }
+  });
+
+  it("route 5 halaman Fase B/C yang dibatalkan TIDAK terdaftar", () => {
+    for (const p of [
       "/dashboard/rooms",
       "/dashboard/occupancy",
       "/dashboard/guarantors",

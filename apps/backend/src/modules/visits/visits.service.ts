@@ -4,22 +4,33 @@
  * @description Service bisnis visits: logika domain & Prisma. Kunjungan klinis: registrasi kunjungan, diagnosis, hubungan ke rekam medis.
  * [F1] Diskriminator jalur + asesmen/triage/admisi relasional dibuat saat Visit dibuat (AC-2/3/4).
  * Pindah-jalur DITAHAN: `jalur` DITOLAK saat update.
+ * [SA-SIMRS-0033 / F-1] `const tenant = requireTenantHospitalId(actor);` dengan actor objek
+ * penuh WAJIB di semua method (ADMIN_SSO → null lintas RS; tanpa actor/hospitalId → 403).
+ * `listMine` dikecualikan eksplisit (patient-scoped dari identitas terautentikasi, §3.11).
  * @see docs/CODEBASE.md — dokumentasi arsitektur lengkap SIMRS
  */
 
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { AppointmentStatus, AuditAction, VisitJalur } from "@prisma/client";
 
+import { requireTenantHospitalId } from "../../common/auth/tenant.util";
 import { toSkipTake } from "../../common/pagination/pagination";
 import { HospitalContextService } from "../../shared/context/hospital-context.service";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import type { JwtPayload } from "../auth/types";
+import { resolveDepartmentId, resolveDoctorDepartmentId } from "../doctors/doctor-department.util";
+import { MedicalRecordsService } from "../medical-records/medical-records.service";
 // [F5] Penutupan eksplisit didelegasikan — service ini TIDAK mengandung cek lunas/RME lagi.
 import { VisitClosureService } from "../visit-closure/visit-closure.service";
+import { RecordClosureDto } from "../visit-closure/dto/visit-closure.dto";
 
 import { CreateVisitDto } from "./dto/create-visit.dto";
 import { ListVisitsDto } from "./dto/list-visits.dto";
 import { UpdateVisitDto } from "./dto/update-visit.dto";
+
+/** Principal penuh dari guard (internal maupun ADMIN_SSO) — TANPA klaim peran klinis baru. */
+export type VisitActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "localUserId" | "sub">;
 
 @Injectable()
 export class VisitsService {
@@ -27,26 +38,9 @@ export class VisitsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditLogsService,
     private readonly hospitalContext: HospitalContextService,
-    private readonly closure: VisitClosureService
+    private readonly closure: VisitClosureService,
+    private readonly medicalRecords: MedicalRecordsService
   ) {}
-
-  private async ensureRelations(input: CreateVisitDto) {
-    const [patient, doctor] = await Promise.all([
-      this.prisma.patient.findUnique({ where: { id: input.patientId }, select: { id: true } }),
-      this.prisma.doctor.findUnique({ where: { id: input.doctorId }, select: { id: true, departmentId: true } })
-    ]);
-    if (!patient) throw new NotFoundException("Patient not found");
-    if (!doctor) throw new NotFoundException("Doctor not found");
-
-    if (input.appointmentId) {
-      const appt = await this.prisma.appointment.findUnique({ where: { id: input.appointmentId } });
-      if (!appt) throw new NotFoundException("Appointment not found");
-      if (appt.patientId !== input.patientId || appt.doctorId !== input.doctorId) {
-        throw new NotFoundException("Appointment does not match patient and doctor");
-      }
-    }
-    return doctor;
-  }
 
   private async ensurePatientProfile(userId: string) {
     const patient = await this.prisma.patient.findFirst({ where: { userId }, select: { id: true } });
@@ -67,9 +61,10 @@ export class VisitsService {
     }
   }
 
-  async list(query: ListVisitsDto) {
+  async list(query: ListVisitsDto, actor: VisitActor) {
+    const tenant = requireTenantHospitalId(actor);
     const { skip, take, page, limit } = toSkipTake(query.page, query.limit);
-    const where: any = query.jalur ? { jalur: query.jalur } : {};
+    const where: any = { ...(tenant ? { hospitalId: tenant } : {}), ...(query.jalur ? { jalur: query.jalur } : {}) };
     if (query.q) {
       where.OR = [
         { patient: { name: { contains: query.q, mode: "insensitive" as const } } },
@@ -97,6 +92,7 @@ export class VisitsService {
     return { data, meta: { page, limit, total } };
   }
 
+  /** [SA-SIMRS-0033 §3.11] Patient-scoped dari identitas terautentikasi — TANPA filter tenant RS. */
   async listMine(userId: string, query: ListVisitsDto) {
     const patientId = await this.ensurePatientProfile(userId);
     const { skip, take, page, limit } = toSkipTake(query.page, query.limit);
@@ -129,9 +125,10 @@ export class VisitsService {
     return { data, meta: { page, limit, total } };
   }
 
-  async get(id: string) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id },
+  async get(id: string, actor: VisitActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id, ...(tenant ? { hospitalId: tenant } : {}) },
       include: {
         patient: { select: { id: true, mrn: true, name: true } },
         doctor: { select: { id: true, code: true, name: true, specialty: true } },
@@ -156,26 +153,45 @@ export class VisitsService {
     return visit;
   }
 
-  async create(actorId: string | undefined, input: CreateVisitDto) {
-    const doctor = await this.ensureRelations(input);
-    const hospitalId = this.hospitalContext.getDefaultHospitalId();
+  async create(actorId: string | undefined, input: CreateVisitDto, actor: VisitActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const hospitalId = tenant ?? this.hospitalContext.getDefaultHospitalId();
+
+    // [F-02] Pasien wajib milik RS sesi → 404 anti-enumerasi.
+    const patient = await this.prisma.patient.findFirst({
+      where: { id: input.patientId, hospitalId },
+      select: { id: true }
+    });
+    if (!patient) throw new NotFoundException("Patient not found");
+
+    // Helper bersama 0061: dokter berdepartemen RS lain / berjejak RS lain → 404;
+    // dokter departmentId=NULL tanpa jejak → null (diikat ke UMUM RS sesi).
+    const doctorDepartmentId = await resolveDoctorDepartmentId(this.prisma, input.doctorId, hospitalId);
+
+    if (input.appointmentId) {
+      const appt = await this.prisma.appointment.findFirst({
+        where: { id: input.appointmentId, hospitalId }
+      });
+      if (!appt) throw new NotFoundException("Appointment not found");
+      if (appt.patientId !== input.patientId || appt.doctorId !== input.doctorId) {
+        throw new NotFoundException("Appointment does not match patient and doctor");
+      }
+    }
+
+    // [F1] Rantai departemen hasil: eksplisit → dokter → UMUM RS sesi → default warisan.
+    const departmentId = await resolveDepartmentId(
+      this.prisma,
+      this.hospitalContext,
+      input.departmentId,
+      doctorDepartmentId,
+      hospitalId
+    );
+
     // [F2 / AC-2] Penjamin opsional saat pendaftaran; wajib satu RS dengan Visit bila diisi.
     await this.ensureGuarantor(input.guarantorId, hospitalId);
 
-    // [F1] Poli tujuan eksplisit wajib berada di RS yang sama (AC-2).
-    let departmentId = doctor?.departmentId ?? this.hospitalContext.getDefaultDepartmentId();
-    if (input.departmentId) {
-      const dept = await this.prisma.department.findUnique({
-        where: { id: input.departmentId },
-        select: { id: true, hospitalId: true }
-      });
-      if (!dept) throw new NotFoundException("Department not found");
-      if (dept.hospitalId !== hospitalId) throw new BadRequestException("Department bukan milik rumah sakit aktif");
-      departmentId = dept.id;
-    }
-
     // [F1] Satu transaksi: Visit + record jalur minimum. Tanpa jalur sudah ditolak DTO (400).
-    const visit = await this.prisma.$transaction(async (tx) => {
+    const visit = await this.prisma.$transaction(async (tx: any) => {
       const created = await tx.visit.create({
         data: {
           patientId: input.patientId,
@@ -217,13 +233,14 @@ export class VisitsService {
       entity: "Visit",
       entityId: visit.id,
       description: `Visit baru jalur ${input.jalur}`,
-      metadata: { jalur: input.jalur, guarantorId: input.guarantorId ?? null }
+      metadata: { jalur: input.jalur, guarantorId: input.guarantorId ?? null, hospitalId }
     });
-    return this.get(visit.id);
+    return this.get(visit.id, actor);
   }
 
-  async update(actorId: string | undefined, id: string, input: UpdateVisitDto) {
-    const visit = await this.get(id);
+  async update(actorId: string | undefined, id: string, input: UpdateVisitDto, actor: VisitActor) {
+    requireTenantHospitalId(actor);
+    const visit = await this.get(id, actor);
 
     // [F5 / AC-4] Visit tertutup = read-only; detail pengecualian koreksi DITAHAN.
     if (visit.endedAt) {
@@ -240,15 +257,20 @@ export class VisitsService {
     }
 
     if (input.patientId) {
-      const patient = await this.prisma.patient.findUnique({ where: { id: input.patientId }, select: { id: true } });
+      const patient = await this.prisma.patient.findFirst({
+        where: { id: input.patientId, hospitalId: visit.hospitalId },
+        select: { id: true }
+      });
       if (!patient) throw new NotFoundException("Patient not found");
     }
     if (input.doctorId) {
-      const doctor = await this.prisma.doctor.findUnique({ where: { id: input.doctorId }, select: { id: true } });
-      if (!doctor) throw new NotFoundException("Doctor not found");
+      await resolveDoctorDepartmentId(this.prisma, input.doctorId, visit.hospitalId);
     }
     if (input.appointmentId) {
-      const appt = await this.prisma.appointment.findUnique({ where: { id: input.appointmentId }, select: { id: true } });
+      const appt = await this.prisma.appointment.findFirst({
+        where: { id: input.appointmentId, hospitalId: visit.hospitalId },
+        select: { id: true }
+      });
       if (!appt) throw new NotFoundException("Appointment not found");
     }
     // [F2] Koreksi penjamin hanya di pendaftaran; kasir mewarisi (tak boleh ganti — DITAHAN).
@@ -272,22 +294,25 @@ export class VisitsService {
       entityId: id,
       metadata: { guarantorId: input.guarantorId ?? null }
     });
-    return this.get(id);
+    return this.get(id, actor);
   }
 
   /**
    * [F5] Tutup kunjungan. Semua cek (penanda Pulang/Discharge/Rujukan, tagihan
    * lunas/tertanggung, RME ADA) + audit berada di VisitClosureService — endpoint
    * `PUT /visits/:id/end` tidak berubah demi kompatibilitas klien.
+   * [F-2] Objek actor penuh diteruskan ke closure.end agar VISIT_END.actorId terisi.
    */
-  async end(actorId: string | undefined, id: string) {
-    return this.closure.end(actorId, id);
+  async end(actorId: string | undefined, id: string, actor: VisitActor) {
+    requireTenantHospitalId(actor);
+    return this.closure.end(actor, id);
   }
 
   // ── [F1] Asesmen / Triage / Admisi minimum (isi klinis final DITAHAN) ──
 
-  async upsertAssessment(actorId: string | undefined, visitId: string, input: { notes?: string }) {
-    const visit = await this.get(visitId);
+  async upsertAssessment(actorId: string | undefined, visitId: string, input: { notes?: string }, actor: VisitActor) {
+    requireTenantHospitalId(actor);
+    const visit = await this.get(visitId, actor);
     if (visit.jalur !== VisitJalur.RAJAL && visit.jalur !== VisitJalur.IGD) {
       throw new BadRequestException("Asesmen tersedia untuk jalur RAJAL/IGD saja");
     }
@@ -306,9 +331,11 @@ export class VisitsService {
   async upsertTriage(
     actorId: string | undefined,
     visitId: string,
-    input: { notes?: string; actionReferred?: boolean }
+    input: { notes?: string; actionReferred?: boolean },
+    actor: VisitActor
   ) {
-    const visit = await this.get(visitId);
+    requireTenantHospitalId(actor);
+    const visit = await this.get(visitId, actor);
     if (visit.jalur !== VisitJalur.IGD) {
       throw new BadRequestException("Triage hanya untuk jalur IGD");
     }
@@ -334,9 +361,11 @@ export class VisitsService {
   async updateAdmission(
     actorId: string | undefined,
     visitId: string,
-    input: { reason?: string; careReferred?: boolean }
+    input: { reason?: string; careReferred?: boolean },
+    actor: VisitActor
   ) {
-    const visit = await this.get(visitId);
+    requireTenantHospitalId(actor);
+    const visit = await this.get(visitId, actor);
     if (visit.jalur !== VisitJalur.RANAP) {
       throw new BadRequestException("Admisi Ranap hanya untuk jalur RANAP");
     }
@@ -352,5 +381,22 @@ export class VisitsService {
       description: "Admisi Ranap minimum diperbarui"
     });
     return record;
+  }
+
+  // ── [SA-SIMRS-0033 §3.5 / §3.8] Passthrough closure & resume (tenant fail-closed) ──
+
+  async getClosure(visitId: string, actor: VisitActor) {
+    requireTenantHospitalId(actor);
+    return this.closure.get(visitId, actor);
+  }
+
+  async recordClosure(actorId: string | undefined, visitId: string, dto: RecordClosureDto, actor: VisitActor) {
+    requireTenantHospitalId(actor);
+    return this.closure.record(actor, visitId, dto);
+  }
+
+  async getResumeByVisit(visitId: string, actor: VisitActor) {
+    await this.get(visitId, actor);
+    return this.medicalRecords.getResumeByVisit(visitId);
   }
 }

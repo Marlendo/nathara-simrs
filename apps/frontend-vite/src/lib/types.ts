@@ -171,8 +171,13 @@ export type Medicine = {
 /** [F2] Referensi master Penjamin — NULL ditampilkan sebagai UMUM/MANDIRI. */
 export type GuarantorRef = { id: string; code: string; name: string };
 
+/** [SA-SIMRS-0033] SSOT jalur kunjungan (dire-export f1-api tanpa perubahan pemanggil). */
+export type VisitJalur = "RAJAL" | "IGD" | "RANAP";
+
 export type Visit = {
   id: string;
+  hospitalId?: string;
+  jalur?: VisitJalur;
   startedAt: string;
   endedAt?: string | null;
   complaint?: string | null;
@@ -180,12 +185,66 @@ export type Visit = {
   patientId: string;
   doctorId: string;
   appointmentId?: string | null;
+  departmentId?: string | null;
+  closureType?: "PULANG" | "DISCHARGE" | "RUJUKAN" | null;
   patient?: Pick<Patient, "id" | "mrn" | "name">;
-  doctor?: Pick<Doctor, "id" | "code" | "name">;
+  doctor?: Pick<Doctor, "id" | "code" | "name" | "specialty">;
+  department?: { id: string; code: string; name: string } | null;
   appointment?: { id: string; status?: AppointmentStatus; scheduledAt?: string } | null;
   invoice?: { id: string; number?: string; status?: "UNPAID" | "PAID"; total?: number } | null;
   /** [F2 / AC-2] Penjamin saat pendaftaran; null = UMUM/MANDIRI. */
   guarantor?: GuarantorRef | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** [SA-SIMRS-0033] Detail penuh dari GET /visits/:id (asesmen/triage/admisi/hunian/closure). */
+export type VisitDetail = Visit & {
+  assessments: { id: string; notes: string | null; assessedAt: string }[];
+  triages: { id: string; notes: string | null; actionReferred: boolean; triagedAt: string }[];
+  admission: { id: string; reason: string | null; careReferred: boolean; admittedAt: string } | null;
+  occupancies: {
+    id: string;
+    bedId: string;
+    startedAt: string;
+    endedAt: string | null;
+    bed: { id: string; code: string; room: { id: string; code: string; name: string } };
+  }[];
+  closure: VisitClosure | null;
+};
+
+/** [SA-SIMRS-0033 / F5] Tiga bentuk keluaran penutupan kunjungan. */
+export type VisitClosureType = "PULANG" | "DISCHARGE" | "RUJUKAN";
+
+export type VisitClosure = {
+  id: string;
+  visitId: string;
+  type: VisitClosureType;
+  closedAt: string;
+  destination: string | null;
+  notes: string | null;
+  actorSub: string | null;
+  actorLocalId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type VisitClosureState = {
+  visitId: string;
+  closureType: VisitClosureType | null;
+  endedAt: string | null;
+  closure: VisitClosure | null;
+};
+
+/** [SA-SIMRS-0033 / F6] Resume medis per visit (terbit otomatis saat RME FINAL). */
+export type VisitResume = {
+  id: string;
+  visitId: string;
+  medicalRecordId: string;
+  summary: string;
+  issuedAt: string;
+  actorSub: string | null;
+  actorLocalId: string | null;
   createdAt: string;
   updatedAt: string;
 };
