@@ -362,18 +362,29 @@ describe("§2/F-02/L1 — antrean hari Jakarta, lock per RS, tenant", () => {
 describe("L1 — GET /v1/doctors?departmentId=", () => {
   it("departemen RS lain ditolak 404 untuk internal", async () => {
     const audit = makeAudit();
-    const rows = [{ id: "d-a", code: "DR001", name: "Dokter A", departmentId: DEPT_A }];
+    const rows = [
+      { id: "d-a", code: "DR001", name: "Dokter A", departmentId: DEPT_A },
+      { id: "d-null", code: "DR002", name: "Dokter Tanpa Departemen", departmentId: null }
+    ];
     const departments = [
       { id: DEPT_A, hospitalId: H_A },
       { id: DEPT_B, hospitalId: H_B }
     ];
+    const matchDoctor = (r: (typeof rows)[number], where: any): boolean => {
+      if (!where) return true;
+      if (Array.isArray(where.AND) && !where.AND.every((c: any) => matchDoctor(r, c))) return false;
+      if (Array.isArray(where.OR)) {
+        return where.OR.some((c: any) => !("departmentId" in c) || r.departmentId === c.departmentId);
+      }
+      return !("departmentId" in where) || r.departmentId === where.departmentId;
+    };
     const prisma = {
       department: { findFirst: async ({ where }: any) => departments.find((d) => d.id === where.id && d.hospitalId === where.hospitalId) ?? null },
-      doctor: { count: async () => rows.length, findMany: async ({ where }: any) => rows.filter((r) => !where.departmentId || r.departmentId === where.departmentId) }
+      doctor: { count: async ({ where }: any) => rows.filter((r) => matchDoctor(r, where)).length, findMany: async ({ where }: any) => rows.filter((r) => matchDoctor(r, where)) }
     };
     const service = new DoctorsService(prisma as any, audit.service as any);
     await expect(service.list({ page: 1, limit: 20, departmentId: DEPT_B }, staffA())).rejects.toBeInstanceOf(NotFoundException);
-    expect((await service.list({ page: 1, limit: 20, departmentId: DEPT_A }, staffA())).data).toHaveLength(1);
+    expect((await service.list({ page: 1, limit: 20, departmentId: DEPT_A }, staffA())).data).toHaveLength(2);
   });
 });
 

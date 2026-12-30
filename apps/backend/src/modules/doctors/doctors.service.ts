@@ -46,18 +46,28 @@ export class DoctorsService {
       if (!dept) throw new NotFoundException("Department not found");
     }
     const { skip, take, page, limit } = toSkipTake(query.page, query.limit);
-    const where: Prisma.DoctorWhereInput = {
-      ...(query.departmentId ? { departmentId: query.departmentId } : {}),
-      ...(query.q
-        ? {
-            OR: [
-              { name: { contains: query.q, mode: "insensitive" as const } },
-              { code: { contains: query.q, mode: "insensitive" as const } },
-              { specialty: { contains: query.q, mode: "insensitive" as const } }
-            ]
-          }
-        : {})
-    };
+    // Dokter departmentId=NULL belum terikat RS mana pun (carve-out R1 sec_0061/sec_0064):
+    // ikut tampil pada filter departemen RS sesi mana pun; pengikatan terjadi saat dipakai
+    // lewat resolveDoctorDepartmentId. Dokter berdepartemen RS lain tetap tersaring oleh L1.
+    // ADMIN_SSO (tenant=null): perilaku list lama tidak berubah.
+    const and: Prisma.DoctorWhereInput[] = [];
+    if (query.departmentId) {
+      and.push(
+        tenant
+          ? { OR: [{ departmentId: query.departmentId }, { departmentId: null }] }
+          : { departmentId: query.departmentId }
+      );
+    }
+    if (query.q) {
+      and.push({
+        OR: [
+          { name: { contains: query.q, mode: "insensitive" as const } },
+          { code: { contains: query.q, mode: "insensitive" as const } },
+          { specialty: { contains: query.q, mode: "insensitive" as const } }
+        ]
+      });
+    }
+    const where: Prisma.DoctorWhereInput = and.length ? { AND: and } : {};
     const [total, data] = await Promise.all([
       this.prisma.doctor.count({ where }),
       this.prisma.doctor.findMany({ where, skip, take, orderBy: { createdAt: "desc" } })

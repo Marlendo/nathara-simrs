@@ -344,6 +344,13 @@ export default function QueuesPage() {
                   </div>
                 )}
 
+                {!doctors.isLoading && !doctors.isError && (doctors.data?.data ?? []).length === 0 ? (
+                  <p className="text-xs text-muted-foreground md:col-span-2">
+                    {selectedDepartmentId
+                      ? "Tidak ada dokter untuk departemen ini"
+                      : "Tidak ada dokter tersedia"}
+                  </p>
+                ) : null}
                 <FormField control={form.control} name="doctorId" label="Dokter">
                   {(field) => (
                     <Select
