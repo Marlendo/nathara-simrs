@@ -163,15 +163,21 @@ export async function getDepartmentMembers(id: string): Promise<DepartmentMember
   return unwrap(response.data);
 }
 
+export type DepartmentCandidatesResponse = {
+  data: DepartmentCandidate[];
+  meta: { page: number; limit: number; total: number };
+};
+
+/** [DEV-SIMRS-0068] ResponseInterceptor membungkus { data, meta } dalam { success, data } — unwrap seperti endpoint lain. */
 export async function getDepartmentCandidates(
   id: string,
   params: { type: "doctor" | "staff"; q?: string; page?: number; limit?: number }
-): Promise<{ data: DepartmentCandidate[]; meta: { page: number; limit: number; total: number } }> {
-  const response = await api.get<{ data: DepartmentCandidate[]; meta: { page: number; limit: number; total: number } }>(
+): Promise<DepartmentCandidatesResponse> {
+  const response = await api.get<ApiEnvelope<DepartmentCandidatesResponse>>(
     `/departments/${id}/members/candidates`,
     { params }
   );
-  return response.data;
+  return unwrap(response.data);
 }
 
 export async function addDepartmentMember(

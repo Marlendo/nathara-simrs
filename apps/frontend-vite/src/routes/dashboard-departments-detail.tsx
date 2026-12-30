@@ -39,6 +39,7 @@ import {
   getDepartmentMembers,
   removeDepartmentMember
 } from "@/lib/hospital-admin-api";
+import type { DepartmentCandidate, DepartmentCandidatesResponse } from "@/lib/hospital-admin-api";
 import { getApiErrorMessage as getApiError } from "@/lib/simrs-api";
 import { Link, useParams } from "@/lib/navigation";
 import { hasPermission } from "@/lib/nav/registry";
@@ -56,6 +57,54 @@ type MemberRow = {
 
 const NOT_FOUND_MESSAGE =
   "Departemen tidak ditemukan atau bukan milik rumah sakit sesi.";
+
+/** [DEV-SIMRS-0068] Daftar kandidat dipisah agar render-nya diuji langsung dengan bentuk respons API aktual. */
+export function DepartmentCandidatesList({
+  adding,
+  candidates,
+  onAdd
+}: {
+  adding: boolean;
+  candidates: DepartmentCandidatesResponse | undefined;
+  onAdd: (candidate: DepartmentCandidate) => void;
+}) {
+  if (!candidates) return null;
+  if (candidates.data.length === 0) {
+    return <p className="text-sm text-muted-foreground">Tidak ada kandidat yang cocok.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      {candidates.data.map((candidate) => (
+        <div
+          key={`${candidate.type}:${candidate.id}`}
+          className="flex items-center justify-between gap-3 rounded-md border p-3"
+        >
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">
+              {candidate.name}
+              {candidate.code ? <span className="ml-1 font-mono text-xs text-muted-foreground">({candidate.code})</span> : null}
+            </p>
+            {(candidate.roleKeys ?? []).length > 0 ? (
+              <p className="text-xs text-muted-foreground">{(candidate.roleKeys ?? []).join(", ")}</p>
+            ) : null}
+            {candidate.needsMove ? (
+              <p className="text-xs text-amber-700">
+                Saat ini di {candidate.currentDepartmentCode ?? "departemen lain"} — akan dipindah
+              </p>
+            ) : null}
+          </div>
+          <Button
+            disabled={adding}
+            onClick={() => onAdd(candidate)}
+            size="sm"
+          >
+            Tambah
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function DashboardDepartmentsDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -354,39 +403,13 @@ export default function DashboardDepartmentsDetailPage() {
                 <Loader2 className="h-4 w-4 animate-spin" /> Memuat kandidat…
               </p>
             ) : null}
-            {candidates.isSuccess && (candidates.data?.data ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Tidak ada kandidat yang cocok.</p>
+            {candidates.isSuccess ? (
+              <DepartmentCandidatesList
+                adding={add.isPending}
+                candidates={candidates.data}
+                onAdd={(candidate) => add.mutate({ id: candidate.id, type: candidateType })}
+              />
             ) : null}
-            <div className="space-y-2">
-              {(candidates.data?.data ?? []).map((candidate) => (
-                <div
-                  key={`${candidate.type}:${candidate.id}`}
-                  className="flex items-center justify-between gap-3 rounded-md border p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">
-                      {candidate.name}
-                      {candidate.code ? <span className="ml-1 font-mono text-xs text-muted-foreground">({candidate.code})</span> : null}
-                    </p>
-                    {(candidate.roleKeys ?? []).length > 0 ? (
-                      <p className="text-xs text-muted-foreground">{(candidate.roleKeys ?? []).join(", ")}</p>
-                    ) : null}
-                    {candidate.needsMove ? (
-                      <p className="text-xs text-amber-700">
-                        Saat ini di {candidate.currentDepartmentCode ?? "departemen lain"} — akan dipindah
-                      </p>
-                    ) : null}
-                  </div>
-                  <Button
-                    disabled={add.isPending}
-                    onClick={() => add.mutate({ id: candidate.id, type: candidateType })}
-                    size="sm"
-                  >
-                    Tambah
-                  </Button>
-                </div>
-              ))}
-            </div>
           </div>
         </SheetContent>
       </Sheet>
