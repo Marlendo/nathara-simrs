@@ -8,7 +8,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { PageContainer, PageHeader } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +33,39 @@ const OUTPUTS: { type: VisitClosureType; label: string; hint: string }[] = [
   { type: "RUJUKAN", label: "Rujukan", hint: "Pasien dirujuk ke unit/faskes lain (tujuan dicatat teks bebas)." }
 ];
 
+/**
+ * [DEV-SIMRS-0072] Field "Tujuan rujukan (opsional)" HANYA di-render bila
+ * pilihan keluaran = "RUJUKAN" (nilai persis opsi OUTPUTS). Bukan CSS hide:
+ * return null → tidak ada elemen di DOM saat pilihan lain/belum memilih.
+ * State `destination` tetap dipertahankan di parent sehingga beralih
+ * Rujukan → lain → Rujukan mengembalikan isi yang sama (pola state existing).
+ */
+export function VisitClosureDestinationField({
+  type,
+  value,
+  onChange,
+  disabled = false
+}: {
+  type: VisitClosureType;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  if (type !== "RUJUKAN") return null;
+  return (
+    <div className="space-y-1">
+      <label className="text-sm font-medium" htmlFor="visit-destination">Tujuan rujukan (opsional)</label>
+      <Input
+        id="visit-destination"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Contoh: Poli Jantung / RS rujukan"
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
 export default function DashboardVisitClosurePage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
@@ -41,10 +74,19 @@ export default function DashboardVisitClosurePage() {
   const profile = useQuery({ queryKey: ["profile"], queryFn: getMyProfile });
   const canWrite = hasPermission(profile.data ?? { permissions: [], roles: [] }, "visits.write");
 
-  const [type, setType] = useState<VisitClosureType>("PULANG");
-  const [destination, setDestination] = useState("");
+  const [type, setType] = useState<VisitClosureType>(state.data?.closure?.type ?? "PULANG");
+  const [destination, setDestination] = useState(state.data?.closure?.destination ?? "");
   const [notes, setNotes] = useState("");
   const [endError, setEndError] = useState<string | null>(null);
+  // [DEV-SIMRS-0072] Default edit mode mengikuti penutupan tersimpan; sekali
+  // hidrasi agar invalidasi/refetch tidak menimpa perubahan pengguna.
+  const hydrated = useRef(Boolean(state.data?.closure));
+  useEffect(() => {
+    if (hydrated.current || !state.data) return;
+    hydrated.current = true;
+    if (state.data.closure?.type) setType(state.data.closure.type);
+    if (state.data.closure?.destination) setDestination(state.data.closure.destination);
+  }, [state.data]);
 
   const invalidate = async () => {
     await qc.invalidateQueries({ queryKey: ["dashboard-visit-closure", id] });
@@ -142,16 +184,12 @@ export default function DashboardVisitClosurePage() {
             ))}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-1">
-              <label className="text-sm font-medium" htmlFor="visit-destination">Tujuan rujukan (opsional)</label>
-              <Input
-                id="visit-destination"
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="Contoh: Poli Jantung / RS rujukan"
-                disabled={readOnly}
-              />
-            </div>
+            <VisitClosureDestinationField
+              type={type}
+              value={destination}
+              onChange={setDestination}
+              disabled={readOnly}
+            />
             <div className="space-y-1">
               <label className="text-sm font-medium" htmlFor="visit-notes">Catatan penutupan (opsional)</label>
               <Input
@@ -183,8 +221,7 @@ export default function DashboardVisitClosurePage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Backend menolak bila penutupan belum dicatat, tagihan belum lunas/tertanggung penjamin, RME belum final,
-            atau resume belum terbit (Fase 6). Setelah ditutup, kunjungan bersifat read-only untuk order, hasil, dan billing baru.
+            Isi bentuk keluaran terlebih dahulu sebelum melakukan penutupan kunjungan
           </p>
           {canWrite ? (
             <Button variant="destructive" onClick={() => end.mutate()} disabled={closed || end.isPending}>
