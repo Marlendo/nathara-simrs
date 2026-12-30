@@ -314,7 +314,13 @@ export class VisitsService {
     const record = await this.prisma.visitAssessment.upsert({
       where: { visitId },
       create: { visitId, notes: input.notes },
-      update: { ...(input.notes !== undefined ? { notes: input.notes } : {}) }
+      // [DEV-SIMRS-0071] `updatedAt` @updatedAt ter-bump otomatis oleh Prisma;
+      // set eksplisit agar jalur update (termasuk payload notes kosong) selalu
+      // memakai waktu simpan terakhir yang ditampilkan pada detail kunjungan.
+      update: {
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        updatedAt: new Date()
+      }
     });
     await this.audit.create({
       actorId, action: AuditAction.MEDICAL_RECORD_UPDATE, entity: "VisitAssessment", entityId: record.id,

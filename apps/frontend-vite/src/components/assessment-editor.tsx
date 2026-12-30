@@ -129,7 +129,10 @@ export default function AssessmentEditor({ disabled = false, onChange }: Assessm
     if (editor) emit(editor);
   }, [editor]);
 
-  const shownLength = Math.max(value.textLength, value.htmlLength);
+  // [DEV-SIMRS-0071] Counter membaca panjang teks terbaca: editor kosong
+  // (`<p></p>`) = 0 karakter, bukan 7 karakter markup HTML. Batas ≤4000
+  // untuk teks & HTML tersanitasi tetap dijaga oleh `validateAssessmentValue`.
+  const shownLength = value.textLength;
 
   return (
     <div className="space-y-2" data-assessment-editor="">

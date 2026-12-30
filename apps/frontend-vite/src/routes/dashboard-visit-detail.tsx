@@ -193,13 +193,18 @@ export default function DashboardVisitDetailPage() {
             ) : null}
             {(v.assessments ?? []).map((a) => {
               const safeHtml = a.notes?.trim() ? sanitizeAssessmentHtml(a.notes) : "";
+              // [DEV-SIMRS-0071] `assessedAt` = waktu record pertama dibuat;
+              // tampilkan `updatedAt` (waktu simpan terakhir) sesuai semantik upsert.
+              const edited = new Date(a.updatedAt).getTime() > new Date(a.createdAt).getTime();
               return (
                 <div
                   key={a.id}
                   className="rounded-md bg-muted p-2 text-sm [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-base [&_h2]:font-semibold [&_p]:my-1"
                 >
                   {safeHtml ? <div dangerouslySetInnerHTML={{ __html: safeHtml }} /> : <span>(catatan kosong)</span>}
-                  <span className="text-muted-foreground"> · {new Date(a.assessedAt).toLocaleString("id-ID")}</span>
+                  <span className="text-muted-foreground">
+                    {" · "}{edited ? "terakhir diubah " : ""}{new Date(a.updatedAt).toLocaleString("id-ID")}
+                  </span>
                 </div>
               );
             })}

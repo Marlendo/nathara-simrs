@@ -207,7 +207,13 @@ export type Visit = {
 
 /** [SA-SIMRS-0033] Detail penuh dari GET /visits/:id (asesmen/triage/admisi/hunian/closure). */
 export type VisitDetail = Visit & {
-  assessments: { id: string; notes: string | null; assessedAt: string }[];
+  assessments: {
+    id: string;
+    notes: string | null;
+    assessedAt: string;
+    createdAt: string;
+    updatedAt: string;
+  }[];
   triages: { id: string; notes: string | null; actionReferred: boolean; triagedAt: string }[];
   admission: { id: string; reason: string | null; careReferred: boolean; admittedAt: string } | null;
   occupancies: {
