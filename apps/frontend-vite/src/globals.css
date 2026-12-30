@@ -274,3 +274,22 @@ body {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 }
+
+/* [SA-SIMRS-0036] Editor WYSIWYG asesmen (TipTap lazy chunk) */
+.tiptap {
+  outline: none;
+  min-height: 120px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.tiptap .is-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: hsl(var(--muted-foreground));
+  float: left;
+  height: 0;
+  pointer-events: none;
+}

@@ -8,7 +8,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { PageContainer, PageHeader } from "@/components/shared";
 import { ErrorState, LoadingState, toast } from "@/components/shared/feedback";
@@ -16,6 +16,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  sanitizeAssessmentHtml,
+  validateAssessmentValue
+} from "@/lib/assessment-html";
 import { guarantorLabel } from "@/lib/guarantors-api";
 import { Link, useParams } from "@/lib/navigation";
 import { hasPermission } from "@/lib/nav/registry";
@@ -27,7 +31,12 @@ import {
   upsertVisitAssessment,
   upsertVisitTriage
 } from "@/lib/simrs-api";
+import type { AssessmentEditorValue } from "@/lib/assessment-html";
 import type { VisitDetail } from "@/lib/types";
+
+// [SA-SIMRS-0036] Lazy: router mengimpor semua route secara statis, jadi TipTap
+// tidak boleh masuk bundle awal (hanya dimuat di kartu asesmen mode tulis).
+const AssessmentEditor = lazy(() => import("@/components/assessment-editor"));
 
 function Chain({ visit }: { visit: VisitDetail }) {
   return (
@@ -66,7 +75,10 @@ export default function DashboardVisitDetailPage() {
 
   const visit = useQuery({ queryKey: ["dashboard-visit", id], queryFn: () => getVisit(id) });
 
-  const [notes, setNotes] = useState("");
+  const [assessment, setAssessment] = useState<AssessmentEditorValue>(() =>
+    validateAssessmentValue("", "")
+  );
+  const [editorKey, setEditorKey] = useState(0);
   const [triageNotes, setTriageNotes] = useState("");
   const [actionReferred, setActionReferred] = useState(false);
   const [reason, setReason] = useState("");
@@ -78,13 +90,26 @@ export default function DashboardVisitDetailPage() {
   };
   const onError = (error: unknown) => toast.error(getApiError(error));
   const saveAssessment = useMutation({
-    mutationFn: () => upsertVisitAssessment(id, notes),
+    mutationFn: () => upsertVisitAssessment(id, assessment.html),
     onSuccess: async () => {
       toast.success("Asesmen tersimpan");
+      setEditorKey((current) => current + 1);
+      setAssessment(validateAssessmentValue("", ""));
       await invalidate();
     },
     onError
   });
+  const handleSaveAssessment = () => {
+    if (assessment.empty) {
+      toast.error("Tulis asesmen terlebih dahulu.");
+      return;
+    }
+    if (assessment.overLimit) {
+      toast.error("Asesmen terlalu panjang — kurangi isi asesmen.");
+      return;
+    }
+    saveAssessment.mutate();
+  };
   const saveTriage = useMutation({
     mutationFn: () => upsertVisitTriage(id, { notes: triageNotes, actionReferred }),
     onSuccess: async () => {
@@ -151,15 +176,33 @@ export default function DashboardVisitDetailPage() {
             </p>
             {canWrite ? (
               <>
-                <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan asesmen (opsional)" />
-                <Button onClick={() => saveAssessment.mutate()} disabled={saveAssessment.isPending}>Simpan asesmen</Button>
+                <Suspense fallback={<Input disabled placeholder="Memuat editor asesmen…" />}>
+                  <AssessmentEditor
+                    key={editorKey}
+                    disabled={saveAssessment.isPending}
+                    onChange={setAssessment}
+                  />
+                </Suspense>
+                <Button
+                  onClick={handleSaveAssessment}
+                  disabled={saveAssessment.isPending || assessment.empty || assessment.overLimit}
+                >
+                  Simpan asesmen
+                </Button>
               </>
             ) : null}
-            {(v.assessments ?? []).map((a) => (
-              <p key={a.id} className="rounded-md bg-muted p-2 text-sm">
-                {a.notes || "(catatan kosong)"} · {new Date(a.assessedAt).toLocaleString("id-ID")}
-              </p>
-            ))}
+            {(v.assessments ?? []).map((a) => {
+              const safeHtml = a.notes?.trim() ? sanitizeAssessmentHtml(a.notes) : "";
+              return (
+                <div
+                  key={a.id}
+                  className="rounded-md bg-muted p-2 text-sm [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-base [&_h2]:font-semibold [&_p]:my-1"
+                >
+                  {safeHtml ? <div dangerouslySetInnerHTML={{ __html: safeHtml }} /> : <span>(catatan kosong)</span>}
+                  <span className="text-muted-foreground"> · {new Date(a.assessedAt).toLocaleString("id-ID")}</span>
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
       ) : null}
