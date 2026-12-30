@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/shared/page";
+import { PageContainer, PageHeader } from "@/components/shared/page";
 
 
 /**
@@ -100,13 +100,25 @@ export default function DepartmentsPage() {
     onError: (error) => toast.error(getApiErrorMessage(error))
   });
 
-  if (deptsQuery.isLoading) return <LoadingState label="Memuat departemen..." />;
-  if (deptsQuery.isError) return <ErrorState message={getApiErrorMessage(deptsQuery.error)} />;
+  if (deptsQuery.isLoading) {
+    return (
+      <PageContainer>
+        <LoadingState label="Memuat departemen..." />
+      </PageContainer>
+    );
+  }
+  if (deptsQuery.isError) {
+    return (
+      <PageContainer>
+        <ErrorState message={getApiErrorMessage(deptsQuery.error)} />
+      </PageContainer>
+    );
+  }
 
   const list = deptsQuery.data ?? [];
 
   return (
-    <div className="space-y-4">
+    <PageContainer>
       <PageHeader
         action={<Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah departemen</Button>}
         description="Kelola unit dan poli di rumah sakit."
@@ -224,6 +236,6 @@ export default function DepartmentsPage() {
           </Form>
         </SheetContent>
       </Sheet>
-    </div>
+    </PageContainer>
   );
 }

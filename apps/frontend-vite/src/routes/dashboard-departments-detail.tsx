@@ -223,7 +223,13 @@ export default function DashboardDepartmentsDetailPage() {
     []
   );
 
-  if (members.isLoading) return <LoadingState label="Memuat detail departemen..." />;
+  if (members.isLoading) {
+    return (
+      <PageContainer>
+        <LoadingState label="Memuat detail departemen..." />
+      </PageContainer>
+    );
+  }
   if (members.isError || !members.data) {
     const status = (members.error as { response?: { status?: number } } | null)?.response?.status;
     const message = status === 404
