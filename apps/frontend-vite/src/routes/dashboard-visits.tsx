@@ -251,12 +251,6 @@ export default function DashboardVisitsPage() {
                 <p className="text-xs text-destructive md:col-span-2">
                   Gagal memuat dokter: {getApiError(doctors.error)}
                 </p>
-              ) : !doctors.isLoading && (doctors.data?.data ?? []).length === 0 ? (
-                <p className="text-xs text-muted-foreground md:col-span-2">
-                  {form.departmentId
-                    ? "Tidak ada dokter untuk departemen ini"
-                    : "Tidak ada dokter tersedia"}
-                </p>
               ) : null}
               <div className="space-y-1">
                 <Label>Dokter</Label>
