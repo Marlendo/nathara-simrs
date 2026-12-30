@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/shared/page";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Loader2, Plus } from "lucide-react";
+import { Building2, Loader2, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "@/components/shared/feedback";
@@ -42,6 +42,7 @@ import {
   updateDepartment,
   type Department
 } from "@/lib/hospital-admin-api";
+import { Link } from "@/lib/navigation";
 import { getApiErrorMessage } from "@/lib/simrs-api";
 
 const deptSchema = z.object({
@@ -120,29 +121,47 @@ export default function DepartmentsPage() {
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {list.map((dept) => (
-            <Card key={dept.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted">
-                      <Building2 className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base">{dept.name}</CardTitle>
-                      <CardDescription>Kode: {dept.code}</CardDescription>
-                    </div>
+          {list.map((dept) => {
+            const memberCount = (dept._count?.doctors ?? 0) + (dept._count?.users ?? 0);
+            return (
+              <Card key={dept.id} className="transition-colors hover:bg-muted/40">
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      className="flex min-w-0 items-center gap-2 hover:underline"
+                      href={`/dashboard/departments/${dept.id}`}
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
+                        <Building2 className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <CardTitle className="truncate text-base">{dept.name}</CardTitle>
+                        <CardDescription>Kode: {dept.code}</CardDescription>
+                      </div>
+                    </Link>
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(dept)}>
+                      Edit
+                    </Button>
                   </div>
-                  <Button size="sm" variant="ghost" onClick={() => openEdit(dept)}>
-                    Edit
-                  </Button>
-                </div>
-              </CardHeader>
-              {dept.description && (
-                <CardContent className="text-sm text-muted-foreground">{dept.description}</CardContent>
-              )}
-            </Card>
-          ))}
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm text-muted-foreground">
+                  {dept.description ? <p>{dept.description}</p> : null}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="h-4 w-4" />
+                      {memberCount} anggota
+                    </span>
+                    <Link
+                      className="text-xs font-medium text-primary hover:underline"
+                      href={`/dashboard/departments/${dept.id}`}
+                    >
+                      Lihat anggota
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 

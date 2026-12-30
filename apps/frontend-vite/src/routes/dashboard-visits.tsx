@@ -76,10 +76,11 @@ export default function DashboardVisitsPage() {
     retry: false
   });
   const showDepartmentField = canReadDepartments && !departments.isError;
+  const doctorLocked = showDepartmentField && !form.departmentId;
   const doctors = useQuery({
     queryKey: ["dashboard-visits", "doctors", form.departmentId],
     queryFn: () => listDoctors({ page: 1, limit: 100, departmentId: form.departmentId || undefined }),
-    enabled: open && canWrite
+    enabled: open && canWrite && !doctorLocked
   });
 
   const resetFields = () => {
@@ -229,7 +230,7 @@ export default function DashboardVisitsPage() {
                     value={form.departmentId}
                     onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value, doctorId: "" }))}
                   >
-                    <option value="">— tujuan otomatis (dari dokter) —</option>
+                    <option value="">Pilih departemen/poli</option>
                     {(departments.data ?? []).map((dept) => (
                       <option key={dept.id} value={dept.id}>
                         {dept.code} · {dept.name}
@@ -256,6 +257,7 @@ export default function DashboardVisitsPage() {
                 <Label>Dokter</Label>
                 <select
                   className={selectClass}
+                  disabled={doctorLocked}
                   value={form.doctorId}
                   onChange={(e) => setForm((f) => ({ ...f, doctorId: e.target.value }))}
                 >
@@ -266,6 +268,7 @@ export default function DashboardVisitsPage() {
                     </option>
                   ))}
                 </select>
+                {doctorLocked ? <p className="text-xs text-muted-foreground">Pilih departemen dulu</p> : null}
               </div>
               <div className="space-y-1">
                 <Label>Jalur layanan (wajib)</Label>

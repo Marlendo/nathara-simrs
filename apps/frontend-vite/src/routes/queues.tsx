@@ -318,17 +318,17 @@ export default function QueuesPage() {
                   <FormField control={form.control} name="departmentId" label="Tujuan / Departemen">
                     {(field) => (
                       <Select
-                        value={field.value || NONE_DEPARTMENT_VALUE}
+                        value={field.value || undefined}
                         onValueChange={(value) => {
                           field.onChange(value === NONE_DEPARTMENT_VALUE ? "" : value);
                           form.setValue("doctorId", "");
                         }}
                       >
                         <SelectTrigger id="queue-department">
-                          <SelectValue placeholder="Pilih tujuan" />
+                          <SelectValue placeholder="Pilih departemen/poli" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={NONE_DEPARTMENT_VALUE}>Tujuan otomatis (dari dokter)</SelectItem>
+                          <SelectItem value={NONE_DEPARTMENT_VALUE}>Otomatis (dari dokter)</SelectItem>
                           {(departments.data ?? []).map((dept) => (
                             <SelectItem key={dept.id} value={dept.id}>
                               {dept.code} — {dept.name}

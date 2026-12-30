@@ -42,6 +42,33 @@ export type Department = {
   name: string;
   description?: string | null;
   hospitalId: string;
+  /** [SA-SIMRS-0035] Hitungan anggota = dokter + staf (pasien tidak dihitung). */
+  _count?: { doctors: number; users: number };
+};
+
+export type DepartmentMember = {
+  id: string;
+  name: string;
+  type: "doctor" | "staff";
+  code?: string;
+  roleKeys?: string[];
+  departmentId: string | null;
+};
+
+export type DepartmentCandidate = DepartmentMember & {
+  currentDepartmentCode: string | null;
+  needsMove: boolean;
+};
+
+export type DepartmentMembersResponse = {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  hospitalId: string;
+  _count: { doctors: number; users: number };
+  doctors: DepartmentMember[];
+  staff: DepartmentMember[];
 };
 
 export type DailyReport = {
@@ -127,6 +154,41 @@ export async function updateDepartment(
   input: { name?: string; description?: string }
 ): Promise<Department> {
   const response = await api.patch<ApiEnvelope<Department>>(`/departments/${id}`, input);
+  return unwrap(response.data);
+}
+
+/** [SA-SIMRS-0035] Anggota departemen (dokter + staf tenant-scoped, tanpa email/PHI). */
+export async function getDepartmentMembers(id: string): Promise<DepartmentMembersResponse> {
+  const response = await api.get<ApiEnvelope<DepartmentMembersResponse>>(`/departments/${id}/members`);
+  return unwrap(response.data);
+}
+
+export async function getDepartmentCandidates(
+  id: string,
+  params: { type: "doctor" | "staff"; q?: string; page?: number; limit?: number }
+): Promise<{ data: DepartmentCandidate[]; meta: { page: number; limit: number; total: number } }> {
+  const response = await api.get<{ data: DepartmentCandidate[]; meta: { page: number; limit: number; total: number } }>(
+    `/departments/${id}/members/candidates`,
+    { params }
+  );
+  return response.data;
+}
+
+export async function addDepartmentMember(
+  id: string,
+  type: "doctor" | "staff",
+  memberId: string
+): Promise<{ id: string; type: "doctor" | "staff"; departmentId: string }> {
+  const response = await api.put(`/departments/${id}/members/${type}/${memberId}`);
+  return unwrap(response.data);
+}
+
+export async function removeDepartmentMember(
+  id: string,
+  type: "doctor" | "staff",
+  memberId: string
+): Promise<{ id: string; type: "doctor" | "staff"; departmentId: string | null }> {
+  const response = await api.delete(`/departments/${id}/members/${type}/${memberId}`);
   return unwrap(response.data);
 }
 

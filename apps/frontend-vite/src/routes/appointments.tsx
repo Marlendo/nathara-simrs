@@ -57,8 +57,6 @@ const appointmentSchema = z.object({
 
 type AppointmentFormValues = z.infer<typeof appointmentSchema>;
 
-const NONE_DEPARTMENT_VALUE = "__none__";
-
 export default function AppointmentsPage() {
   const [q, setQ] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -93,9 +91,11 @@ export default function AppointmentsPage() {
   });
 
   const selectedDepartmentId = form.watch("departmentId") || "";
+  const doctorLocked = showDepartmentField && !selectedDepartmentId;
   const doctors = useQuery({
     queryKey: ["appointments", "doctors-options", selectedDepartmentId],
-    queryFn: () => listDoctors({ page: 1, limit: 100, departmentId: selectedDepartmentId || undefined })
+    queryFn: () => listDoctors({ page: 1, limit: 100, departmentId: selectedDepartmentId || undefined }),
+    enabled: !doctorLocked
   });
 
   const invalidateFlow = async () => {
@@ -257,17 +257,16 @@ export default function AppointmentsPage() {
                   <FormField control={form.control} name="departmentId" label="Departemen / Poli">
                     {(field) => (
                       <Select
-                        value={field.value || NONE_DEPARTMENT_VALUE}
+                        value={field.value || undefined}
                         onValueChange={(value) => {
-                          field.onChange(value === NONE_DEPARTMENT_VALUE ? "" : value);
+                          field.onChange(value);
                           form.setValue("doctorId", "");
                         }}
                       >
                         <SelectTrigger id="appointment-department">
-                          <SelectValue placeholder="Pilih tujuan" />
+                          <SelectValue placeholder="Pilih departemen/poli" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={NONE_DEPARTMENT_VALUE}>Tujuan otomatis (dari dokter)</SelectItem>
                           {(departments.data ?? []).map((dept) => (
                             <SelectItem key={dept.id} value={dept.id}>
                               {dept.code} — {dept.name}
@@ -294,18 +293,21 @@ export default function AppointmentsPage() {
                 ) : null}
                 <FormField control={form.control} name="doctorId" label="Dokter" required>
                   {(field) => (
-                    <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <SelectTrigger id="doctor">
-                        <SelectValue placeholder="Pilih dokter" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(doctors.data?.data ?? []).map((doctor) => (
-                          <SelectItem key={doctor.id} value={doctor.id}>
-                            {doctor.code} — {doctor.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="space-y-1">
+                      <Select disabled={doctorLocked} value={field.value || undefined} onValueChange={field.onChange}>
+                        <SelectTrigger id="doctor">
+                          <SelectValue placeholder="Pilih dokter" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(doctors.data?.data ?? []).map((doctor) => (
+                            <SelectItem key={doctor.id} value={doctor.id}>
+                              {doctor.code} — {doctor.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {doctorLocked ? <p className="text-xs text-muted-foreground">Pilih departemen dulu</p> : null}
+                    </div>
                   )}
                 </FormField>
                 <FormField control={form.control} name="scheduledAt" label="Waktu jadwal (WIB)" required>
