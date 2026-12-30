@@ -398,6 +398,6 @@ export class VisitsService {
 
   async getResumeByVisit(visitId: string, actor: VisitActor) {
     await this.get(visitId, actor);
-    return this.medicalRecords.getResumeByVisit(visitId);
+    return this.medicalRecords.getResumeByVisit(visitId, actor);
   }
 }

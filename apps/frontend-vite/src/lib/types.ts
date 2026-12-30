@@ -198,9 +198,18 @@ export type Visit = {
   doctor?: Pick<Doctor, "id" | "code" | "name" | "specialty">;
   department?: { id: string; code: string; name: string } | null;
   appointment?: { id: string; status?: AppointmentStatus; scheduledAt?: string } | null;
-  invoice?: { id: string; number?: string; status?: "UNPAID" | "PAID"; total?: number } | null;
+  invoice?: {
+    id: string;
+    number?: string;
+    status?: "UNPAID" | "PAID";
+    total?: number;
+    /** [SA-SIMRS-0037] Penjamin tagihan untuk derivasi finalisasi RME. */
+    guarantorId?: string | null;
+  } | null;
   /** [F2 / AC-2] Penjamin saat pendaftaran; null = UMUM/MANDIRI. */
   guarantor?: GuarantorRef | null;
+  /** [SA-SIMRS-0037] Penjamin kunjungan untuk derivasi finalisasi RME. */
+  guarantorId?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -258,6 +267,24 @@ export type VisitResume = {
   issuedAt: string;
   actorSub: string | null;
   actorLocalId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** [SA-SIMRS-0037] Rekam Medis Elektronik (SOAP terdekripsi untuk tampilan internal). */
+export type MedicalRecordStatus = "DRAFT" | "IN_PROGRESS" | "FINAL" | "ARCHIVED";
+
+export type MedicalRecord = {
+  id: string;
+  visitId: string;
+  status: MedicalRecordStatus | string;
+  chiefComplaint?: string | null;
+  subjective?: string | null;
+  objective?: string | null;
+  assessment?: string | null;
+  plan?: string | null;
+  vitalSigns?: unknown;
+  signedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };

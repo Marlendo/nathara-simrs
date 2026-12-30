@@ -8,11 +8,16 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { AuditAction, AuditModule, MedicalRecordStatus } from "@prisma/client";
 
+import { isAdminSsoActor, requireTenantHospitalId } from "../../common/auth/tenant.util";
 import { PrismaService } from "../../shared/prisma/prisma.service";
 import { AuditLogsService } from "../audit-logs/audit-logs.service";
+import type { JwtPayload } from "../auth/types";
 import { EncryptionService } from "../encryption/encryption.service";
 import { ListAvailableResultsDto } from "../result-validation/dto/result-validation.dto";
 import { ResultRow, ResultValidationService } from "../result-validation/result-validation.service";
+
+/** [SA-SIMRS-0037] Principal minimal yang dibutuhkan tenant + identitas aktor. */
+type MedicalRecordActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "sub">;
 
 type ResumeDiagnosis = { icdCode: string; icdDescription: string; type: string };
 type ResumePrescription = {
@@ -34,7 +39,13 @@ export class MedicalRecordsService {
     private readonly results: ResultValidationService
   ) {}
 
-  async getByVisit(visitId: string) {
+  async getByVisit(visitId: string, actor: MedicalRecordActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenant ? { hospitalId: tenant } : {}) },
+      select: { id: true }
+    });
+    if (!visit) throw new NotFoundException("Medical record not found");
     const record = await this.prisma.medicalRecord.findUnique({
       where: { visitId },
       include: { diagnoses: true, prescriptions: { include: { items: true } } }
@@ -43,17 +54,26 @@ export class MedicalRecordsService {
     return this.decryptRecord(record);
   }
 
-  async get(id: string) {
+  async get(id: string, actor: MedicalRecordActor) {
+    const tenant = requireTenantHospitalId(actor);
     const record = await this.prisma.medicalRecord.findUnique({
       where: { id },
       include: { diagnoses: true, prescriptions: { include: { items: true } }, visit: true }
     });
-    if (!record) throw new NotFoundException("Medical record not found");
+    if (!record || (tenant && record.visit?.hospitalId !== tenant)) {
+      throw new NotFoundException("Medical record not found");
+    }
     return this.decryptRecord(record);
   }
 
-  /** [F6 / AC-2] Resume terbit satu per Visit — dibaca lewat endpoint SSO. */
-  async getResumeByVisit(visitId: string) {
+  /** [F6 / AC-2] Resume terbit satu per Visit — tenant-scoped fail-closed. */
+  async getResumeByVisit(visitId: string, actor: MedicalRecordActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenant ? { hospitalId: tenant } : {}) },
+      select: { id: true }
+    });
+    if (!visit) throw new NotFoundException("Resume medis belum terbit untuk kunjungan ini");
     const resume = await this.prisma.medicalRecordResume.findUnique({ where: { visitId } });
     if (!resume) throw new NotFoundException("Resume medis belum terbit untuk kunjungan ini");
     return resume;
@@ -104,14 +124,21 @@ export class MedicalRecordsService {
     return lines.join("\n");
   }
 
-  async create(visitId: string, actorId: string | undefined, data: Record<string, unknown>) {
+  async create(visitId: string, actorId: string | undefined, data: Record<string, unknown>, actor: MedicalRecordActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenant ? { hospitalId: tenant } : {}) },
+      select: { id: true }
+    });
+    if (!visit) throw new NotFoundException("Visit not found");
+
     const existing = await this.prisma.medicalRecord.findUnique({ where: { visitId } });
     if (existing) throw new BadRequestException("Medical record already exists for this visit");
 
+    // [sec_simrs_0037 K1] Keluhan utama HANYA tersimpan terenkripsi (tanpa plaintext baru).
     const record = await this.prisma.medicalRecord.create({
       data: {
         visitId,
-        chiefComplaint: data.chiefComplaint as string | undefined,
         chiefComplaintEncrypted: this.encryption.encryptOptional(data.chiefComplaint as string),
         subjectiveEncrypted: this.encryption.encryptOptional(data.subjective as string),
         objectiveEncrypted: this.encryption.encryptOptional(data.objective as string),
@@ -127,20 +154,27 @@ export class MedicalRecordsService {
       entity: "MedicalRecord",
       entityId: record.id
     });
-    return this.get(record.id);
+    return this.get(record.id, actor);
   }
 
-  async update(id: string, actorId: string | undefined, data: Record<string, unknown>) {
-    const record = await this.prisma.medicalRecord.findUnique({ where: { id } });
-    if (!record) throw new NotFoundException("Medical record not found");
+  async update(id: string, actorId: string | undefined, data: Record<string, unknown>, actor: MedicalRecordActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const record = await this.prisma.medicalRecord.findUnique({
+      where: { id },
+      include: { visit: { select: { hospitalId: true } } }
+    });
+    if (!record || (tenant && record.visit?.hospitalId !== tenant)) {
+      throw new NotFoundException("Medical record not found");
+    }
     if (record.status === "FINAL" || record.status === "ARCHIVED") {
       throw new BadRequestException("Cannot edit finalized medical record");
     }
 
+    // [sec_simrs_0037 T2] `status` tidak lagi diterima dari body — FINAL hanya lewat finalize.
+    // [sec_simrs_0037 K1] chiefComplaint hanya ditulis ke kolom terenkripsi.
     await this.prisma.medicalRecord.update({
       where: { id },
       data: {
-        chiefComplaint: data.chiefComplaint as string | undefined,
         chiefComplaintEncrypted: data.chiefComplaint
           ? this.encryption.encryptField(data.chiefComplaint as string)
           : undefined,
@@ -154,8 +188,7 @@ export class MedicalRecordsService {
           ? this.encryption.encryptField(data.assessment as string)
           : undefined,
         planEncrypted: data.plan ? this.encryption.encryptField(data.plan as string) : undefined,
-        vitalSigns: data.vitalSigns as object | undefined,
-        status: (data.status as MedicalRecordStatus) ?? undefined
+        vitalSigns: data.vitalSigns as object | undefined
       }
     });
     await this.audit.create({
@@ -164,7 +197,7 @@ export class MedicalRecordsService {
       entity: "MedicalRecord",
       entityId: id
     });
-    return this.get(id);
+    return this.get(id, actor);
   }
 
   /**
@@ -173,18 +206,30 @@ export class MedicalRecordsService {
    * saat FINAL, resume diterbitkan otomatis dari diagnosis+tindakan+resep+
    * hasil APPROVED. NOL perubahan guard SSO, NOL data historis diubah.
    */
-  async finalize(id: string, actorId: string | undefined, signatureData?: string) {
+  async finalize(
+    id: string,
+    actorId: string | undefined,
+    signatureData: string | undefined,
+    actor: MedicalRecordActor
+  ) {
+    const tenant = requireTenantHospitalId(actor);
     const record = await this.prisma.medicalRecord.findUnique({
       where: { id },
-      include: { diagnoses: true, prescriptions: { include: { items: true } } }
+      include: {
+        diagnoses: true,
+        prescriptions: { include: { items: true } },
+        visit: { select: { hospitalId: true } }
+      }
     });
-    if (!record) throw new NotFoundException("Medical record not found");
+    if (!record || (tenant && record.visit?.hospitalId !== tenant)) {
+      throw new NotFoundException("Medical record not found");
+    }
 
     const alreadyFinal = record.status === MedicalRecordStatus.FINAL;
     const existingResume = await this.prisma.medicalRecordResume.findUnique({
       where: { visitId: record.visitId }
     });
-    if (alreadyFinal && existingResume) return this.get(id);
+    if (alreadyFinal && existingResume) return this.get(id, actor);
 
     // Arah final: bayar dulu, baru RME final. Sama dengan definisi "lunas" F5 AC-1.
     const [visit, invoice] = await Promise.all([
@@ -207,7 +252,8 @@ export class MedicalRecordsService {
     }
 
     // Satu-satunya kontrak baca hasil tersedia: /results/available → HANYA APPROVED.
-    const [available, actions, localUser] = await Promise.all([
+    // [sec_simrs_0037 T3] @ActorId() sudah cuid lokal untuk kedua pintu; jangan lookup supabaseSub.
+    const [available, actions] = await Promise.all([
       this.results.available({ visitId: record.visitId, page: 1, limit: 100 } as ListAvailableResultsDto),
       this.prisma.medicalActionExecution.findMany({
         where: { visitId: record.visitId },
@@ -217,11 +263,10 @@ export class MedicalRecordsService {
           action: { select: { code: true, name: true } }
         },
         orderBy: { performedAt: "asc" }
-      }),
-      actorId
-        ? this.prisma.user.findUnique({ where: { supabaseSub: actorId }, select: { id: true } })
-        : Promise.resolve(null)
+      })
     ]);
+    const actorSub = isAdminSsoActor(actor) ? (actor.sub ?? null) : null;
+    const actorLocalId = actorId ?? null;
 
     const summary = this.buildResumeSummary({
       visitId: record.visitId,
@@ -244,15 +289,15 @@ export class MedicalRecordsService {
           visitId: record.visitId,
           medicalRecordId: id,
           summary,
-          actorSub: actorId ?? null,
-          actorLocalId: localUser?.id ?? null
+          actorSub,
+          actorLocalId
         },
         update: {
           medicalRecordId: id,
           summary,
           issuedAt: new Date(),
-          actorSub: actorId ?? null,
-          actorLocalId: localUser?.id ?? null
+          actorSub,
+          actorLocalId
         }
       });
     });
@@ -264,7 +309,7 @@ export class MedicalRecordsService {
       entityId: id
     });
     await this.audit.create({
-      actorId: localUser?.id ?? null,
+      actorId: actorLocalId,
       action: AuditAction.RESUME_ISSUED,
       module: AuditModule.MEDICAL_RECORD,
       entity: "MedicalRecordResume",
@@ -273,7 +318,7 @@ export class MedicalRecordsService {
       metadata: {
         visitId: record.visitId,
         medicalRecordId: id,
-        actorSub: actorId ?? null,
+        actorSub,
         counts: {
           diagnoses: record.diagnoses.length,
           actions: actions.length,
@@ -282,12 +327,18 @@ export class MedicalRecordsService {
         }
       }
     });
-    return this.get(id);
+    return this.get(id, actor);
   }
 
-  async addendum(id: string, actorId: string | undefined, text: string) {
-    const record = await this.prisma.medicalRecord.findUnique({ where: { id } });
-    if (!record) throw new NotFoundException("Medical record not found");
+  async addendum(id: string, actorId: string | undefined, text: string, actor: MedicalRecordActor) {
+    const tenant = requireTenantHospitalId(actor);
+    const record = await this.prisma.medicalRecord.findUnique({
+      where: { id },
+      include: { visit: { select: { hospitalId: true } } }
+    });
+    if (!record || (tenant && record.visit?.hospitalId !== tenant)) {
+      throw new NotFoundException("Medical record not found");
+    }
     if (record.status !== "FINAL") throw new BadRequestException("Addendum only for finalized records");
 
     const prev = record.addendum ?? "";
@@ -302,15 +353,16 @@ export class MedicalRecordsService {
       entityId: id,
       metadata: { type: "addendum" }
     });
-    return this.get(id);
+    return this.get(id, actor);
   }
 
   private decryptRecord(record: Record<string, unknown>) {
     return {
       ...record,
+      // [sec_simrs_0037 K1] Ciphertext didahulukan; plaintext lama hanya fallback backward-compatible.
       chiefComplaint:
-        record.chiefComplaint ??
-        this.encryption.decryptOptional(record.chiefComplaintEncrypted as string),
+        this.encryption.decryptOptional(record.chiefComplaintEncrypted as string) ??
+        (record.chiefComplaint as string | undefined),
       subjective: this.encryption.decryptOptional(record.subjectiveEncrypted as string),
       objective: this.encryption.decryptOptional(record.objectiveEncrypted as string),
       assessment: this.encryption.decryptOptional(record.assessmentEncrypted as string),

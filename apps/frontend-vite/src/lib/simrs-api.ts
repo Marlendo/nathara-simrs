@@ -21,6 +21,7 @@ import type {
   HospitalRef,
   InviteUserResult,
   LaboratoryOrder,
+  MedicalRecord,
   Medicine,
   Paginated,
   Patient,
@@ -356,6 +357,41 @@ export async function endVisit(id: string): Promise<VisitClosureState> {
 export async function getVisitResume(id: string): Promise<VisitResume> {
   const response = await api.get<ApiEnvelope<VisitResume>>(`/visits/${id}/resume`);
   return unwrap<VisitResume>(response.data);
+}
+
+/** [SA-SIMRS-0037] Field SOAP persis DTO create/update medical-records. */
+export type MedicalRecordInput = {
+  chiefComplaint?: string;
+  subjective?: string;
+  objective?: string;
+  assessment?: string;
+  plan?: string;
+};
+
+export async function getMedicalRecordByVisit(visitId: string): Promise<MedicalRecord> {
+  const response = await api.get<ApiEnvelope<MedicalRecord>>(`/medical-records/visit/${visitId}`);
+  return unwrap<MedicalRecord>(response.data);
+}
+
+export async function createMedicalRecord(
+  visitId: string,
+  input: MedicalRecordInput
+): Promise<MedicalRecord> {
+  const response = await api.post<ApiEnvelope<MedicalRecord>>(`/medical-records/visit/${visitId}`, input);
+  return unwrap<MedicalRecord>(response.data);
+}
+
+export async function updateMedicalRecord(
+  id: string,
+  input: MedicalRecordInput
+): Promise<MedicalRecord> {
+  const response = await api.patch<ApiEnvelope<MedicalRecord>>(`/medical-records/${id}`, input);
+  return unwrap<MedicalRecord>(response.data);
+}
+
+export async function finalizeMedicalRecord(id: string): Promise<MedicalRecord> {
+  const response = await api.post<ApiEnvelope<MedicalRecord>>(`/medical-records/${id}/finalize`, {});
+  return unwrap<MedicalRecord>(response.data);
 }
 
 export type BillingVisitOption = {
