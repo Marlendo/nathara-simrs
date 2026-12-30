@@ -15,6 +15,7 @@ import type { JwtPayload } from "../auth/types";
 import { EncryptionService } from "../encryption/encryption.service";
 import { ListAvailableResultsDto } from "../result-validation/dto/result-validation.dto";
 import { ResultRow, ResultValidationService } from "../result-validation/result-validation.service";
+import { stripHtmlToResumeText } from "./resume-text.util";
 
 /** [SA-SIMRS-0037] Principal minimal yang dibutuhkan tenant + identitas aktor. */
 type MedicalRecordActor = Pick<JwtPayload, "principalKind" | "hospitalId" | "sub">;
@@ -28,6 +29,14 @@ type ResumeAction = {
   performedAt: Date;
   notes: string | null;
   action: { code: string; name: string };
+};
+/** [SA-SIMRS-0039 §3.1] SOAP terdekripsi (tanpa copy/gabung chiefComplaint↔subjective). */
+type ResumeSoap = {
+  chiefComplaint?: string | null;
+  subjective?: string | null;
+  objective?: string | null;
+  assessment?: string | null;
+  plan?: string | null;
 };
 
 @Injectable()
@@ -80,8 +89,9 @@ export class MedicalRecordsService {
   }
 
   /**
-   * [F6 / AC-2] Ringkasan empat bagian [SUMBER tahap 10]. Hasil penunjang hanya
-   * berasal dari kontrak baca Fase 4 — HANYA APPROVED, PENDING tidak pernah masuk.
+   * [F6 / AC-2 + SA-SIMRS-0039 §3.3] Ringkasan SOAP (hanya yang non-kosong setelah
+   * strip) + empat bagian lama [SUMBER tahap 10]. Hasil penunjang hanya berasal
+   * dari kontrak baca Fase 4 — HANYA APPROVED, PENDING tidak pernah masuk.
    */
   private buildResumeSummary(input: {
     visitId: string;
@@ -89,10 +99,24 @@ export class MedicalRecordsService {
     actions: ResumeAction[];
     prescriptions: ResumePrescription[];
     results: ResultRow[];
+    soap?: ResumeSoap;
   }) {
-    const lines = [
-      "Resume Medis — Nathara SIMRS",
-      `Visit: ${input.visitId}`,
+    const lines = ["Resume Medis — Nathara SIMRS", `Visit: ${input.visitId}`];
+    // [SA-SIMRS-0039 §3.3] Satu blok per field non-kosong; tanpa SOAP = format lama byte-identik.
+    if (input.soap) {
+      const soapBlocks: Array<[string, string | null | undefined]> = [
+        ["Keluhan utama:", input.soap.chiefComplaint],
+        ["Subjective (S):", input.soap.subjective],
+        ["Objective (O):", input.soap.objective],
+        ["Assessment (A):", input.soap.assessment],
+        ["Plan (P):", input.soap.plan]
+      ];
+      for (const [label, raw] of soapBlocks) {
+        const text = stripHtmlToResumeText(raw);
+        if (text) lines.push("", label, text);
+      }
+    }
+    lines.push(
       "",
       "Diagnosis:",
       ...(input.diagnoses.length
@@ -120,7 +144,7 @@ export class MedicalRecordsService {
       ...(input.results.length
         ? input.results.map((r) => `- [${r.kind}] ${r.orderLabel}: ${r.detail ?? "(tanpa detail teks)"}`)
         : ["- Tidak ada hasil tervalidasi tercatat"])
-    ];
+    );
     return lines.join("\n");
   }
 
@@ -268,12 +292,22 @@ export class MedicalRecordsService {
     const actorSub = isAdminSsoActor(actor) ? (actor.sub ?? null) : null;
     const actorLocalId = actorId ?? null;
 
+    // [sec_simrs_0039 #6] decryptRecord fail-closed (kunci salah = throw 500):
+    // TIDAK dibungkus try/catch→null agar resume tidak terbit tanpa SOAP.
+    const decrypted = this.decryptRecord(record);
     const summary = this.buildResumeSummary({
       visitId: record.visitId,
       diagnoses: record.diagnoses,
       actions,
       prescriptions: record.prescriptions,
-      results: available.data
+      results: available.data,
+      soap: {
+        chiefComplaint: decrypted.chiefComplaint,
+        subjective: decrypted.subjective,
+        objective: decrypted.objective,
+        assessment: decrypted.assessment,
+        plan: decrypted.plan
+      }
     });
 
     const resume = await this.prisma.$transaction(async (tx) => {

@@ -1,10 +1,10 @@
 /**
  * @file assessment_wysiwyg.test.ts
  * @path apps/frontend-vite/test/assessment_wysiwyg.test.ts
- * @description [DEV-SIMRS-0070 / SA-SIMRS-0036 / SA-SIMRS-0038 / sec_simrs_0038]
+ * @description [DEV-SIMRS-0070 / SA-SIMRS-0036 / SA-SIMRS-0038 / SA-SIMRS-0039]
  *   AT-01..AT-12 (source-assert + helper + validasi batas), murni `bun:test`
- *   tanpa browser, secret, atau PII. Kontrak baru: satu kolom "Isi RME" →
- *   `assessment`, kartu "Asesmen minimum" dicabut, sink tunggal berpindah.
+ *   tanpa browser, secret, atau PII. Kontrak DEV-0076: 4 kolom SOAP WYSIWYG,
+ *   sink tunggal di komponen baca per-field, payload subset tanpa chiefComplaint.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -179,11 +179,14 @@ describe("AT-04 / AT-09 — backward compatibility teks polos & sink tunggal", (
     expect(sanitizeAssessmentHtml("")).toBe("");
   });
 
-  it("satu-satunya sink HTML di seluruh FE adalah render 'Isi RME' tersanitasi", () => {
+  it("satu-satunya sink HTML di seluruh FE adalah komponen baca per-field SOAP tersanitasi", () => {
     const sinkHits = ALL_SRC.filter((f) => f.content.includes(HTML_SINK));
     expect(sinkHits.map((f) => f.rel)).toEqual(["src/routes/dashboard-visit-detail.tsx"]);
-    expect(ROUTE_SRC).toContain('const safeAssessmentHtml = record ? sanitizeAssessmentHtml(record.assessment) : "";');
-    expect(ROUTE_SRC).toContain(`${HTML_SINK}={{ __html: safeAssessmentHtml }}`);
+    expect(ROUTE_SRC.match(new RegExp(HTML_SINK, "g"))?.length).toBe(1);
+    expect(ROUTE_SRC).toContain("function RmeSoapReadField(");
+    expect(ROUTE_SRC).toContain("const safeHtml = sanitizeAssessmentHtml(value);");
+    expect(ROUTE_SRC).toContain(`${HTML_SINK}={{ __html: safeHtml }}`);
+    expect(ROUTE_SRC).toContain("<RmeSoapReadField key={key} label={label} value={record[key]} />");
     expect(ROUTE_SRC).not.toContain("a.notes");
     expect(ROUTE_SRC).not.toContain("Asesmen minimum");
     for (const f of ALL_SRC) {
@@ -235,35 +238,54 @@ describe("AT-07 / AT-08 — validasi kosong & batas 4000 UTF-16", () => {
     expect(validateAssessmentValue(ok, `<p>${ok}</p>`).overLimit).toBe(false);
   });
 
-  it("tombol Simpan disabled saat kosong/over-limit + error inline + toast programatik", () => {
-    expect(ROUTE_SRC).toContain("disabled={pending || editorValue.empty || editorValue.overLimit}");
+  it("tombol Simpan disabled saat kosong/over-limit + error inline per kolom + toast programatik", () => {
+    expect(ROUTE_SRC).toContain("disabled={pending || allEmpty || anyOverLimit}");
     expect(ROUTE_SRC).toContain("toast.error(reason)");
-    expect(ROUTE_SRC).toContain('if (value.empty) return "Tulis asesmen terlebih dahulu.";');
-    expect(ROUTE_SRC).toContain('if (value.overLimit) return "Asesmen terlalu panjang — kurangi isi asesmen.";');
+    expect(ROUTE_SRC).toContain('return "Tulis minimal satu kolom SOAP terlebih dahulu.";');
+    expect(ROUTE_SRC).toContain("Isi SOAP terlalu panjang — kurangi isi pada kolom yang melebihi ");
+    expect(ROUTE_SRC).toContain('role="alert"');
     expect(EDITOR_SRC).toContain('role="alert"');
     expect(EDITOR_SRC).toContain("Asesmen terlalu panjang — kurangi isi asesmen");
     expect(EDITOR_SRC).toContain("{shownLength}/{ASSESSMENT_MAX_LENGTH} karakter");
   });
 });
 
-describe("AT-06 / AT-12 — payload satu kunci & seed draft existing", () => {
-  it("payload create/update = { assessment: HTML tersanitasi } lewat klien RME existing", () => {
-    expect(ROUTE_SRC).toContain("createMedicalRecord(visitId, rmeAssessmentPayload(editorValue))");
-    expect(ROUTE_SRC).toContain("updateMedicalRecord(record!.id, rmeAssessmentPayload(editorValue))");
-    expect(ROUTE_SRC).toContain("return { assessment: sanitizeAssessmentHtml(value.html) };");
+describe("AT-06 / AT-12 — payload subset SOAP & seed per-field + mitigasi sec #2", () => {
+  it("payload create/update = subset {subjective?,objective?,assessment?,plan?} tanpa chiefComplaint", () => {
+    expect(ROUTE_SRC).toContain("createMedicalRecord(visitId, rmeSoapPayload(editorValues))");
+    expect(ROUTE_SRC).toContain("updateMedicalRecord(record!.id, rmeSoapPayload(editorValues))");
+    expect(ROUTE_SRC).toContain("if (!value.empty) payload[key] = sanitizeAssessmentHtml(value.html);");
     expect(ROUTE_SRC).toContain("<AssessmentEditor");
+    expect(ROUTE_SRC).toContain('key={`${editorKey}-${key}`}');
+    expect(ROUTE_SRC).toContain("SOAP_FIELDS.map(({ key, label }) =>");
+    for (const label of ["Subjective (S)", "Objective (O)", "Assessment (A)", "Plan (P)"]) {
+      expect(ROUTE_SRC).toContain(`label: "${label}"`);
+    }
+    expect(ROUTE_SRC).not.toContain("chiefComplaint:");
     expect(ROUTE_SRC).not.toContain("setNotes(a.notes");
   });
 
-  it("editor menerima seed opsional tersanitasi & remount terkendali per record id", () => {
+  it("editor menerima seed per-field tersanitasi & remount terkendali per record id", () => {
     expect(EDITOR_SRC).toContain("initialHtml?: string;");
     expect(EDITOR_SRC).toContain("initialHtml = \"\"");
     expect(EDITOR_SRC).toContain("content: sanitizeAssessmentHtml(initialHtml)");
     expect(EDITOR_SRC).not.toContain('content: ""');
-    expect(ROUTE_SRC).toContain("initialHtml={editorSeed}");
-    expect(ROUTE_SRC).toContain("return sanitizeAssessmentHtml(assessment);");
+    expect(ROUTE_SRC).toContain("initialHtml={editorSeeds[key]}");
+    expect(ROUTE_SRC).toContain("onChange={(value) => onEditorChange(key, value)}");
+    for (const field of ["subjective", "objective", "assessment", "plan"]) {
+      expect(ROUTE_SRC).toContain(`${field}: sanitizeAssessmentHtml(record?.${field})`);
+    }
     expect(ROUTE_SRC).toContain("if (!record || hydratedFor === record.id) return;");
     expect(ROUTE_SRC).toContain('editorKey={`rme-editor-${hydratedFor ?? "new"}`}');
+  });
+
+  it("sec #2: indikator role=status per kolom dikosongkan; tanpa toast/klaim terhapus", () => {
+    expect(ROUTE_SRC).toContain('role="status"');
+    expect(ROUTE_SRC).toContain("Kolom dikosongkan di form; nilai tersimpan tidak dihapus dan tetap tampil di blok baca.");
+    expect(ROUTE_SRC).not.toContain("berhasil menghapus");
+    expect(ROUTE_SRC).not.toContain("terhapus dari RME");
+    expect(ROUTE_SRC).toContain('const chiefComplaint = rawChief.trim() ? rawChief : "";');
+    expect(ROUTE_SRC).toContain('<p className="whitespace-pre-wrap text-sm">{chiefComplaint}</p>');
   });
 
   it("kartu triage/admisi & gating canWrite tidak berubah", () => {

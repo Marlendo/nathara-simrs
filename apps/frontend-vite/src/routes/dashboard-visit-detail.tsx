@@ -8,8 +8,9 @@
  * [SA-SIMRS-0037 / sec_simrs_0037] Section RME internal: buat/edit draft,
  * lihat status + alasan gerbang tagihan, finalisasi (+ resume terbit otomatis).
  * [SA-SIMRS-0038 / sec_simrs_0038] Kartu asesmen lama dicabut dari FE;
- * section RME menjadi satu kolom WYSIWYG "Isi RME" → field `assessment`,
- * payload satu kunci `{ assessment }`, helper sanitasi tunggal, sink HTML tunggal.
+ * [SA-SIMRS-0039 / sec_simrs_0039] Section RME = empat kolom WYSIWYG SOAP
+ * (Subjective/Objective/Assessment/Plan), payload subset kolom terisi (tanpa
+ * chiefComplaint), mitigasi kolom-dikosongkan, komponen baca per-field (1 sink).
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  ASSESSMENT_MAX_LENGTH,
   sanitizeAssessmentHtml,
   validateAssessmentValue
 } from "@/lib/assessment-html";
@@ -75,35 +77,52 @@ function Chain({ visit }: { visit: VisitDetail }) {
   );
 }
 
-/** [sec_simrs_0038 putusan #2] Field lama — BACA-SAJA, tidak pernah ditulis form baru. */
-export const LEGACY_RME_FIELDS = [
-  { key: "chiefComplaint", label: "Keluhan utama" },
-  { key: "subjective", label: "Subjektif (S)" },
-  { key: "objective", label: "Objektif (O)" },
-  { key: "plan", label: "Rencana (P)" }
+/** [SA-SIMRS-0039 §2.2] Empat kolom SOAP kanonis (urutan S→O→A→P). */
+export const SOAP_FIELDS = [
+  { key: "subjective", label: "Subjective (S)" },
+  { key: "objective", label: "Objective (O)" },
+  { key: "assessment", label: "Assessment (A)" },
+  { key: "plan", label: "Plan (P)" }
 ] as const;
 
-export function legacyRmeEntries(record?: MedicalRecord) {
-  return LEGACY_RME_FIELDS
-    .map((field) => ({ key: field.key, label: field.label, value: String(record?.[field.key] ?? "") }))
-    .filter((entry) => entry.value.trim().length > 0);
+export type SoapField = (typeof SOAP_FIELDS)[number]["key"];
+export type SoapEditorValues = Record<SoapField, AssessmentEditorValue>;
+export type SoapEditorSeeds = Record<SoapField, string>;
+
+export function emptySoapEditorValues(): SoapEditorValues {
+  const empty = validateAssessmentValue("", "");
+  return { subjective: empty, objective: empty, assessment: empty, plan: empty };
 }
 
-/** [SA-SIMRS-0038 §2.2] Satu kunci untuk create & update — HTML tersanitasi. */
-export function rmeAssessmentPayload(value: AssessmentEditorValue): { assessment: string } {
-  return { assessment: sanitizeAssessmentHtml(value.html) };
+/** [SA-SIMRS-0039 §2.2] Payload create/PATCH: HANYA kolom terisi-teks, HTML tersanitasi. */
+export function rmeSoapPayload(values: SoapEditorValues): Partial<Record<SoapField, string>> {
+  const payload: Partial<Record<SoapField, string>> = {};
+  for (const { key } of SOAP_FIELDS) {
+    const value = values[key];
+    if (!value.empty) payload[key] = sanitizeAssessmentHtml(value.html);
+  }
+  return payload;
 }
 
-/** [SA-SIMRS-0038 §3.2] Guard UI: kosong / over-limit ditolak sebelum request. */
-export function rmeAssessmentSaveError(value: AssessmentEditorValue): string | null {
-  if (value.empty) return "Tulis asesmen terlebih dahulu.";
-  if (value.overLimit) return "Asesmen terlalu panjang — kurangi isi asesmen.";
+/** [SA-SIMRS-0039 §2.2] Guard UI: over-limit di kolom mana pun / keempatnya kosong ditolak. */
+export function rmeSoapSaveError(values: SoapEditorValues): string | null {
+  if (SOAP_FIELDS.some(({ key }) => values[key].overLimit)) {
+    return `Isi SOAP terlalu panjang — kurangi isi pada kolom yang melebihi ${ASSESSMENT_MAX_LENGTH} karakter.`;
+  }
+  if (SOAP_FIELDS.every(({ key }) => values[key].empty)) {
+    return "Tulis minimal satu kolom SOAP terlebih dahulu.";
+  }
   return null;
 }
 
-/** [SA-SIMRS-0038 §3.2] Seed editor draft existing lewat helper tunggal. */
-export function rmeEditorSeed(assessment: string | null | undefined): string {
-  return sanitizeAssessmentHtml(assessment);
+/** [SA-SIMRS-0039 §2.2] Seed per-field dari fieldnya sendiri (tanpa gabung chiefComplaint). */
+export function rmeSoapSeeds(record?: MedicalRecord): SoapEditorSeeds {
+  return {
+    subjective: sanitizeAssessmentHtml(record?.subjective),
+    objective: sanitizeAssessmentHtml(record?.objective),
+    assessment: sanitizeAssessmentHtml(record?.assessment),
+    plan: sanitizeAssessmentHtml(record?.plan)
+  };
 }
 
 /** Meniru predikat gerbang finalize BE (`medical-records.service.ts:200-202`). */
@@ -125,6 +144,28 @@ function rmeStatusLabel(status: string): string {
   }
 }
 
+/**
+ * [SA-SIMRS-0039 §4] Satu komponen baca per-field (dipakai ulang 4×).
+ * SATU-SATUNYA sink HTML di seluruh `apps/frontend-vite/src`,
+ * selalu dari `sanitizeAssessmentHtml(value)` per kolom.
+ */
+function RmeSoapReadField({ label, value }: { label: string; value: string | null | undefined }) {
+  const safeHtml = sanitizeAssessmentHtml(value);
+  return (
+    <div className="space-y-1">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {safeHtml ? (
+        <div
+          className="rme-assessment-content whitespace-pre-wrap text-sm [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-base [&_h2]:font-semibold [&_p]:my-1"
+          dangerouslySetInnerHTML={{ __html: safeHtml }}
+        />
+      ) : (
+        <p className="text-sm">—</p>
+      )}
+    </div>
+  );
+}
+
 /** Presentasi murni section RME (memudahkan verifikasi seluruh state tanpa SSR-query quirk). */
 export function MedicalRecordSectionView({
   visitId,
@@ -138,8 +179,8 @@ export function MedicalRecordSectionView({
   notFound,
   loadError,
   inlineError,
-  editorValue,
-  editorSeed,
+  editorValues,
+  editorSeeds,
   editorKey,
   onEditorChange,
   onCreate,
@@ -161,10 +202,10 @@ export function MedicalRecordSectionView({
   notFound: boolean;
   loadError: unknown;
   inlineError: string | null;
-  editorValue: AssessmentEditorValue;
-  editorSeed: string;
+  editorValues: SoapEditorValues;
+  editorSeeds: SoapEditorSeeds;
   editorKey: string;
-  onEditorChange: (value: AssessmentEditorValue) => void;
+  onEditorChange: (field: SoapField, value: AssessmentEditorValue) => void;
   onCreate: () => void;
   onSave: () => void;
   onFinalize: () => void;
@@ -192,43 +233,57 @@ export function MedicalRecordSectionView({
       ? "Tagihan belum lunas/tertanggung penjamin — selesaikan billing sebelum finalisasi RME."
       : null;
 
-  const legacyEntries = legacyRmeEntries(record);
-  const legacyBlock = legacyEntries.length > 0 ? (
-    <div className="space-y-1 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground" data-legacy-rme="">
-      <p className="font-medium">Catatan RME lama (baca-saja, tidak digabung ke &ldquo;Isi RME&rdquo;)</p>
-      {legacyEntries.map((entry) => (
-        <p key={entry.key}>
-          <span className="font-medium">{entry.label}: </span>
-          <span className="whitespace-pre-wrap">{entry.value}</span>
-        </p>
-      ))}
-    </div>
-  ) : null;
+  // [sec_simrs_0039 putusan #2] Nilai tersimpan non-kosong yang dikosongkan di editor
+  // TIDAK dihapus BE (merge no-op) — tampilkan indikator jujur per kolom.
+  const savedHasText = (field: SoapField) =>
+    Boolean(record && sanitizeAssessmentHtml(record[field]));
+  const allEmpty = SOAP_FIELDS.every(({ key }) => editorValues[key].empty);
+  const anyOverLimit = SOAP_FIELDS.some(({ key }) => editorValues[key].overLimit);
 
   const editorBlock = (submitLabel: string, onSubmit: () => void, pending: boolean) => (
-    <div className="space-y-2">
-      <label className="text-xs font-medium" htmlFor="rme-assessment">Isi RME</label>
-      <Suspense fallback={<Input disabled placeholder="Memuat editor RME…" />}>
-        <AssessmentEditor
-          key={editorKey}
-          disabled={pending}
-          initialHtml={editorSeed}
-          onChange={onEditorChange}
-        />
-      </Suspense>
-      {editorValue.empty && !editorValue.overLimit ? (
-        <p role="alert" className="text-xs text-destructive">Tulis asesmen terlebih dahulu.</p>
+    <div className="space-y-3">
+      {SOAP_FIELDS.map(({ key, label }) => (
+        <div className="space-y-2" key={key}>
+          <label className="text-xs font-medium" htmlFor={`rme-${key}`}>{label}</label>
+          <Suspense fallback={<Input disabled placeholder={`Memuat editor ${label}…`} />}>
+            <AssessmentEditor
+              key={`${editorKey}-${key}`}
+              disabled={pending}
+              initialHtml={editorSeeds[key]}
+              onChange={(value) => onEditorChange(key, value)}
+            />
+          </Suspense>
+          {editorValues[key].empty && savedHasText(key) ? (
+            <p role="status" className="text-xs text-muted-foreground">
+              Kolom dikosongkan di form; nilai tersimpan tidak dihapus dan tetap tampil di blok baca.
+            </p>
+          ) : null}
+          {editorValues[key].overLimit ? (
+            <p role="alert" className="text-xs text-destructive">
+              Isi {label} terlalu panjang — maksimal {ASSESSMENT_MAX_LENGTH} karakter.
+            </p>
+          ) : null}
+        </div>
+      ))}
+      {allEmpty && !anyOverLimit ? (
+        <p role="alert" className="text-xs text-destructive">
+          Tulis minimal satu kolom SOAP terlebih dahulu.
+        </p>
       ) : null}
-      <Button
-        disabled={pending || editorValue.empty || editorValue.overLimit}
-        onClick={onSubmit}
-      >
+      {anyOverLimit ? (
+        <p role="alert" className="text-xs text-destructive">
+          Isi SOAP terlalu panjang — kurangi isi pada kolom yang melebihi {ASSESSMENT_MAX_LENGTH} karakter.
+        </p>
+      ) : null}
+      <Button disabled={pending || allEmpty || anyOverLimit} onClick={onSubmit}>
         {pending ? "Menyimpan…" : submitLabel}
       </Button>
     </div>
   );
 
-  const safeAssessmentHtml = record ? sanitizeAssessmentHtml(record.assessment) : "";
+  // [SA-SIMRS-0039 §2.1/§4] chiefComplaint lama = baris baca React-escape, bukan input.
+  const rawChief = String(record?.chiefComplaint ?? "");
+  const chiefComplaint = rawChief.trim() ? rawChief : "";
 
   return (
     <Card>
@@ -264,17 +319,16 @@ export function MedicalRecordSectionView({
                 Difinalkan {new Date(record.signedAt).toLocaleString("id-ID")}
               </p>
             ) : null}
-            {legacyBlock}
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Isi RME</p>
-              {safeAssessmentHtml ? (
-                <div
-                  className="rme-assessment-content whitespace-pre-wrap text-sm [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-base [&_h2]:font-semibold [&_p]:my-1"
-                  dangerouslySetInnerHTML={{ __html: safeAssessmentHtml }}
-                />
-              ) : (
-                <p className="text-sm">—</p>
-              )}
+            {chiefComplaint ? (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">Keluhan utama</p>
+                <p className="whitespace-pre-wrap text-sm">{chiefComplaint}</p>
+              </div>
+            ) : null}
+            <div className="space-y-3">
+              {SOAP_FIELDS.map(({ key, label }) => (
+                <RmeSoapReadField key={key} label={label} value={record[key]} />
+              ))}
             </div>
             {record.vitalSigns ? (
               <p className="text-xs text-muted-foreground">
@@ -344,10 +398,8 @@ export function MedicalRecordSection({
   });
 
   const record = rme.data;
-  const [editorValue, setEditorValue] = useState<AssessmentEditorValue>(() =>
-    validateAssessmentValue("", "")
-  );
-  const [editorSeed, setEditorSeed] = useState(() => rmeEditorSeed(record?.assessment));
+  const [editorValues, setEditorValues] = useState<SoapEditorValues>(emptySoapEditorValues);
+  const [editorSeeds, setEditorSeeds] = useState<SoapEditorSeeds>(() => rmeSoapSeeds(record));
   const [hydratedFor, setHydratedFor] = useState<string | null>(record?.id ?? null);
   const [inlineError, setInlineError] = useState<string | null>(null);
 
@@ -355,10 +407,14 @@ export function MedicalRecordSection({
   // query di-invalidate; remount editor hanya saat berpindah record.
   useEffect(() => {
     if (!record || hydratedFor === record.id) return;
-    setEditorSeed(rmeEditorSeed(record.assessment));
-    setEditorValue(validateAssessmentValue("", ""));
+    setEditorSeeds(rmeSoapSeeds(record));
+    setEditorValues(emptySoapEditorValues());
     setHydratedFor(record.id);
   }, [record, hydratedFor]);
+
+  const onEditorChange = (field: SoapField, value: AssessmentEditorValue) => {
+    setEditorValues((prev) => ({ ...prev, [field]: value }));
+  };
 
   const invalidate = async () => {
     await qc.invalidateQueries({ queryKey: ["dashboard-visit-rme", visitId] });
@@ -372,7 +428,7 @@ export function MedicalRecordSection({
   };
 
   const create = useMutation({
-    mutationFn: () => createMedicalRecord(visitId, rmeAssessmentPayload(editorValue)),
+    mutationFn: () => createMedicalRecord(visitId, rmeSoapPayload(editorValues)),
     onSuccess: async () => {
       setInlineError(null);
       toast.success("RME draft dibuat");
@@ -384,7 +440,7 @@ export function MedicalRecordSection({
     }
   });
   const save = useMutation({
-    mutationFn: () => updateMedicalRecord(record!.id, rmeAssessmentPayload(editorValue)),
+    mutationFn: () => updateMedicalRecord(record!.id, rmeSoapPayload(editorValues)),
     onSuccess: async () => {
       setInlineError(null);
       toast.success("RME diperbarui");
@@ -403,7 +459,7 @@ export function MedicalRecordSection({
   });
 
   const handleCreate = () => {
-    const reason = rmeAssessmentSaveError(editorValue);
+    const reason = rmeSoapSaveError(editorValues);
     if (reason) {
       toast.error(reason);
       return;
@@ -411,7 +467,7 @@ export function MedicalRecordSection({
     create.mutate();
   };
   const handleSave = () => {
-    const reason = rmeAssessmentSaveError(editorValue);
+    const reason = rmeSoapSaveError(editorValues);
     if (reason) {
       toast.error(reason);
       return;
@@ -426,14 +482,14 @@ export function MedicalRecordSection({
       canWriteRme={canWriteRme}
       createPending={create.isPending}
       editorKey={`rme-editor-${hydratedFor ?? "new"}`}
-      editorSeed={editorSeed}
-      editorValue={editorValue}
+      editorSeeds={editorSeeds}
+      editorValues={editorValues}
       finalizePending={finalize.isPending}
       inlineError={inlineError}
       loadError={rme.error}
       loading={rme.isLoading}
       notFound={axios.isAxiosError(rme.error) && rme.error.response?.status === 404}
-      onEditorChange={setEditorValue}
+      onEditorChange={onEditorChange}
       onFinalize={() => finalize.mutate()}
       onRetry={() => void rme.refetch()}
       onSave={handleSave}

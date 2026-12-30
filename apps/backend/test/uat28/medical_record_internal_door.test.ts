@@ -789,3 +789,241 @@ describe("DEV-SIMRS-0074 / SA-0037 + sec_0037 — RME internal door + K1/K2 + T1
     expect(src).toContain('@InternalAudience("staff")');
   });
 });
+
+describe("DEV-SIMRS-0076 / SA-SIMRS-0039 + sec_simrs_0039 — SOAP di summary & snapshot", () => {
+  const OLD_TAIL = [
+    "Diagnosis:",
+    "- Tidak ada diagnosis tercatat",
+    "",
+    "Tindakan:",
+    "- Tidak ada tindakan tercatat",
+    "",
+    "Resep:",
+    "- Tidak ada resep tercatat",
+    "",
+    "Hasil tersedia (APPROVED):",
+    "- Tidak ada hasil tervalidasi tercatat"
+  ];
+
+  function paidInvoice(f: Fixture, actor: JwtPayload, visitId: string) {
+    return (async () => {
+      await createInvoice(f, actor, visitId);
+      f.state.invoices[f.state.invoices.length - 1].status = "PAID";
+    })();
+  }
+
+  it("§6.1.2/3/6: SOAP HTML → teks polos berurutan; resep/tindakan/hasil utuh; anti-gabung; payload jahat hilang", async () => {
+    const f = makeFixture();
+    const created: any = await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.create,
+      actor: A_DOCTOR,
+      params: { visitId: V_A },
+      body: {
+        chiefComplaint: "Nyeri perut sejak pagi",
+        subjective:
+          "<p>Sakit sejak pagi, <strong>mual</strong> dan demam</p><ul><li>muntah sekali</li><li>nyeri bertambah saat bergerak</li></ul><script>alert(1)</script>",
+        objective: "<p>TD 120/80, nadi 88/menit.</p><p>Nyeri tekan perut kanan bawah.</p>",
+        assessment: '<p>Apendisitis <em>dicurigai</em>.</p><img src=x onerror=alert(2)>',
+        plan: "<p>USG abdomen. Puasa. Antibiotik sesuai resep.</p><br><p></p>"
+      },
+      method: "POST"
+    });
+    f.state.records.find((r) => r.id === created.id)!.prescriptions = [
+      {
+        status: "ACTIVE",
+        items: [{ medicineName: "Paracetamol", dose: "500 mg", frequency: "3x sehari", duration: "3 hari", quantity: 9 }]
+      }
+    ];
+    (f.medicalRecords as any).results = {
+      available: async () => ({
+        data: [{ kind: "LABORATORIUM", orderLabel: "Darah lengkap", detail: "Hemoglobin dalam batas terbaca" }]
+      })
+    };
+    f.prisma.medicalActionExecution.findMany = async () => [
+      { performedAt: new Date("2026-12-30T07:00:00.000Z"), notes: null, action: { code: "A1", name: "Tindakan uji" } }
+    ];
+    await paidInvoice(f, A_DOCTOR, V_A);
+
+    await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.finalize,
+      actor: A_DOCTOR,
+      params: { id: created.id },
+      body: {},
+      method: "POST"
+    });
+    const summary: string = f.state.resumes[0].summary;
+    expect(summary).toBe(
+      [
+        "Resume Medis — Nathara SIMRS",
+        `Visit: ${V_A}`,
+        "",
+        "Keluhan utama:",
+        "Nyeri perut sejak pagi",
+        "",
+        "Subjective (S):",
+        "Sakit sejak pagi, mual dan demam\n- muntah sekali\n- nyeri bertambah saat bergerak",
+        "",
+        "Objective (O):",
+        "TD 120/80, nadi 88/menit.\nNyeri tekan perut kanan bawah.",
+        "",
+        "Assessment (A):",
+        "Apendisitis dicurigai.",
+        "",
+        "Plan (P):",
+        "USG abdomen. Puasa. Antibiotik sesuai resep.",
+        "",
+        "Diagnosis:",
+        "- Tidak ada diagnosis tercatat",
+        "",
+        "Tindakan:",
+        "- Tindakan uji (A1) · 2026-12-30T07:00:00.000Z",
+        "",
+        "Resep:",
+        "- Paracetamol · 500 mg · 3x sehari · 3 hari · 9",
+        "",
+        "Hasil tersedia (APPROVED):",
+        "- [LABORATORIUM] Darah lengkap: Hemoglobin dalam batas terbaca"
+      ].join("\n")
+    );
+    for (const forbidden of ["<p", "<strong", "<em", "<script", "alert(1)", "alert(2)", "onerror"]) {
+      expect(summary).not.toContain(forbidden);
+    }
+    // Anti-gabung: keluhan lama & subjective masing-masing di bloknya
+    expect(summary.indexOf("Keluhan utama:\nNyeri perut sejak pagi")).toBeLessThan(
+      summary.indexOf("Subjective (S):\nSakit sejak pagi")
+    );
+    expect(summary).toContain("Subjective (S):\nSakit sejak pagi, mual dan demam");
+    // Audit finalize tetap bersih (0 isi SOAP/PHI)
+    const issued = f.state.audits.find((a) => a.action === "RESUME_ISSUED")!;
+    expect(JSON.stringify(issued)).not.toContain("Nyeri perut");
+    expect(JSON.stringify(issued)).not.toContain("Apendisitis");
+  });
+
+  it("§6.1.5: tanpa SOAP & chiefComplaint → summary byte-identik format lama", async () => {
+    const f = makeFixture();
+    f.state.records.push({
+      id: "rm-no-soap",
+      visitId: V_A,
+      status: "DRAFT",
+      chiefComplaint: null,
+      chiefComplaintEncrypted: null,
+      subjectiveEncrypted: null,
+      objectiveEncrypted: null,
+      assessmentEncrypted: null,
+      planEncrypted: null,
+      diagnoses: [],
+      prescriptions: []
+    });
+    await paidInvoice(f, A_DOCTOR, V_A);
+    const expectedOld = ["Resume Medis — Nathara SIMRS", `Visit: ${V_A}`, "", ...OLD_TAIL].join("\n");
+    for (let i = 0; i < 2; i += 1) {
+      await callRoute({
+        fixture: f,
+        handler: MedicalRecordsController.prototype.finalize,
+        actor: A_DOCTOR,
+        params: { id: "rm-no-soap" },
+        body: {},
+        method: "POST"
+      });
+      expect(f.state.resumes[0].summary).toBe(expectedOld);
+    }
+  });
+
+  it("§6.1.4: resume sudah terbit = snapshot byte-identik (early-return tak tersentuh)", async () => {
+    const f = makeFixture();
+    const created: any = await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.create,
+      actor: A_DOCTOR,
+      params: { visitId: V_A },
+      body: PAYLOAD,
+      method: "POST"
+    });
+    await paidInvoice(f, A_DOCTOR, V_A);
+    await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.finalize,
+      actor: A_DOCTOR,
+      params: { id: created.id },
+      body: {},
+      method: "POST"
+    });
+    expect(f.state.resumes[0].summary).toContain("Subjective (S):\nSubjektif uji");
+
+    // Simulasikan resume lama yang terbit sebelum deploy (format tanpa SOAP)
+    const legacySummary = ["Resume Medis — Nathara SIMRS", `Visit: ${V_A}`, "", ...OLD_TAIL].join("\n");
+    const legacyIssuedAt = new Date("2026-01-01T00:00:00.000Z");
+    f.state.resumes[0].summary = legacySummary;
+    f.state.resumes[0].issuedAt = legacyIssuedAt;
+    const auditCount = f.state.audits.length;
+
+    const result: any = await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.finalize,
+      actor: A_DOCTOR,
+      params: { id: created.id },
+      body: {},
+      method: "POST"
+    });
+    expect(result.status).toBe("FINAL");
+    expect(f.state.resumes[0].summary).toBe(legacySummary);
+    expect(f.state.resumes[0].issuedAt).toBe(legacyIssuedAt);
+    expect(f.state.audits.length).toBe(auditCount);
+  });
+
+  it("sec #1 #6: kunci decrypt gagal → finalize gagal, TANPA resume & TANPA status FINAL", async () => {
+    const f = makeFixture();
+    const created: any = await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.create,
+      actor: A_DOCTOR,
+      params: { visitId: V_A },
+      body: PAYLOAD,
+      method: "POST"
+    });
+    await paidInvoice(f, A_DOCTOR, V_A);
+    f.state.records.find((r) => r.id === created.id)!.subjectiveEncrypted = "kunci-salah-cipher";
+
+    await expect(
+      callRoute({
+        fixture: f,
+        handler: MedicalRecordsController.prototype.finalize,
+        actor: A_DOCTOR,
+        params: { id: created.id },
+        body: {},
+        method: "POST"
+      })
+    ).rejects.toThrow(/fail-closed/);
+    expect(f.state.resumes.length).toBe(0);
+    expect(f.state.records.find((r) => r.id === created.id)!.status).toBe("DRAFT");
+    expect(f.state.audits.some((a) => a.action === "RESUME_ISSUED")).toBe(false);
+  });
+
+  it("sec #2: create/update service SEMANTIK TIDAK berubah (merge + omit-kosong no-op)", async () => {
+    const f = makeFixture();
+    const created: any = await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.create,
+      actor: A_DOCTOR,
+      params: { visitId: V_A },
+      body: { subjective: "<p>S awal</p>", assessment: "<p>A awal</p>" },
+      method: "POST"
+    });
+    expect(created.plan).toBeUndefined();
+    expect(f.state.records[0].planEncrypted).toBeUndefined();
+
+    const merged: any = await callRoute({
+      fixture: f,
+      handler: MedicalRecordsController.prototype.update,
+      actor: A_DOCTOR,
+      params: { id: created.id },
+      body: { assessment: "<p>A baru</p>", subjective: "" },
+      method: "PATCH"
+    });
+    expect(merged.subjective).toBe("<p>S awal</p>"); // kosong = no-op (tidak terhapus)
+    expect(merged.assessment).toBe("<p>A baru</p>");
+    expect(merged.plan).toBeUndefined();
+  });
+});
