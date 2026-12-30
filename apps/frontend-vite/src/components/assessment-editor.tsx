@@ -1,10 +1,12 @@
 /**
  * @file assessment-editor.tsx
  * @path apps/frontend-vite/src/components/assessment-editor.tsx
- * @description [SA-SIMRS-0036] Editor WYSIWYG TipTap khusus kartu "Asesmen
- * minimum" (lazy chunk). Schema dibatasi StarterKit v3 (heading H2; tanpa
- * link/code/codeBlock/strike/blockquote/horizontalRule) + Placeholder.
- * Toolbar 7 tombol; batas 4000 UTF-16 (teks terbaca & HTML tersanitasi).
+ * @description [SA-SIMRS-0036 / SA-SIMRS-0038] Editor WYSIWYG TipTap reusable
+ * (lazy chunk) untuk kolom tunggal "Isi RME". Schema dibatasi StarterKit v3
+ * (heading H2; tanpa link/code/codeBlock/strike/blockquote/horizontalRule)
+ * + Placeholder. Toolbar 7 tombol; batas 4000 UTF-16 (teks terbaca & HTML
+ * tersanitasi). Prop `initialHtml` opsional meng-seed draft existing lewat
+ * sanitizer tunggal.
  */
 
 import { Placeholder } from "@tiptap/extensions/placeholder";
@@ -85,10 +87,16 @@ const TOOLBAR: ToolbarItem[] = [
 
 interface AssessmentEditorProps {
   disabled?: boolean;
+  /** [SA-SIMRS-0038 §3.1] Isi awal opsional (draft existing), selalu disanitasi. */
+  initialHtml?: string;
   onChange: (value: AssessmentEditorValue) => void;
 }
 
-export default function AssessmentEditor({ disabled = false, onChange }: AssessmentEditorProps) {
+export default function AssessmentEditor({
+  disabled = false,
+  initialHtml = "",
+  onChange
+}: AssessmentEditorProps) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const [value, setValue] = useState<AssessmentEditorValue>(() => validateAssessmentValue("", ""));
@@ -115,7 +123,7 @@ export default function AssessmentEditor({ disabled = false, onChange }: Assessm
       }),
       Placeholder.configure({ placeholder: "Tulis asesmen\u2026" })
     ],
-    content: "",
+    content: sanitizeAssessmentHtml(initialHtml),
     editable: !disabled,
     immediatelyRender: false,
     onUpdate: ({ editor: instance }) => emit(instance)

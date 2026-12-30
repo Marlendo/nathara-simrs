@@ -1,9 +1,10 @@
 /**
  * @file assessment_wysiwyg.test.ts
  * @path apps/frontend-vite/test/assessment_wysiwyg.test.ts
- * @description [DEV-SIMRS-0070 / SA-SIMRS-0036 / sec_simrs_0036] AT-01..AT-12
- *   (source-assert + helper + validasi batas), murni `bun:test` tanpa browser,
- *   secret, atau PII. AT-05/06/10 interaksi browser & stored-XSS manual QA.
+ * @description [DEV-SIMRS-0070 / SA-SIMRS-0036 / SA-SIMRS-0038 / sec_simrs_0038]
+ *   AT-01..AT-12 (source-assert + helper + validasi batas), murni `bun:test`
+ *   tanpa browser, secret, atau PII. Kontrak baru: satu kolom "Isi RME" →
+ *   `assessment`, kartu "Asesmen minimum" dicabut, sink tunggal berpindah.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,7 @@ const read = (rel: string) => readFileSync(path.join(ROOT, rel), "utf8");
 
 const EDITOR_SRC = read("src/components/assessment-editor.tsx");
 const ROUTE_SRC = read("src/routes/dashboard-visit-detail.tsx");
+const API_SRC = read("src/lib/simrs-api.ts");
 const HELPER_SRC = read("src/lib/assessment-html.ts");
 const FE_MANIFEST = JSON.parse(read("package.json"));
 const LOCK = readFileSync(path.join(MONOREPO, "bun.lock"), "utf8");
@@ -38,6 +40,10 @@ function walk(dir: string): string[] {
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
 }
+
+const ALL_SRC = walk(CODE_ROOT)
+  .filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"))
+  .map((f) => ({ rel: path.relative(ROOT, f), content: readFileSync(f, "utf8") }));
 
 describe("AT-01 — source-assert spec editor & supply-chain allow-list", () => {
   it("lazy chunk + StarterKit schema persis + Placeholder", () => {
@@ -163,7 +169,7 @@ describe("AT-02 / AT-03 — helper sanitasi allowlist 11 tag / 0 atribut", () =>
   });
 });
 
-describe("AT-04 / AT-09 — backward compatibility entri lama polos", () => {
+describe("AT-04 / AT-09 — backward compatibility teks polos & sink tunggal", () => {
   it("teks polos dibungkus paragraf & di-escape (termasuk '<' non-tag)", () => {
     expect(sanitizeAssessmentHtml("Nyeri dada sejak pagi")).toBe("<p>Nyeri dada sejak pagi</p>");
     expect(sanitizeAssessmentHtml("3 < 5")).toBe("<p>3 &lt; 5</p>");
@@ -173,18 +179,29 @@ describe("AT-04 / AT-09 — backward compatibility entri lama polos", () => {
     expect(sanitizeAssessmentHtml("")).toBe("");
   });
 
-  it("satu-satunya sink HTML asesmen di seluruh FE adalah render tersanitasi", () => {
-    const files = walk(CODE_ROOT).filter((f) => f.endsWith(".ts") || f.endsWith(".tsx"));
-    const sinkHits = files.filter((f) => readFileSync(f, "utf8").includes(HTML_SINK));
-    expect(sinkHits.map((f) => path.relative(ROOT, f))).toEqual(["src/routes/dashboard-visit-detail.tsx"]);
-    expect(ROUTE_SRC).toContain("const safeHtml = a.notes?.trim() ? sanitizeAssessmentHtml(a.notes) : \"\"");
-    expect(ROUTE_SRC).toContain(`${HTML_SINK}={{ __html: safeHtml }}`);
-    expect(ROUTE_SRC).toContain("(catatan kosong)");
-    for (const f of files) {
-      const content = readFileSync(f, "utf8");
-      expect(content).not.toMatch(/document\.write|insertAdjacentHTML|\.outerHTML/);
-      expect(content).not.toContain(RAW_HTML_PROP);
+  it("satu-satunya sink HTML di seluruh FE adalah render 'Isi RME' tersanitasi", () => {
+    const sinkHits = ALL_SRC.filter((f) => f.content.includes(HTML_SINK));
+    expect(sinkHits.map((f) => f.rel)).toEqual(["src/routes/dashboard-visit-detail.tsx"]);
+    expect(ROUTE_SRC).toContain('const safeAssessmentHtml = record ? sanitizeAssessmentHtml(record.assessment) : "";');
+    expect(ROUTE_SRC).toContain(`${HTML_SINK}={{ __html: safeAssessmentHtml }}`);
+    expect(ROUTE_SRC).not.toContain("a.notes");
+    expect(ROUTE_SRC).not.toContain("Asesmen minimum");
+    for (const f of ALL_SRC) {
+      expect(f.content).not.toMatch(/document\.write|insertAdjacentHTML|\.outerHTML/);
+      expect(f.content).not.toContain(RAW_HTML_PROP);
     }
+  });
+
+  it("gate pencabutan kartu: 0 pemanggil upsertVisitAssessment, 0 POST /visits/:id/assessment, 0 a.notes", () => {
+    for (const f of ALL_SRC) {
+      expect(f.content).not.toContain("upsertVisitAssessment");
+      expect(f.content).not.toMatch(/\/visits\/[^`]*\/assessment/);
+      expect(f.content).not.toContain("a.notes");
+    }
+    expect(API_SRC).not.toContain("upsertVisitAssessment");
+    // Kartu rantai "Asesmen" & tipe VisitDetail.assessments dipertahankan (jumlah relasi).
+    expect(ROUTE_SRC).toContain("visit.assessments.length > 0");
+    expect(ROUTE_SRC).toContain("Tercatat · ${visit.assessments.length} entri");
   });
 });
 
@@ -219,22 +236,34 @@ describe("AT-07 / AT-08 — validasi kosong & batas 4000 UTF-16", () => {
   });
 
   it("tombol Simpan disabled saat kosong/over-limit + error inline + toast programatik", () => {
-    expect(ROUTE_SRC).toContain("disabled={saveAssessment.isPending || assessment.empty || assessment.overLimit}");
-    expect(ROUTE_SRC).toContain('toast.error("Tulis asesmen terlebih dahulu.")');
-    expect(ROUTE_SRC).toContain('toast.error("Asesmen terlalu panjang — kurangi isi asesmen.")');
+    expect(ROUTE_SRC).toContain("disabled={pending || editorValue.empty || editorValue.overLimit}");
+    expect(ROUTE_SRC).toContain("toast.error(reason)");
+    expect(ROUTE_SRC).toContain('if (value.empty) return "Tulis asesmen terlebih dahulu.";');
+    expect(ROUTE_SRC).toContain('if (value.overLimit) return "Asesmen terlalu panjang — kurangi isi asesmen.";');
     expect(EDITOR_SRC).toContain('role="alert"');
     expect(EDITOR_SRC).toContain("Asesmen terlalu panjang — kurangi isi asesmen");
     expect(EDITOR_SRC).toContain("{shownLength}/{ASSESSMENT_MAX_LENGTH} karakter");
   });
 });
 
-describe("AT-06 / AT-12 — semantik upsert existing & isolasi field lain", () => {
-  it("payload = HTML tersanitasi ke endpoint existing; tidak ada prefill/edit-in-place", () => {
-    expect(ROUTE_SRC).toContain("upsertVisitAssessment(id, assessment.html)");
-    expect(EDITOR_SRC).toContain('content: ""');
+describe("AT-06 / AT-12 — payload satu kunci & seed draft existing", () => {
+  it("payload create/update = { assessment: HTML tersanitasi } lewat klien RME existing", () => {
+    expect(ROUTE_SRC).toContain("createMedicalRecord(visitId, rmeAssessmentPayload(editorValue))");
+    expect(ROUTE_SRC).toContain("updateMedicalRecord(record!.id, rmeAssessmentPayload(editorValue))");
+    expect(ROUTE_SRC).toContain("return { assessment: sanitizeAssessmentHtml(value.html) };");
     expect(ROUTE_SRC).toContain("<AssessmentEditor");
-    expect(ROUTE_SRC).toContain("setEditorKey((current) => current + 1)");
     expect(ROUTE_SRC).not.toContain("setNotes(a.notes");
+  });
+
+  it("editor menerima seed opsional tersanitasi & remount terkendali per record id", () => {
+    expect(EDITOR_SRC).toContain("initialHtml?: string;");
+    expect(EDITOR_SRC).toContain("initialHtml = \"\"");
+    expect(EDITOR_SRC).toContain("content: sanitizeAssessmentHtml(initialHtml)");
+    expect(EDITOR_SRC).not.toContain('content: ""');
+    expect(ROUTE_SRC).toContain("initialHtml={editorSeed}");
+    expect(ROUTE_SRC).toContain("return sanitizeAssessmentHtml(assessment);");
+    expect(ROUTE_SRC).toContain("if (!record || hydratedFor === record.id) return;");
+    expect(ROUTE_SRC).toContain('editorKey={`rme-editor-${hydratedFor ?? "new"}`}');
   });
 
   it("kartu triage/admisi & gating canWrite tidak berubah", () => {
@@ -243,6 +272,6 @@ describe("AT-06 / AT-12 — semantik upsert existing & isolasi field lain", () =
     expect(ROUTE_SRC).toContain("updateVisitAdmission(id, { reason, careReferred })");
     expect(ROUTE_SRC).toContain('placeholder="Catatan triage (opsional)"');
     expect(ROUTE_SRC).toContain('placeholder="Alasan admisi (opsional)"');
-    expect(ROUTE_SRC).toContain('{(jalur === "RAJAL" || jalur === "IGD") ? (');
+    expect(ROUTE_SRC).not.toContain('(jalur === "RAJAL" || jalur === "IGD")');
   });
 });

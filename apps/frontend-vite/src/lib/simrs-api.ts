@@ -308,11 +308,6 @@ export async function createVisit(input: {
   return unwrap<VisitDetail>(response.data);
 }
 
-export async function upsertVisitAssessment(id: string, notes: string): Promise<{ id: string }> {
-  const response = await api.post<ApiEnvelope<{ id: string }>>(`/visits/${id}/assessment`, { notes });
-  return unwrap<{ id: string }>(response.data);
-}
-
 export async function upsertVisitTriage(
   id: string,
   input: { notes?: string; actionReferred?: boolean }

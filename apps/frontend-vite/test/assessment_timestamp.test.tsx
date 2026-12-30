@@ -1,9 +1,12 @@
 /**
  * @file assessment_timestamp.test.tsx
  * @path apps/frontend-vite/test/assessment_timestamp.test.tsx
- * @description [DEV-SIMRS-0071] Regresi timestamp entri Asesmen minimum
- *   (waktu simpan terakhir = `updatedAt`, bukan `assessedAt`/`createdAt`) dan
- *   counter editor kosong = 0 karakter. Fixture sintetis, tanpa PII/secret/browser.
+ * @description [DEV-SIMRS-0071 / SA-SIMRS-0038 §4 / §6.1.8] Dua kasus render
+ *   daftar kartu "Asesmen minimum" + timestamp dicabut secara eksplisit karena
+ *   kartu dan surface `a.notes` dihapus dari FE (endpoint BE dormant; data lama
+ *   utuh). Diganti assertions detail page: kartu hilang, `a.notes` tak dirender,
+ *   kartu rantai "Asesmen" (jumlah entri) dipertahankan. Kasus counter
+ *   `validateAssessmentValue` dipertahankan utuh. Fixture sintetis tanpa PII.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -46,7 +49,7 @@ const PROFILE_HTTP = {
     name: "Staf Uji",
     status: "ACTIVE",
     roles: ["NURSE"],
-    permissions: ["visits.read"],
+    permissions: ["visits.read", "medical-records.read"],
     hospitalId: "rs.invalid",
     mfaEnabled: false
   }
@@ -139,60 +142,23 @@ async function renderDetail(): Promise<string> {
   ).replace(/<!--.*?-->/g, "");
 }
 
-describe("DEV-SIMRS-0071 — timestamp entri asesmen & counter editor", () => {
-  it("FE merender updatedAt (waktu simpan terakhir), bukan assessedAt/createdAt", async () => {
-    expect(ROUTE_SRC).toContain("new Date(a.updatedAt).toLocaleString(\"id-ID\")");
+describe("SA-SIMRS-0038 — kartu Asesmen minimum dicabut; counter editor", () => {
+  it("detail page tidak men-render kartu 'Asesmen minimum' maupun a.notes; kartu rantai tetap", async () => {
+    expect(ROUTE_SRC).not.toContain("Asesmen minimum");
+    expect(ROUTE_SRC).not.toContain("a.notes");
+    expect(ROUTE_SRC).not.toContain('new Date(a.updatedAt).toLocaleString("id-ID")');
     expect(ROUTE_SRC).not.toContain('new Date(a.assessedAt).toLocaleString("id-ID")');
 
     const html = await renderDetail();
-    const updatedText = new Date(UPDATED_AT).toLocaleString("id-ID");
-    const createdText = new Date(CREATED_AT).toLocaleString("id-ID");
-
-    expect(html).toContain("sakit jiwa");
-    expect(html).toContain("terakhir diubah " + updatedText);
+    expect(html).not.toContain("Asesmen minimum");
+    expect(html).not.toContain("Isi klinis final");
+    expect(html).not.toContain("sakit jiwa");
+    expect(html).toContain("Tercatat · 1 entri");
+    expect(html).toContain("Rekam Medis Elektronik (RME)");
+    expect(html).toContain("Memuat RME…");
     expect(html).not.toContain("RENDER ERROR");
-    expect(html).not.toContain(createdText);
-  });
-
-  it("entri belum diubah menampilkan updatedAt tanpa label 'terakhir diubah'", async () => {
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } }
-    });
-    const restore = mockApiGet({
-      "/auth/me": PROFILE_HTTP,
-      [`/visits/${VISIT_ID}`]: {
-        success: true,
-        data: { ...VISIT_HTTP.data, assessments: [{ ...VISIT_HTTP.data.assessments[0], updatedAt: CREATED_AT }] }
-      }
-    });
-    try {
-      await Promise.all([
-        client.prefetchQuery({ queryKey: ["profile"], queryFn: getMyProfile }),
-        client.prefetchQuery({ queryKey: ["dashboard-visit", VISIT_ID], queryFn: () => getVisit(VISIT_ID) })
-      ]);
-    } finally {
-      restore();
-    }
-
-    const rootRoute = createRootRoute({ component: () => <Outlet /> });
-    const detailRoute = createRoute({
-      getParentRoute: () => rootRoute,
-      path: "dashboard/visits/$id",
-      component: DashboardVisitDetailPage
-    });
-    const router = createRouter({
-      routeTree: rootRoute.addChildren([detailRoute]),
-      history: createMemoryHistory({ initialEntries: [`/dashboard/visits/${VISIT_ID}`] })
-    });
-    await router.load();
-    const html = renderToString(
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    ).replace(/<!--.*?-->/g, "");
-
-    expect(html).toContain(new Date(CREATED_AT).toLocaleString("id-ID"));
-    expect(html).not.toContain("terakhir diubah");
+    expect(html).not.toContain(new Date(UPDATED_AT).toLocaleString("id-ID"));
+    expect(html).not.toContain(new Date(CREATED_AT).toLocaleString("id-ID"));
   });
 
   it("counter membaca panjang teks terbaca (0 saat editor kosong <p></p>), batas HTML ≤4000 utuh", () => {

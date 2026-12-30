@@ -75,7 +75,7 @@ export { getApiErrorMessage };
 
 // [SA-SIMRS-0033 §4] Fungsi jalur SSOVisit (/pathways/visits*) DIHAPUS:
 // pemanggil hidup bermigrasi ke klien internal simrs-api.ts (listVisits, getVisit,
-// createVisit, upsertVisitAssessment, upsertVisitTriage, updateVisitAdmission).
+// createVisit, upsertVisitTriage, updateVisitAdmission).
 
 // ── Master Ruang / Bed ──
 export async function listRooms() {

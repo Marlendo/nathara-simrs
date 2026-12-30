@@ -2,11 +2,14 @@
  * @file dashboard-visit-detail.tsx
  * @path apps/frontend-vite/src/routes/dashboard-visit-detail.tsx
  * @description [SA-SIMRS-0033] Detail kunjungan Nathara SIMRS: rantai
- * Poli→Dokter→Asesmen→Penjamin + asesmen RAJAL/IGD, triage IGD, admisi RANAP
- * dan penempatan baca-saja. Pintu internal `/visits/:id`; gating `visits.write`.
+ * Poli→Dokter→Asesmen→Penjamin + triage IGD, admisi RANAP dan penempatan
+ * baca-saja. Pintu internal `/visits/:id`; gating `visits.write`.
  * [D2] Kartu Order kunjungan dihapus v1 (endpoint `/orders` SSO-only).
  * [SA-SIMRS-0037 / sec_simrs_0037] Section RME internal: buat/edit draft,
  * lihat status + alasan gerbang tagihan, finalisasi (+ resume terbit otomatis).
+ * [SA-SIMRS-0038 / sec_simrs_0038] Kartu asesmen lama dicabut dari FE;
+ * section RME menjadi satu kolom WYSIWYG "Isi RME" → field `assessment`,
+ * payload satu kunci `{ assessment }`, helper sanitasi tunggal, sink HTML tunggal.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +22,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   sanitizeAssessmentHtml,
   validateAssessmentValue
@@ -36,14 +38,14 @@ import {
   getVisit,
   updateMedicalRecord,
   updateVisitAdmission,
-  upsertVisitAssessment,
   upsertVisitTriage
 } from "@/lib/simrs-api";
 import type { AssessmentEditorValue } from "@/lib/assessment-html";
 import type { MedicalRecord, VisitDetail } from "@/lib/types";
 
-// [SA-SIMRS-0036] Lazy: router mengimpor semua route secara statis, jadi TipTap
-// tidak boleh masuk bundle awal (hanya dimuat di kartu asesmen mode tulis).
+// [SA-SIMRS-0036 / SA-SIMRS-0038] Lazy: router mengimpor semua route secara
+// statis, jadi TipTap tidak boleh masuk bundle awal (hanya dimuat di section
+// RME mode tulis).
 const AssessmentEditor = lazy(() => import("@/components/assessment-editor"));
 
 function Chain({ visit }: { visit: VisitDetail }) {
@@ -73,30 +75,36 @@ function Chain({ visit }: { visit: VisitDetail }) {
   );
 }
 
-/** [SA-SIMRS-0037 §3] Field persis DTO create/update — label Bahasa Indonesia. */
-export const RME_FIELDS = [
-  { key: "chiefComplaint", label: "Keluhan utama", placeholder: "Keluhan utama pasien" },
-  { key: "subjective", label: "Subjektif (S)", placeholder: "Catatan subjektif / anamnesis" },
-  { key: "objective", label: "Objektif (O)", placeholder: "Hasil pemeriksaan objektif" },
-  { key: "assessment", label: "Asesmen (A)", placeholder: "Asesmen / diagnosis kerja" },
-  { key: "plan", label: "Rencana (P)", placeholder: "Rencana pemeriksaan / terapi" }
+/** [sec_simrs_0038 putusan #2] Field lama — BACA-SAJA, tidak pernah ditulis form baru. */
+export const LEGACY_RME_FIELDS = [
+  { key: "chiefComplaint", label: "Keluhan utama" },
+  { key: "subjective", label: "Subjektif (S)" },
+  { key: "objective", label: "Objektif (O)" },
+  { key: "plan", label: "Rencana (P)" }
 ] as const;
 
-export type RmeFormState = {
-  chiefComplaint: string;
-  subjective: string;
-  objective: string;
-  assessment: string;
-  plan: string;
-};
+export function legacyRmeEntries(record?: MedicalRecord) {
+  return LEGACY_RME_FIELDS
+    .map((field) => ({ key: field.key, label: field.label, value: String(record?.[field.key] ?? "") }))
+    .filter((entry) => entry.value.trim().length > 0);
+}
 
-const EMPTY_RME_FORM: RmeFormState = {
-  chiefComplaint: "",
-  subjective: "",
-  objective: "",
-  assessment: "",
-  plan: ""
-};
+/** [SA-SIMRS-0038 §2.2] Satu kunci untuk create & update — HTML tersanitasi. */
+export function rmeAssessmentPayload(value: AssessmentEditorValue): { assessment: string } {
+  return { assessment: sanitizeAssessmentHtml(value.html) };
+}
+
+/** [SA-SIMRS-0038 §3.2] Guard UI: kosong / over-limit ditolak sebelum request. */
+export function rmeAssessmentSaveError(value: AssessmentEditorValue): string | null {
+  if (value.empty) return "Tulis asesmen terlebih dahulu.";
+  if (value.overLimit) return "Asesmen terlalu panjang — kurangi isi asesmen.";
+  return null;
+}
+
+/** [SA-SIMRS-0038 §3.2] Seed editor draft existing lewat helper tunggal. */
+export function rmeEditorSeed(assessment: string | null | undefined): string {
+  return sanitizeAssessmentHtml(assessment);
+}
 
 /** Meniru predikat gerbang finalize BE (`medical-records.service.ts:200-202`). */
 export function billingReadyForRme(visit: VisitDetail): boolean {
@@ -130,8 +138,10 @@ export function MedicalRecordSectionView({
   notFound,
   loadError,
   inlineError,
-  form,
-  onFormChange,
+  editorValue,
+  editorSeed,
+  editorKey,
+  onEditorChange,
   onCreate,
   onSave,
   onFinalize,
@@ -151,8 +161,10 @@ export function MedicalRecordSectionView({
   notFound: boolean;
   loadError: unknown;
   inlineError: string | null;
-  form: RmeFormState;
-  onFormChange: (key: keyof RmeFormState, value: string) => void;
+  editorValue: AssessmentEditorValue;
+  editorSeed: string;
+  editorKey: string;
+  onEditorChange: (value: AssessmentEditorValue) => void;
   onCreate: () => void;
   onSave: () => void;
   onFinalize: () => void;
@@ -180,22 +192,43 @@ export function MedicalRecordSectionView({
       ? "Tagihan belum lunas/tertanggung penjamin — selesaikan billing sebelum finalisasi RME."
       : null;
 
-  const fields = (
-    <div className="space-y-3">
-      {RME_FIELDS.map((field) => (
-        <div key={field.key} className="space-y-1">
-          <label className="text-xs font-medium" htmlFor={`rme-${field.key}`}>{field.label}</label>
-          <Textarea
-            disabled={createPending || savePending}
-            id={`rme-${field.key}`}
-            onChange={(event) => onFormChange(field.key, event.target.value)}
-            placeholder={field.placeholder}
-            value={form[field.key]}
-          />
-        </div>
+  const legacyEntries = legacyRmeEntries(record);
+  const legacyBlock = legacyEntries.length > 0 ? (
+    <div className="space-y-1 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground" data-legacy-rme="">
+      <p className="font-medium">Catatan RME lama (baca-saja, tidak digabung ke &ldquo;Isi RME&rdquo;)</p>
+      {legacyEntries.map((entry) => (
+        <p key={entry.key}>
+          <span className="font-medium">{entry.label}: </span>
+          <span className="whitespace-pre-wrap">{entry.value}</span>
+        </p>
       ))}
     </div>
+  ) : null;
+
+  const editorBlock = (submitLabel: string, onSubmit: () => void, pending: boolean) => (
+    <div className="space-y-2">
+      <label className="text-xs font-medium" htmlFor="rme-assessment">Isi RME</label>
+      <Suspense fallback={<Input disabled placeholder="Memuat editor RME…" />}>
+        <AssessmentEditor
+          key={editorKey}
+          disabled={pending}
+          initialHtml={editorSeed}
+          onChange={onEditorChange}
+        />
+      </Suspense>
+      {editorValue.empty && !editorValue.overLimit ? (
+        <p role="alert" className="text-xs text-destructive">Tulis asesmen terlebih dahulu.</p>
+      ) : null}
+      <Button
+        disabled={pending || editorValue.empty || editorValue.overLimit}
+        onClick={onSubmit}
+      >
+        {pending ? "Menyimpan…" : submitLabel}
+      </Button>
+    </div>
   );
+
+  const safeAssessmentHtml = record ? sanitizeAssessmentHtml(record.assessment) : "";
 
   return (
     <Card>
@@ -220,14 +253,7 @@ export function MedicalRecordSectionView({
             <p className="text-xs text-muted-foreground">
               RME kunjungan belum dibuat. Tagihan hanya dapat dibuat setelah RME draft ada.
             </p>
-            {canWriteRme && !readOnly ? (
-              <>
-                {fields}
-                <Button disabled={createPending} onClick={onCreate}>
-                  {createPending ? "Menyimpan…" : "Buat RME draft"}
-                </Button>
-              </>
-            ) : null}
+            {canWriteRme && !readOnly ? editorBlock("Buat RME draft", onCreate, createPending) : null}
           </>
         ) : null}
 
@@ -238,26 +264,27 @@ export function MedicalRecordSectionView({
                 Difinalkan {new Date(record.signedAt).toLocaleString("id-ID")}
               </p>
             ) : null}
-            {RME_FIELDS.map((field) => (
-              <div key={field.key}>
-                <p className="text-xs font-medium text-muted-foreground">{field.label}</p>
-                <p className="whitespace-pre-wrap text-sm">{String(record[field.key] ?? "") || "—"}</p>
-              </div>
-            ))}
+            {legacyBlock}
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Isi RME</p>
+              {safeAssessmentHtml ? (
+                <div
+                  className="rme-assessment-content whitespace-pre-wrap text-sm [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-base [&_h2]:font-semibold [&_p]:my-1"
+                  dangerouslySetInnerHTML={{ __html: safeAssessmentHtml }}
+                />
+              ) : (
+                <p className="text-sm">—</p>
+              )}
+            </div>
             {record.vitalSigns ? (
               <p className="text-xs text-muted-foreground">
                 Tanda vital (data existing): {JSON.stringify(record.vitalSigns)}
               </p>
             ) : null}
 
-            {isEditableStatus && canWriteRme && !readOnly ? (
-              <>
-                {fields}
-                <Button disabled={savePending} onClick={onSave}>
-                  {savePending ? "Menyimpan…" : "Simpan perubahan"}
-                </Button>
-              </>
-            ) : null}
+            {isEditableStatus && canWriteRme && !readOnly
+              ? editorBlock("Simpan perubahan", onSave, savePending)
+              : null}
 
             {isEditableStatus && !readOnly ? (
               canFinalizeRme ? (
@@ -317,30 +344,19 @@ export function MedicalRecordSection({
   });
 
   const record = rme.data;
-  const [form, setForm] = useState<RmeFormState>(() =>
-    record
-      ? {
-          chiefComplaint: record.chiefComplaint ?? "",
-          subjective: record.subjective ?? "",
-          objective: record.objective ?? "",
-          assessment: record.assessment ?? "",
-          plan: record.plan ?? ""
-        }
-      : EMPTY_RME_FORM
+  const [editorValue, setEditorValue] = useState<AssessmentEditorValue>(() =>
+    validateAssessmentValue("", "")
   );
+  const [editorSeed, setEditorSeed] = useState(() => rmeEditorSeed(record?.assessment));
   const [hydratedFor, setHydratedFor] = useState<string | null>(record?.id ?? null);
   const [inlineError, setInlineError] = useState<string | null>(null);
 
-  // Hydration sekali (pola closure): jangan menimpa ketikan saat query di-invalidate.
+  // Hydration sekali per record id (pola closure): jangan menimpa ketikan saat
+  // query di-invalidate; remount editor hanya saat berpindah record.
   useEffect(() => {
     if (!record || hydratedFor === record.id) return;
-    setForm({
-      chiefComplaint: record.chiefComplaint ?? "",
-      subjective: record.subjective ?? "",
-      objective: record.objective ?? "",
-      assessment: record.assessment ?? "",
-      plan: record.plan ?? ""
-    });
+    setEditorSeed(rmeEditorSeed(record.assessment));
+    setEditorValue(validateAssessmentValue("", ""));
     setHydratedFor(record.id);
   }, [record, hydratedFor]);
 
@@ -356,7 +372,7 @@ export function MedicalRecordSection({
   };
 
   const create = useMutation({
-    mutationFn: () => createMedicalRecord(visitId, form),
+    mutationFn: () => createMedicalRecord(visitId, rmeAssessmentPayload(editorValue)),
     onSuccess: async () => {
       setInlineError(null);
       toast.success("RME draft dibuat");
@@ -368,7 +384,7 @@ export function MedicalRecordSection({
     }
   });
   const save = useMutation({
-    mutationFn: () => updateMedicalRecord(record!.id, form),
+    mutationFn: () => updateMedicalRecord(record!.id, rmeAssessmentPayload(editorValue)),
     onSuccess: async () => {
       setInlineError(null);
       toast.success("RME diperbarui");
@@ -386,23 +402,42 @@ export function MedicalRecordSection({
     onError
   });
 
+  const handleCreate = () => {
+    const reason = rmeAssessmentSaveError(editorValue);
+    if (reason) {
+      toast.error(reason);
+      return;
+    }
+    create.mutate();
+  };
+  const handleSave = () => {
+    const reason = rmeAssessmentSaveError(editorValue);
+    if (reason) {
+      toast.error(reason);
+      return;
+    }
+    save.mutate();
+  };
+
   return (
     <MedicalRecordSectionView
       canFinalizeRme={canFinalizeRme}
       canReadRme={canReadRme}
       canWriteRme={canWriteRme}
       createPending={create.isPending}
+      editorKey={`rme-editor-${hydratedFor ?? "new"}`}
+      editorSeed={editorSeed}
+      editorValue={editorValue}
       finalizePending={finalize.isPending}
-      form={form}
       inlineError={inlineError}
       loadError={rme.error}
       loading={rme.isLoading}
       notFound={axios.isAxiosError(rme.error) && rme.error.response?.status === 404}
+      onEditorChange={setEditorValue}
       onFinalize={() => finalize.mutate()}
-      onFormChange={(key, value) => setForm((prev) => ({ ...prev, [key]: value }))}
       onRetry={() => void rme.refetch()}
-      onSave={() => save.mutate()}
-      onCreate={() => create.mutate()}
+      onSave={handleSave}
+      onCreate={handleCreate}
       profileReady={profileReady}
       record={record}
       savePending={save.isPending}
@@ -427,10 +462,6 @@ export default function DashboardVisitDetailPage() {
 
   const visit = useQuery({ queryKey: ["dashboard-visit", id], queryFn: () => getVisit(id) });
 
-  const [assessment, setAssessment] = useState<AssessmentEditorValue>(() =>
-    validateAssessmentValue("", "")
-  );
-  const [editorKey, setEditorKey] = useState(0);
   const [triageNotes, setTriageNotes] = useState("");
   const [actionReferred, setActionReferred] = useState(false);
   const [reason, setReason] = useState("");
@@ -441,27 +472,6 @@ export default function DashboardVisitDetailPage() {
     await qc.invalidateQueries({ queryKey: ["dashboard-visits"] });
   };
   const onError = (error: unknown) => toast.error(getApiError(error));
-  const saveAssessment = useMutation({
-    mutationFn: () => upsertVisitAssessment(id, assessment.html),
-    onSuccess: async () => {
-      toast.success("Asesmen tersimpan");
-      setEditorKey((current) => current + 1);
-      setAssessment(validateAssessmentValue("", ""));
-      await invalidate();
-    },
-    onError
-  });
-  const handleSaveAssessment = () => {
-    if (assessment.empty) {
-      toast.error("Tulis asesmen terlebih dahulu.");
-      return;
-    }
-    if (assessment.overLimit) {
-      toast.error("Asesmen terlalu panjang — kurangi isi asesmen.");
-      return;
-    }
-    saveAssessment.mutate();
-  };
   const saveTriage = useMutation({
     mutationFn: () => upsertVisitTriage(id, { notes: triageNotes, actionReferred }),
     onSuccess: async () => {
@@ -527,51 +537,6 @@ export default function DashboardVisitDetailPage() {
         visit={v}
         visitId={id}
       />
-
-      {(jalur === "RAJAL" || jalur === "IGD") ? (
-        <Card>
-          <CardHeader><CardTitle className="text-base">Asesmen minimum</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              Isi klinis final dan pemeriksa masih DITAHAN — cukup catatan umum, relasi asesmen sudah terbentuk saat kunjungan dibuat.
-            </p>
-            {canWrite ? (
-              <>
-                <Suspense fallback={<Input disabled placeholder="Memuat editor asesmen…" />}>
-                  <AssessmentEditor
-                    key={editorKey}
-                    disabled={saveAssessment.isPending}
-                    onChange={setAssessment}
-                  />
-                </Suspense>
-                <Button
-                  onClick={handleSaveAssessment}
-                  disabled={saveAssessment.isPending || assessment.empty || assessment.overLimit}
-                >
-                  Simpan asesmen
-                </Button>
-              </>
-            ) : null}
-            {(v.assessments ?? []).map((a) => {
-              const safeHtml = a.notes?.trim() ? sanitizeAssessmentHtml(a.notes) : "";
-              // [DEV-SIMRS-0071] `assessedAt` = waktu record pertama dibuat;
-              // tampilkan `updatedAt` (waktu simpan terakhir) sesuai semantik upsert.
-              const edited = new Date(a.updatedAt).getTime() > new Date(a.createdAt).getTime();
-              return (
-                <div
-                  key={a.id}
-                  className="rounded-md bg-muted p-2 text-sm [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:text-base [&_h2]:font-semibold [&_p]:my-1"
-                >
-                  {safeHtml ? <div dangerouslySetInnerHTML={{ __html: safeHtml }} /> : <span>(catatan kosong)</span>}
-                  <span className="text-muted-foreground">
-                    {" · "}{edited ? "terakhir diubah " : ""}{new Date(a.updatedAt).toLocaleString("id-ID")}
-                  </span>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      ) : null}
 
       {jalur === "IGD" ? (
         <Card>

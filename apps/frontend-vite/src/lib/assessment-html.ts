@@ -1,11 +1,11 @@
 /**
  * @file assessment-html.ts
  * @path apps/frontend-vite/src/lib/assessment-html.ts
- * @description [SA-SIMRS-0036 / sec_simrs_0036] Helper sanitasi TUNGGAL untuk
- *   kolom `VisitAssessment.notes` (kartu "Asesmen minimum"). Dipakai sebelum
- *   POST dan satu-satunya titik render HTML asesmen pada FE. Allowlist ketat:
- *   11 tag / 0 atribut tanpa profil bawaan. Jalur non-browser tidak pernah
- *   mengembalikan input mentah (fallback strip + escape).
+ * @description [SA-SIMRS-0036 / SA-SIMRS-0038 / sec_simrs_0036 & 0038] Helper
+ *   sanitasi TUNGGAL untuk field `assessment` ("Isi RME"). Dipakai saat simpan,
+ *   saat seed editor draft existing, dan saat render baca satu-satunya sink HTML
+ *   pada FE. Allowlist ketat: 11 tag / 0 atribut tanpa profil bawaan. Jalur
+ *   non-browser tidak pernah mengembalikan input mentah (fallback strip + escape).
  */
 
 import DOMPurify from "dompurify";
@@ -49,7 +49,7 @@ export const ASSESSMENT_PURIFY_CONFIG = {
 export interface AssessmentEditorValue {
   /** Teks terbaca editor (newline antar blok dipertahankan, paritas getText()). */
   text: string;
-  /** HTML tersanitasi yang persis dikirim sebagai `notes`. */
+  /** HTML tersanitasi yang persis dikirim sebagai `assessment` RME. */
   html: string;
   textLength: number;
   htmlLength: number;
